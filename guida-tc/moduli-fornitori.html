@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Moduli fornitori · VinS Realized</title>
+<style>
+body{font:14px/1.45 -apple-system,Helvetica,Arial;margin:0;background:#f1f5f9;color:#0f172a}
+header{background:#0b1fd6;color:#fff;padding:10px 18px}header h1{margin:0;font-size:19px}header p{margin:2px 0 0;font-size:12.5px;opacity:.9}
+nav{display:flex;gap:6px;padding:8px 14px;background:#e2e8f0}nav button{background:#fff;color:#0b1fd6}nav button.on{background:#0b1fd6;color:#fff}
+main{padding:12px 14px}.pann{background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:12px 14px;margin-bottom:12px}
+h2{font-size:15px;margin:0 0 8px;color:#0b1fd6}h3{font-size:13.5px;margin:10px 0 4px}
+button{font:inherit;padding:6px 11px;border-radius:7px;border:1px solid #0b1fd6;background:#0b1fd6;color:#fff;cursor:pointer}button.f{background:#fff;color:#0b1fd6}
+input,select,textarea{font:inherit;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px}textarea{width:100%;box-sizing:border-box}
+table{border-collapse:collapse;width:100%;font-size:12.5px}td,th{border-bottom:1px solid #e2e8f0;padding:3px 6px;text-align:left;vertical-align:top}th{background:#f8fafc}
+.drop{border:2px dashed #94a3b8;border-radius:10px;padding:14px;text-align:center;color:#475569;background:#f8fafc;cursor:pointer}.drop.su{border-color:#0b1fd6;background:#eef2ff}
+.griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px}.griglia label{display:flex;flex-direction:column;font-size:12px;color:#475569}
+.ok{color:#16a34a}.ko{color:#dc2626}.pic{font-size:12px;color:#64748b}.chip{display:inline-block;background:#e2e8f0;border-radius:10px;padding:1px 7px;margin:1px;font-size:12px}
+.vuoto{background:#fef9c3}
+</style></head><body>
+<header><h1>📝 Moduli fornitori · compilazione automatica</h1>
+<p>Fornitori di energia e loro modelli PDF → mappatura dei campi → compilazione singola o in serie. Solo regole Python (nessun modello AI). Le mail/PEC ai fornitori restano bozze: si inviano solo con l’ok di Vincenzo.</p></header>
+<nav><button data-t="compila" class="on">✍️ Compila</button><button data-t="modelli">📚 Fornitori e modelli</button><button data-t="nuovo">＋ Nuovo modello / fornitore</button><button data-t="pratiche">🗂 Pratiche</button></nav>
+<main>
+<!-- COMPILA -->
+<section id="t-compila">
+ <div class="pann"><h2>1 · Modello e Comune</h2>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+   Modello <select id="c-mod" style="min-width:380px"></select>
+   Comune <input id="c-com" list="dl-com" placeholder="es. Aversa" style="width:200px"><datalist id="dl-com"></datalist>
+   <button class="f" onclick="caricaComune()">Carica dati Ente</button></div>
+ </div>
+ <div class="pann"><h2>2 · Materiale da elaborare</h2>
+  <p class="pic">Incolla qui il testo (⌘V anche di tabelle copiate da Excel o celle dalla bolletta), trascina i file o sceglili dal Finder (anche più di uno): PDF, Excel, CSV, Word, mail .eml, testo. VinS cerca POD, PDR, potenze, tensione, codici fiscali, PEC, codice univoco; una tabella con colonna POD diventa la serie.</p>
+  <textarea id="m-testo" rows="5" placeholder="Incolla qui (⌘V)…"></textarea>
+  <div id="m-drop" class="drop" style="margin-top:6px">⬇️ Trascina qui i file, oppure <u>clic per sceglierli dal Finder</u> (selezione multipla)<input id="m-file" type="file" multiple style="display:none"></div>
+  <div id="m-lista" class="pic" style="margin-top:4px"></div>
+  <p><button onclick="elabora()">🔎 Elabora materiale</button> <span id="m-esito" class="pic"></span></p>
+  <div id="m-trovati"></div>
+ </div>
+ <div class="pann"><h2>3 · Dati del modulo</h2><p class="pic">In giallo i campi del modello ancora vuoti. Puoi correggere tutto a mano.</p><div id="c-dati" class="griglia"></div>
+  <h3>Caselle da spuntare (costanti del modello)</h3><div id="c-caselle" class="pic">—</div>
+  <p style="margin-top:10px"><button onclick="compilaUno()">📄 Compila un modulo</button> <span id="c-esito"></span></p></div>
+ <div class="pann"><h2>4 · Compilazione in serie</h2>
+  <p class="pic">Una riga = un modulo (di solito un POD). Le colonne vuote prendono i dati dell’Ente del punto 3. Righe dal materiale elaborato o incollate qui sotto come tabella (prima riga = intestazioni: POD, indirizzo, potenza impegnata, …).</p>
+  <div id="s-righe"></div>
+  <p><button class="f" onclick="aggRiga()">＋ riga</button> <button onclick="compilaSerie()">📦 Compila tutte (ZIP + riepilogo)</button> <span id="s-esito"></span></p></div>
+</section>
+<!-- MODELLI -->
+<section id="t-modelli" hidden><div class="pann"><h2>Fornitori e modelli</h2><div id="l-modelli"></div></div>
+ <div class="pann" id="p-mappa" hidden><h2>Mappatura dei campi · <span id="mp-tit"></span></h2>
+  <p class="pic">Per ogni campo del PDF scegli il dato VinS (proposta automatica dal nome del campo). Per le caselle puoi fissare «sì» se nel modello va sempre spuntata. Poi premi <b>Convalida</b>.</p>
+  <div id="mp-tab"></div><p><button onclick="salvaMappa()">✅ Convalida e salva la mappatura</button> <a id="mp-pdf" target="_blank">apri il PDF</a> <span id="mp-esito"></span></p></div></section>
+<!-- NUOVO -->
+<section id="t-nuovo" hidden>
+ <div class="pann"><h2>＋ Nuovo modello PDF</h2>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">Fornitore <select id="n-forn"></select> Gestione <select id="n-gest"></select> Titolo <input id="n-tit" placeholder="facoltativo"> Versione <input id="n-ver" placeholder="AAAA-MM-GG (auto)" style="width:150px"></div>
+  <div id="n-drop" class="drop" style="margin-top:8px">⬇️ Trascina qui uno o più PDF, oppure <u>clic per sceglierli</u><input id="n-file" type="file" accept="application/pdf" multiple style="display:none"></div>
+  <div id="n-esito" class="pic" style="margin-top:6px"></div></div>
+ <div class="pann"><h2>＋ Nuovo fornitore / società di gestione</h2>
+  <div class="griglia" id="f-campi"></div><p><button onclick="salvaFornitore()">Salva fornitore</button> <span id="f-esito"></span></p></div>
+</section>
+<!-- PRATICHE -->
+<section id="t-pratiche" hidden><div class="pann"><h2>Registro delle pratiche</h2><div id="l-prat"></div></div></section>
+</main>
+<script>
+const $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const api = async (u, b) => (await fetch(u, b ? {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(b)} : {})).json();
+let E = {}, MOD = null, DATI = {}, FILES = [], RIGHE = [];
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll('main>section').forEach(s => s.hidden = s.id !== 't-' + b.dataset.t); if(b.dataset.t === 'pratiche') pratiche(); if(b.dataset.t === 'modelli') modelli(); });
+const leggi = f => new Promise(r => { const fr = new FileReader(); fr.onload = () => r({nome: f.name, b64: fr.result}); fr.readAsDataURL(f); });
+function zona(drop, inp, cb){ drop.onclick = () => inp.click(); inp.onchange = () => cb([...inp.files]);
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('su'); }; drop.ondragleave = () => drop.classList.remove('su');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('su'); cb([...e.dataTransfer.files]); }; }
+async function init(){
+  E = await api('/api/moduli/elenco');
+  $('c-mod').innerHTML = E.modelli.filter(m => m.stato === 'attivo').map(m => `<option value="${esc(m.id)}">${esc(m.fornitore)} · ${esc(m.gestione.slice(3))} · ${esc(m.titolo)} (v${esc(m.versione)})${m.convalidato ? '' : ' ⚠ mappatura da convalidare'}${m.senzaCampi ? ' · senza campi' : ''}</option>`).join('');
+  $('n-forn').innerHTML = Object.entries(E.fornitori).map(([k, f]) => `<option value="${k}">${esc(f.nome)}</option>`).join('');
+  $('n-gest').innerHTML = E.gestioni.map(g => `<option>${g}</option>`).join('');
+  $('f-campi').innerHTML = ['nome','piva','email','pec','fax','telefono','sito','costo_pratica','note'].map(k => `<label>${k.replace('_',' ')}<input id="f-${k}"></label>`).join('');
+  $('c-mod').onchange = scegliModello; await scegliModello();
+  try { const R = await (await fetch('/api/realized/mappa')).json(); $('dl-com').innerHTML = (R.comuni || []).slice(0, 8000).map(c => `<option value="${esc(c.nome)}">`).join(''); } catch(e){}
+}
+async function scegliModello(){ MOD = await api('/api/moduli/modello?id=' + encodeURIComponent($('c-mod').value)); disegnaDati(); disegnaRighe(); }
+function chiaviUsate(){ return [...new Set(Object.values(MOD?.mappa || {}).filter(Boolean))]; }
+function disegnaDati(){
+  if(!MOD) return; const K = chiaviUsate();
+  $('c-dati').innerHTML = K.map(k => `<label>${esc(E.dati[k] || k)}<input data-k="${k}" value="${esc(DATI[k] || '')}" class="${DATI[k] ? '' : 'vuoto'}" oninput="DATI[this.dataset.k]=this.value;this.classList.toggle('vuoto',!this.value)"></label>`).join('') || '<span class="pic">Questo modello non ha campi compilabili.</span>';
+  const C = (MOD.campi || []).filter(c => c.tipo === 'casella'), cost = MOD.costanti || {};
+  $('c-caselle').innerHTML = C.length ? C.map(c => `<label style="display:inline-flex;gap:3px;margin-right:10px"><input type="checkbox" data-c="${esc(c.nome)}" ${cost[c.nome] ? 'checked' : ''}>${esc(c.nome)}</label>`).join('') + '<br><small>I nomi delle caselle sono quelli interni del PDF: aprilo dalla scheda «Fornitori e modelli» per vedere a cosa corrispondono.</small>' : '—';
+}
+async function caricaComune(){ const d = await api('/api/moduli/comune?q=' + encodeURIComponent($('c-com').value)); if(!d.ipa){ alert('Comune non trovato'); return; } Object.entries(d).forEach(([k, v]) => { if(v) DATI[k] = v; }); disegnaDati(); }
+// materiale: incolla, trascina, scegli
+$('m-testo').addEventListener('paste', async e => { const it = [...(e.clipboardData?.items || [])].filter(i => i.kind === 'file'); if(it.length){ e.preventDefault(); aggiungiFile(it.map(i => i.getAsFile())); } });
+zona($('m-drop'), $('m-file'), aggiungiFile);
+async function aggiungiFile(L){ for(const f of L) FILES.push(await leggi(f)); $('m-lista').innerHTML = FILES.map((f, i) => `<span class="chip">📎 ${esc(f.nome)} <a href="#" onclick="FILES.splice(${i},1);aggiungiFile([]);return false">✕</a></span>`).join(''); }
+async function elabora(){ $('m-esito').textContent = 'elaboro…';
+  const r = await api('/api/moduli/materiale', {testo: $('m-testo').value, files: FILES});
+  $('m-esito').textContent = r.nota || ''; const T = r.trovati || {};
+  $('m-trovati').innerHTML = Object.keys(T).length ? '<table><tr><th>Dato</th><th>Trovato</th><th></th></tr>' + Object.entries(T).map(([k, L]) => `<tr><td>${esc(E.dati[k] || k)}</td><td>${L.slice(0, 12).map(v => `<span class="chip">${esc(v)}</span>`).join('')}${L.length > 12 ? ' …' : ''}</td><td>${L.length === 1 ? `<button class="f" onclick="DATI['${k}']=${esc(JSON.stringify(L[0]))};disegnaDati()">usa</button>` : `<select onchange="DATI['${k}']=this.value;disegnaDati()"><option>scegli…</option>${L.map(v => `<option>${esc(v)}</option>`).join('')}</select>`}</td></tr>`).join('') + '</table>' : '<p class="pic">Nessun dato riconosciuto.</p>';
+  if((r.righe || []).length){ RIGHE = r.righe; disegnaRighe(); $('m-trovati').insertAdjacentHTML('beforeend', `<p class="ok">${r.righe.length} righe pronte per la compilazione in serie (punto 4).</p>`); } }
+function colSerie(){ const K = chiaviUsate().filter(k => !k.startsWith('ente_') && !k.startsWith('firm_') && k !== 'data'); return K.length ? K : ['pod']; }
+function disegnaRighe(){ const K = colSerie();
+  $('s-righe').innerHTML = `<table><tr><th>#</th>${K.map(k => `<th>${esc(E.dati[k] || k)}</th>`).join('')}<th></th></tr>${RIGHE.map((r, i) => `<tr><td>${i + 1}</td>${K.map(k => `<td><input value="${esc(r[k] || '')}" style="width:100%" oninput="RIGHE[${i}]['${k}']=this.value"></td>`).join('')}<td><a href="#" onclick="RIGHE.splice(${i},1);disegnaRighe();return false">✕</a></td></tr>`).join('')}</table>`; }
+function aggRiga(){ RIGHE.push({}); disegnaRighe(); }
+function costanti(){ const c = {}; document.querySelectorAll('#c-caselle input[data-c]').forEach(x => { if(x.checked) c[x.dataset.c] = 'si'; }); return c; }
+async function salvaCostantiSeCambiate(){ const c = costanti(); if(JSON.stringify(c) !== JSON.stringify(MOD.costanti || {})){ await api('/api/moduli/mappa', {id: MOD.id, mappa: MOD.mappa, costanti: c}); MOD.costanti = c; } }
+async function compilaUno(){ await salvaCostantiSeCambiate(); const r = await api('/api/moduli/compila', {id: MOD.id, dati: DATI});
+  $('c-esito').innerHTML = r.ok ? `<span class="ok">✓ ${r.compilati} campi compilati</span> · <a target="_blank" href="/api/moduli/file?p=${encodeURIComponent(r.file)}">apri il PDF</a>${r.mancanti.length ? ` · <span class="ko">mancano: ${esc(r.mancanti.join(', '))}</span>` : ''}` : `<span class="ko">${esc(r.errore)}</span>`; }
+async function compilaSerie(){ if(!RIGHE.length){ alert('Nessuna riga'); return; } await salvaCostantiSeCambiate(); $('s-esito').textContent = 'compilo…';
+  const r = await api('/api/moduli/serie', {id: MOD.id, comune: $('c-com').value, righe: RIGHE, dati: DATI});
+  $('s-esito').innerHTML = r.ok ? `<span class="ok">✓ ${r.n} moduli</span> · <a href="/api/moduli/file?p=${encodeURIComponent(r.zip)}">scarica ZIP</a> · <a href="/api/moduli/file?p=${encodeURIComponent(r.riepilogo)}">riepilogo xlsx</a>` : `<span class="ko">${esc(r.errore)}</span>`; }
+// modelli e mappatura
+async function modelli(){ E = await api('/api/moduli/elenco');
+  $('l-modelli').innerHTML = Object.entries(E.fornitori).map(([fk, f]) => `<h3>🏢 ${esc(f.nome)} <small class="pic">${esc([f.piva && 'P.IVA ' + f.piva, f.email, f.fax && 'fax ' + f.fax, f.costo_pratica].filter(Boolean).join(' · '))}</small></h3>
+    <table><tr><th>Gestione</th><th>Modello</th><th>Versione</th><th>Campi</th><th>Stato</th><th></th></tr>${E.modelli.filter(m => m.fornitore === fk).sort((a, b) => a.gestione.localeCompare(b.gestione)).map(m => `<tr><td>${esc(m.gestione)}</td><td>${esc(m.titolo)}</td><td>v${esc(m.versione)}</td><td>${m.nCampi}${m.senzaCampi ? ' <span class="ko">(PDF senza campi: da mappare a coordinate)</span>' : ''}</td><td>${m.stato === 'attivo' ? (m.convalidato ? '<span class="ok">convalidato</span>' : '<span class="ko">da convalidare</span>') : 'superato'}</td><td><button class="f" onclick="apriMappa('${esc(m.id)}')">mappatura</button> <a target="_blank" href="/api/moduli/pdf?p=${encodeURIComponent(m.file)}">PDF</a></td></tr>`).join('')}</table>`).join(''); }
+let MP = null;
+async function apriMappa(id){ MP = await api('/api/moduli/modello?id=' + encodeURIComponent(id)); $('p-mappa').hidden = false; $('mp-tit').textContent = MP.id; $('mp-pdf').href = '/api/moduli/pdf?p=' + encodeURIComponent(MP.file);
+  const opt = v => `<option value="">— vuoto —</option>` + Object.entries(E.dati).map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  $('mp-tab').innerHTML = `<table><tr><th>Campo nel PDF</th><th>Pag.</th><th>Tipo</th><th>Dato VinS / valore fisso</th></tr>${MP.campi.map(c => `<tr><td>${esc(c.nome)}</td><td>${c.pagina}</td><td>${c.tipo}</td><td>${c.tipo === 'casella' ? `<label><input type="checkbox" data-cost="${esc(c.nome)}" ${(MP.costanti || {})[c.nome] ? 'checked' : ''}> sempre spuntata</label>` : `<select data-m="${esc(c.nome)}">${opt(MP.mappa[c.nome])}</select> <input data-cost="${esc(c.nome)}" placeholder="oppure valore fisso" value="${esc((MP.costanti || {})[c.nome] || '')}" style="width:150px">`}</td></tr>`).join('')}</table>`;
+  $('p-mappa').scrollIntoView(); }
+async function salvaMappa(){ const m = {}, c = {}; document.querySelectorAll('#mp-tab select[data-m]').forEach(s => m[s.dataset.m] = s.value);
+  document.querySelectorAll('#mp-tab input[data-cost]').forEach(x => { const v = x.type === 'checkbox' ? (x.checked ? 'si' : '') : x.value.trim(); if(v) c[x.dataset.cost] = v; });
+  const r = await api('/api/moduli/mappa', {id: MP.id, mappa: m, costanti: c}); $('mp-esito').innerHTML = r.ok ? '<span class="ok">✓ convalidata</span>' : esc(r.errore); modelli(); init(); }
+// nuovo
+zona($('n-drop'), $('n-file'), async L => { for(const f of L){ const x = await leggi(f);
+  const r = await api('/api/moduli/carica', {fornitore: $('n-forn').value, gestione: $('n-gest').value, nome: x.nome, b64: x.b64, titolo: L.length === 1 ? $('n-tit').value : '', versione: L.length === 1 ? $('n-ver').value : ''});
+  $('n-esito').insertAdjacentHTML('beforeend', `<div>${esc(x.nome)}: ${r.ok ? `<span class="ok">✓ caricato (${r.nCampi} campi${r.campiNuovi.length ? ', nuovi rispetto alla versione precedente: ' + esc(r.campiNuovi.join(', ')) : ''})</span> → convalida la mappatura in «Fornitori e modelli»` : `<span class="ko">${esc(r.errore)}</span>`}</div>`); } init(); });
+async function salvaFornitore(){ const d = {}; ['nome','piva','email','pec','fax','telefono','sito','costo_pratica','note'].forEach(k => d[k] = $('f-' + k).value);
+  const r = await api('/api/moduli/fornitore', d); $('f-esito').innerHTML = r.ok ? '<span class="ok">✓ salvato</span>' : `<span class="ko">${esc(r.errore)}</span>`; init(); }
+async function pratiche(){ const L = await api('/api/moduli/pratiche');
+  $('l-prat').innerHTML = L.length ? `<table><tr><th>Quando</th><th>Comune</th><th>POD</th><th>Modello</th><th>File</th><th>Stato</th></tr>${L.map((p, i) => [p, i]).reverse().map(([p, i]) => `<tr><td>${esc(p.quando.replace('T', ' '))}</td><td>${esc(p.comune)}</td><td>${esc(p.pod)}</td><td>${esc(p.modello)}</td><td><a target="_blank" href="/api/moduli/file?p=${encodeURIComponent(p.file)}">PDF</a></td><td><select onchange="api('/api/moduli/stato',{i:${i},stato:this.value})">${['bozza','firmata','inviata','evasa','annullata'].map(s => `<option ${s === p.stato ? 'selected' : ''}>${s}</option>`).join('')}</select></td></tr>`).join('')}</table>` : '<p class="pic">Nessuna pratica ancora.</p>'; }
+init();
+</script></body></html>

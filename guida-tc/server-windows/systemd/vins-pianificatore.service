@@ -1,0 +1,9 @@
+[Unit]
+Description=VinS Realized pianificatore degli aggiornamenti
+
+[Service]
+Type=oneshot
+User=__UTENTE__
+WorkingDirectory=__G__
+EnvironmentFile=/home/__UTENTE__/vins.env
+ExecStart=/home/__UTENTE__/vins-venv/bin/python pianificatore_aggiornamenti.py tick

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Proposta Migliorativa &amp; Scheda Tecnica · Libreria Dati Comuni</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color:#1e293b; line-height:1.45; margin:0; font-size:10pt; }
+  .cover { background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); color:#fff; padding:24px 26px; border-radius:10px; margin-bottom:18px; }
+  .cover .tag { font-size:8.5pt; text-transform:uppercase; letter-spacing:1.4px; color:#93c5fd; font-weight:700; }
+  .cover h1 { margin:6px 0 4px; font-size:19pt; line-height:1.2; }
+  .cover p { margin:0; color:#cbd5e1; font-size:10pt; }
+  .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:16px; }
+  .kpi { background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px; text-align:center; }
+  .kpi .v { font-size:15pt; font-weight:800; color:#0f172a; }
+  .kpi .k { font-size:8pt; color:#64748b; text-transform:uppercase; margin-top:2px; }
+  h2 { color:#0f172a; border-bottom:2px solid #3b82f6; padding-bottom:3px; margin-top:16px; font-size:12.5pt; page-break-after:avoid; }
+  table { width:100%; border-collapse:collapse; margin:8px 0 14px; font-size:9pt; }
+  th, td { border:1px solid #cbd5e1; padding:6px 8px; text-align:left; vertical-align:top; }
+  th { background:#f1f5f9; color:#0f172a; font-weight:700; }
+  .box { background:#eff6ff; border-left:4px solid #2563eb; padding:10px 12px; border-radius:4px; margin:10px 0; font-size:9.5pt; }
+  ul { margin:5px 0 10px; padding-left:18px; }
+  li { margin-bottom:3px; }
+  .footer { margin-top:18px; font-size:8pt; color:#64748b; text-align:center; border-top:1px solid #e2e8f0; padding-top:6px; }
+</style>
+</head>
+<body>
+  <div class="cover">
+    <div class="tag">Proposta Migliorativa &amp; Scheda Tecnica · Aggiornamento Novembre 2026</div>
+    <h1>Libreria Dati Comuni &amp; Sistema di Estrazione Automatica</h1>
+    <p>Relazione tecnica e operativa sulla copertura nazionale dei 7.892 Comuni italiani (01/2023 → 11/2026)</p>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="v">99,28%</div><div class="k">Copertura Attuale (7.835 / 7.892)</div></div>
+    <div class="kpi"><div class="v">99,87%</div><div class="k">Potenziale Max (7.882 / 7.892)</div></div>
+    <div class="kpi"><div class="v">173.666+</div><div class="k">Atti &amp; Record Estratti</div></div>
+    <div class="kpi"><div class="v">0 MB</div><div class="k">Spazio Locale (Archivio iCloud)</div></div>
+  </div>
+
+  <h2>1. Numeri e Percentuali Raggiunte vs Potenziale Raggiungibile</h2>
+  <table>
+    <thead><tr><th>Fase / Indicatore</th><th>Comuni</th><th>% su 7.892</th><th>Note Tecniche</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Anagrafica Nazionale Completa</strong></td><td>7.892</td><td>100,00%</td><td>Tutti i Comuni italiani censiti in <code>rubrica-comuni.json</code></td></tr>
+      <tr><td><strong>Estratti e Popolati (Stato Attuale)</strong></td><td><strong>7.835</strong></td><td><strong>99,28%</strong></td><td>Albi Pretori + Amm. Trasparente + Open Data FVG + SIOPE+</td></tr>
+      <tr><td><strong>Comuni residui recuperabili (Playwright)</strong></td><td>57</td><td>0,72%</td><td>Portali esclusivamente JavaScript/SPA</td></tr>
+      <tr><td><strong>Comuni Non Pubblicati (nessun URL)</strong></td><td>10</td><td>0,13%</td><td>Enti privi di albo online pubblico censito</td></tr>
+      <tr><td><strong>Copertura Massima Raggiungibile</strong></td><td><strong>7.882</strong></td><td><strong>99,87%</strong></td><td>Con attivazione worker Playwright sugli ultimi 57 Comuni</td></tr>
+    </tbody>
+  </table>
+
+  <h2>2. Scheda Tecnica Estensiva: Dati Estraibili per Singolo Comune</h2>
+  <table>
+    <thead><tr><th>Categoria Dato</th><th>Campi Estratti e Strutturati</th><th>Fonte Principale</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Anagrafica &amp; Contatti</strong></td><td>Codice IPA, Nome Comune, Provincia, Regione, Abitanti, Sito Istituzionale, PEC, Email, Telefono</td><td><code>rubrica-comuni.json</code></td></tr>
+      <tr><td><strong>Atti Amministrativi</strong></td><td>Numero atto, Data pubblicazione, Anno, Oggetto completo, Ufficio competente, URL diretto all'atto</td><td>Albi Pretori + Amm. Trasparente</td></tr>
+      <tr><td><strong>Classificazione Energetica</strong></td><td>Consip/MEPA, Salvaguardia/Ultima Istanza, Nuovi Contratti, Pagamento Bollette, Debiti Fuori Bilancio, Contenzioso, POD/PDR tecnici, Illuminazione/LED</td><td>Motore Regex <code>estrai_atti_energia.py</code></td></tr>
+      <tr><td><strong>Identificativi Tecnici</strong></td><td>Codici <strong>CIG</strong> (10 caratteri), Codici <strong>POD</strong> (<code>IT...E...</code>), Codici <strong>PDR</strong> (14 cifre)</td><td>Estrazione automatica da testo atti</td></tr>
+      <tr><td><strong>Fornitori Citati (85+)</strong></td><td>Enel Energia, Hera, A2A, Edison, Eni Plenitude, Engie, Iren, Acea, Audax, Ecoenergia, Unica, Optima, Nova AEG, AGSM AIM, Dolomiti, Duferco, Illumia, Sorgenia, Axpo, Repower, E.ON, Wekiwi, Enegan, Octopus, ecc.</td><td>Dizionario 85+ fornitori nazionali</td></tr>
+      <tr><td><strong>Spesa &amp; Flussi Finanziari</strong></td><td>Spesa energetica mensile (2023–11/2026), Codice SIOPE+, Importi liquidati mese per mese</td><td><code>energia.sqlite</code> (SIOPE+)</td></tr>
+    </tbody>
+  </table>
+
+  <h2>3. Estrazione Automatica vs Gestione Libreria</h2>
+  <div class="box">
+    <strong>Ciclo Mensile Automatico (<code>aggiornamento_mensile.py</code>):</strong> pianificato il <strong>1° di ogni mese alle 03:00</strong>. Riesegue tutte le fonti (Albi, Open Data FVG, SIOPE+), archivia su <strong>iCloud Drive</strong> (<code>Realized/comuni/...</code>) e rimuove i file temporanei dal Mac.<br>
+    <strong>Regia &amp; Consultazione:</strong> <code>/monitor-estrazione</code> (velocità 1x–100x, Pausa/Riprendi, dettaglio per Comune) e <code>/libreria-comuni</code> (ricerca istantanea, vista esplosa ed export JSON).
+  </div>
+
+  <div class="footer">Scheda Tecnica &amp; Proposta Migliorativa · VinS Realized · Aggiornamento Novembre 2026</div>
+</body>
+</html>

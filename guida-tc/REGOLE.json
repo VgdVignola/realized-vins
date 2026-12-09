@@ -1,0 +1,43 @@
+{
+  "_nota": "Regole di VinS Realized (06/11/2026). Le procedure del progetto sono nella sezione «Procedure e ordini» e in companybrain/07_Procedure-e-moduli.",
+  "recap_vocale": {
+    "ora": "18:00",
+    "giorni": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  "manutenzione": {
+    "backup_giorni": 30
+  },
+  "rubrica": {
+    "gruppi": [
+      "Amministratori",
+      "Tecnici",
+      "Avvocati",
+      "Fornitori",
+      "Imprese",
+      "Privati",
+      "Pubblico",
+      "Colleghi Realized",
+      "Eventi"
+    ],
+    "formato_nome": "FIRST_LAST_COMPANY",
+    "lista_vins": "Bigliettini",
+    "account_google": "vgdv"
+  },
+  "companybrain": {
+    "radice": "/Users/vincenzovignola/Hermes/Realized - VinS/companybrain",
+    "ingresso": "21_RAW/_da_classificare",
+    "_nota": "Ingresso unico del companybrain (03/10/2026): file trascinati in VinS, poi letti, classificati, rinominati e archiviati con l’OK di Vincenzo."
+  },
+  "convertitore": {
+    "modalita": "automatico",
+    "mac": "http://127.0.0.1:9950",
+    "oracle": "",
+    "_nota": "Oracle: indirizzo Tailscale del server quando sarà pronto, es. http://100.x.y.z:9950"
+  }
+}

@@ -1,0 +1,30 @@
+/* VinS Realized — impaginazione ispirata a www.realizedpa.it:
+   blu elettrico (#0b1fd6 / #1730ff), blu chiaro dei pulsanti (#1e88e5), verde WhatsApp (#25d366), argento del logo, Montserrat. */
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&family=Roboto:wght@400;500&display=swap');
+:root{
+  --blu:#0b1fd6; --blu-scuro:#06138a; --blu-chiaro:#1e88e5;
+  --giallo:#ffffff; --giallo-scuro:#1e88e5;
+  --bg:#f3f5fb; --card:#ffffff; --testo:#111827; --tenue:#5b6475; --bordo:#dfe3ee;
+  --rz:#1730ff; --rz-verde:#25d366; --rz-argento:#9aa3ad;
+}
+body{font-family:'Roboto','Montserrat',-apple-system,"Segoe UI",Arial,sans-serif}
+h1,h2,.brand .logo{font-family:'Montserrat',sans-serif;font-weight:800}
+h1{color:var(--blu);text-transform:uppercase;letter-spacing:.5px}
+h2{color:var(--testo);border-left:4px solid var(--rz);padding-left:10px}
+a{color:var(--blu)}
+aside{background:linear-gradient(180deg,#06138a 0%,#0b1fd6 100%)}
+.brand .logo{color:#fff}
+.brand .sub{color:#c9d3ff}
+.b.primario,.b.giallo,button.primario{background:var(--blu-chiaro)!important;color:#fff!important;border-color:var(--blu-chiaro)!important}
+.b.primario:hover,.b.giallo:hover{background:var(--rz)!important}
+.box.giallo{background:#eef2ff;border-color:#c7d2fe}
+.cap.evid,.cap.attiva,.cap.on{border-left-color:#fff!important}
+.rz-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:12px 0}
+.rz-kpi div{background:var(--blu);color:#fff;border-radius:12px;padding:14px;text-align:center}
+.rz-kpi b{display:block;font:800 26px Montserrat,sans-serif}
+.rz-kpi small{color:#c9d3ff}
+.rz-col{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;align-items:start}
+.rz-col .colonna{background:#fff;border:1px solid var(--bordo);border-top:4px solid var(--rz);border-radius:10px;padding:8px;min-height:80px}
+.rz-col .colonna h3{margin:2px 0 8px;font:700 13px Montserrat,sans-serif;text-transform:uppercase;color:var(--blu)}
+.rz-carta{border:1px solid var(--bordo);border-radius:8px;padding:7px 8px;margin:6px 0;background:#fafbff;font-size:13px}
+.rz-carta small{color:var(--tenue)}

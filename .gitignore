@@ -1,0 +1,12 @@
+guida-tc/dati/*
+!guida-tc/dati/README.md
+**/config.json
+**/__pycache__/
+*.pyc
+*.bak*
+*.log
+**/node_modules/
+**/sessione*
+.DS_Store
+guida-tc/server-windows/STATO_INSTALLAZIONE.md
+guida-tc/server-windows/RISPOSTE_DAL_MAC.md

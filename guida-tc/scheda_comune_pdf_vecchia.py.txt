@@ -1,0 +1,104 @@
+"""VinS Realized · Scheda PDF di un Comune (formato telefono, link cliccabili): dati, referenti, Excel, spesa, contratti, pagamenti.
+Uso da codice: genera(ipa) → percorso del PDF in studi/<Regione>/schede-comuni/."""
+import json, html, sys, os, re, datetime, subprocess, urllib.parse
+QUI = os.path.dirname(os.path.abspath(__file__)); D = os.path.join(QUI, 'dati') + '/'
+STUDI = os.path.join(os.path.dirname(QUI), 'studi')
+REG_DI = {'PZ': 'Basilicata', 'MT': 'Basilicata', 'CB': 'Molise', 'IS': 'Molise', 'CS': 'Calabria', 'CZ': 'Calabria', 'RC': 'Calabria', 'KR': 'Calabria', 'VV': 'Calabria', 'BA': 'Puglia', 'BT': 'Puglia', 'BR': 'Puglia', 'FG': 'Puglia', 'LE': 'Puglia', 'TA': 'Puglia'}      # tutte le altre province sono della Campania
+def regione_di(prov): return REG_DI.get(prov, 'Campania')
+CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+def html_scheda(IPA):
+
+    R=json.load(open(D+'rubrica-comuni.json')); R=R if isinstance(R,list) else R.get('comuni',R)
+    c=next(x for x in R if x['ipa']==IPA)
+    S=json.load(open(D+f'rubrica-siti/{IPA}.json')) if os.path.exists(D+f'rubrica-siti/{IPA}.json') else {}
+    EC=json.load(open(D+'energia-comuni.json'))['comuni']; E=EC.get(IPA) or {}
+    e=lambda s: html.escape(str(s or ''))
+    def tel(n):
+        if not n: return ''
+        v=n.replace('+39',''); return f'<a href="tel:{n}">{v}</a>'
+    def ml(m): return f'<a href="mailto:{m}">{e(m)}</a>' if m else ''
+    eur=lambda v: f"{v:,.0f} €".replace(',', '.')
+    o=[]
+    import urllib.parse, openpyxl
+    import glob; REG=regione_di(c['provincia']); XL=sorted(glob.glob(os.path.join(STUDI, REG, f'*_Lista-di-lavoro-Comuni-{REG}.xlsx')))[-1]
+    ws=openpyxl.load_workbook(XL,read_only=True)['Lista di lavoro']; it=ws.iter_rows(values_only=True); H=next(it)
+    XR=next((dict(zip(H,r)) for r in it if r and c['nome'] in r),{})
+    TP=json.load(open(D+f'rubrica-pagamenti/{IPA}.json')) if os.path.exists(D+f'rubrica-pagamenti/{IPA}.json') else {}
+    mappa='https://www.google.com/maps/search/?api=1&query='+urllib.parse.quote(f"{c['indirizzo']} {c['cap']} {c['nome']}")
+    o.append(f"<h1>{e(c['denominazione'])} <small>({c['provincia']})</small></h1>")
+    o.append(f"<p class=m>{c.get('abitanti',''):,} abitanti · ISTAT {c['istat']} · CF {c['cf']} · IPA {c['ipa']}<br>{e(c['indirizzo'])}, {c['cap']}<br>Centralino: {tel((S.get('centralino') or [{}])[0].get('numero'))} · PEC {ml(c['pec'])}<br><a href='{c['sito']}'>{e(c['sito'])}</a> · <a href='{mappa}'>📍 mappa</a></p>".replace(',', '.',1))
+    o.append("<p class=idx>Vai a: <a href='#vertice'>Vertice</a> · <a href='#referenti'>Referenti</a> · <a href='#lista'>Dati Excel</a> · <a href='#energia'>Spesa energia</a> · <a href='#pagamenti'>Fatture e pagamenti</a> · <a href='#contratti'>Contratti</a> · <a href='#numeri'>Altri numeri</a> · <a href='#domande'>Domande</a></p>")
+    for n in c.get('note',[]): o.append(f"<p class=nota>{e(n).replace('**','')}</p>")
+    if any(u['nome'].startswith('ORGANISMO STRAORDINARIO DI LIQUIDAZIONE') for u in c['uffici']):
+        o.append("<p class=nota>⚠ Presente l’<b>Organismo Straordinario di Liquidazione</b> (OSL): Comune in <b>dissesto finanziario</b>. I debiti fino alla dichiarazione li gestisce l’OSL, non gli uffici. [DA VERIFICARE la data della delibera di dissesto]</p>")
+    k=c['ruoliChiave']
+    o.append("<h2 id=vertice>Vertice</h2><table>")
+    if k['sindaco']: o.append(f"<tr><td>Sindaco</td><td><b>{e(k['sindaco']['nome'])}</b> dal {k['sindaco'].get('inCarica','')}</td></tr>")
+    for x in k['commissari']: o.append(f"<tr><td>{e(x['carica'])}</td><td><b>{e(x['nome'])}</b> dal {x['inCarica']}</td></tr>")
+    if k['vicesindaco']: o.append(f"<tr><td>Vicesindaco</td><td><b>{e(k['vicesindaco']['nome'])}</b></td></tr>")
+    r=c.get('responsabileIPA') or {}
+    if r: o.append(f"<tr><td>Resp. IPA</td><td>{e(r.get('nome'))} · {e(r.get('titolo'))}</td></tr>")
+    o.append("</table><p class=m>Fonte: Ministero dell’Interno, anagrafe amministratori. Nessun numero personale: segreteria o centralino.</p>")
+    pri={'tecnico':0,'tesoreria':1}
+    U=sorted(c['uffici'],key=lambda u: min([pri.get(x,2) for x in u['ruoli']] or [2]))
+    o.append("<h2 id=referenti>Referenti degli uffici</h2>")
+    for u in U:
+        tag=' · '.join({'tecnico':'🔧 tecnico','tesoreria':'💶 ragioneria/tributi','segreteria':'📁 segreteria'}.get(x,x) for x in u['ruoli'])
+        o.append(f"<div class=u><b>{e(u['nome'].title())}</b> <small>{tag}</small><br>👤 <b>{e(u['responsabile'])}</b>"
+          +(f"<br>☎ ufficio {tel(u['telefono'])}" if u['telefono'] else '')+(f"<br>☎ diretto {tel(u['telResponsabile'])}" if u['telResponsabile'] and u['telResponsabile']!=u['telefono'] else '')
+          +(f"<br>✉ {ml(u['mailResponsabile'])}" if u['mailResponsabile'] else '')+(f"<br>✉ {ml(u['mail'])}" if u['mail'] else '')+(f"<br>PEC {ml(u['pec'])}" if u['pec'] else '')
+          +f"<br><small>{e(u['indirizzo'])} · Indice PA {u['aggiornato']}</small></div>")
+    def fv(k,v):
+        if v in (None,''): return '<span class=vuoto>—</span>'
+        if isinstance(v,float): return eur(v) if '€' in k else f"{v:,.2f}".replace(',', 'X').replace('.', ',').replace('X','.')
+        v=str(v)
+        if '@' in v: return ', '.join(ml(x.strip()) for x in v.split(','))
+        if v.startswith('+39'): return tel(v)
+        if v.startswith('http'): return f"<a href='{v}'>{e(v)}</a>"
+        return e(v)
+    if XR:
+        o.append("<h2 id=lista>Dati della Lista di lavoro (Excel)</h2><table>"+''.join(f"<tr><td>{e(k)}</td><td>{fv(k,v)}</td></tr>" for k,v in XR.items() if k)+"</table><p class=m>Da 2026-11-19_Lista-di-lavoro-Comuni-Campania.xlsx · le colonne vuote in fondo si compilano dopo il contatto.</p>")
+    o.append("<h2 id=pagamenti>Fatture, pagamenti e debiti</h2>")
+    L=[x for x in TP.get('pagine',[]) if re.search(r'pagament|tempestiv|debiti|liquidazione|bdap|bilanci|corte dei conti|revisione|IBAN',x['etichetta'],re.I)]
+    o.append("<p class=m>Nessun file di pagamenti scaricabile automaticamente dal portale trasparenza: apri le pagine qui sotto (dal telefono) per fatture pagate, tempi di pagamento e debiti.</p><ul>"+''.join(f"<li><a href='{x['url']}'>{e(x['etichetta'])}</a></li>" for x in L)+"</ul>")
+    o.append(f"<ul><li><a href='https://www.siope.it/Siope/'>SIOPE · pagamenti per codice (1.03.02.05.004 energia)</a></li><li><a href='https://openbdap.rgs.mef.gov.it/'>OpenBDAP · bilanci e rendiconti</a></li><li><a href='https://dati.anticorruzione.it/superset/dashboard/appalti/'>ANAC · appalti per stazione appaltante (CF {c['cf']})</a></li><li><a href='https://www.opencup.gov.it/'>OpenCUP · {XR.get('Progetti OpenCUP energia','')} progetti energia/illuminazione</a></li></ul>")
+    if S.get('telefoni'):
+        o.append("<h2 id=numeri>Altri numeri dal sito del Comune</h2><table>")
+        for t in S['telefoni']: o.append(f"<tr><td>{e(t['pagina'])}</td><td>{tel(t['numero'])}</td></tr>")
+        o.append("</table>")
+    if S.get('mail'):
+        o.append("<h2>Mail e PEC dal sito</h2><table>")
+        for t in S['mail']: o.append(f"<tr><td>{e(t['pagina'])}</td><td>{ml(t['mail'])}</td></tr>")
+        o.append("</table>")
+    if S.get('orari'):
+        o.append("<h2>Orari (dal sito)</h2><ul>"+''.join(f"<li>{e(t['pagina'])}: {e(t['testo'])}</li>" for t in S['orari'])+"</ul>")
+    sp=E.get('siope',{})
+    if sp:
+        o.append("<h2 id=energia>Spesa energia elettrica (SIOPE 1.03.02.05.004)</h2><table><tr><th>Anno</th><th>Totale</th><th>Mesi a zero/assenti</th></tr>")
+        for a in sorted(sp):
+            z=[m for m in [f'{i:02}' for i in range(1,13)] if not sp[a].get(m)]
+            o.append(f"<tr><td>{a}</td><td><b>{eur(sum(sp[a].values()))}</b></td><td>{', '.join(z) or '—'}</td></tr>")
+        o.append("</table><p class=m>Importi lordi IVA 22% (split payment); imponibile ≈ ÷ 1,22. 2026 parziale.</p>")
+        o.append("<table><tr><th>Mese</th>"+''.join(f"<th>{a}</th>" for a in sorted(sp))+"</tr>"+''.join(f"<tr><td>{m}</td>"+''.join(f"<td>{eur(sp[a][m]) if sp[a].get(m) else '·'}</td>" for a in sorted(sp))+"</tr>" for m in [f'{i:02}' for i in range(1,13)])+"</table>")
+    ct=E.get('contratti',[])
+    if ct:
+        o.append("<h2 id=contratti>Contratti ANAC collegati all’energia</h2>")
+        for x in sorted(ct,key=lambda x:x.get('data',''),reverse=True):
+            o.append(f"<div class=u><small>{x['data']} · {e(x['tipo'])} <a href='https://dati.anticorruzione.it/superset/dashboard/dettaglio_cig/?cig={e(x['cig'])}'>{e(x['cig'])}</a> · {e(x['categoria'])}</small><br>{e(x['oggetto'][:160])}<br>{eur(float(x['importo'] or 0))} · {e(x['procedura'])}{' · CONSIP' if x.get('consip') else ''}"+(f"<br>Fornitore: <b>{e(x['fornitore'])}</b>" if x.get('fornitore') else '')+"</div>")
+    o.append("<h2 id=domande>Da chiarire durante l’indagine</h2><ul><li>Chi è il fornitore attuale di energia elettrica e gas? Con quale contratto (Consip, So.Re.Sa., affidamento proprio)? Scadenza?</li><li>Perché la spesa 2025 (≈416 k€) è scesa tanto rispetto al 2024 (≈1,07 M€)? Arretrati pagati dall’OSL, cambio fornitore, altro codice di spesa?</li><li>Illuminazione pubblica: l’energia è compresa in un canone (servizio luce) o pagata a parte?</li><li>Chi è il RUP per le utenze? Ufficio che riceve le fatture (codice univoco)?</li><li>Disponibilità a far analizzare le bollette degli ultimi 24 mesi (POD/PDR).</li></ul>")
+    o.append(f"<p class=m>Fonti: Indice PA ({c.get('aggiornatoIPA')}), Ministero dell’Interno, ISTAT, SIOPE, ANAC, sito del Comune (letto {S.get('letto','')[:10]}). Dati estratti automaticamente: verificare prima dell’uso. Scheda VinS Realized del {datetime.date.today().strftime('%d/%m/%Y')}.</p>")
+    css="""@page{size:105mm 220mm;margin:6mm}body{font:10pt -apple-system,Helvetica,Arial;color:#222}h1{font-size:15pt;margin:0 0 4px;color:#0b4f8a}h2{font-size:11.5pt;background:#0b4f8a;color:#fff;padding:3px 6px;margin:12px 0 5px;break-after:avoid}
+    .m{font-size:8.5pt;color:#555}.nota{background:#fce4d6;border-left:4px solid #e07b39;padding:4px 6px;font-size:9pt;margin:4px 0}table{border-collapse:collapse;width:100%;font-size:8.5pt}td,th{border-bottom:1px solid #ddd;padding:2px 3px;text-align:left;vertical-align:top}
+    .idx{font-size:9pt;background:#eef3f9;padding:5px;border-radius:5px}.vuoto{color:#bbb}.u{border:1px solid #ccd;border-radius:5px;padding:5px 6px;margin:5px 0;break-inside:avoid;font-size:9.5pt}a{color:#0b4f8a}small{color:#666}li{margin:2px 0}"""
+    return f"<!doctype html><meta charset=utf-8><title>{e(c['denominazione'])}</title><style>{css}</style>"+'\n'.join(o)
+
+def genera(ipa):
+    h = html_scheda(ipa)
+    prov = next(x['provincia'] for x in (lambda r: r if isinstance(r, list) else r['comuni'])(json.load(open(D + 'rubrica-comuni.json'))) if x['ipa'] == ipa)
+    OUT = os.path.join(STUDI, regione_di(prov), 'schede-comuni')
+    nome = re.sub(r'[^A-Za-z0-9]+', '-', re.search(r'<title>Comune di ([^<]+)</title>', h, re.I).group(1)).strip('-')
+    os.makedirs(OUT, exist_ok=True); oggi = datetime.date.today().isoformat()
+    ph = os.path.join(OUT, f'{oggi}_Scheda-{nome}.html'); pp = ph[:-5] + '.pdf'
+    open(ph, 'w').write(h)
+    subprocess.run([CHROME, '--headless', '--disable-gpu', '--no-pdf-header-footer', f'--print-to-pdf={pp}', ph], capture_output=True, timeout=90)
+    return pp if os.path.exists(pp) else None

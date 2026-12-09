@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VinS Realized · Pubbliche Amministrazioni</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='31' fill='%23F2E33C'/%3E%3Cpath d='M17 17h9l6 20 6-20h9L36.5 48h-9z' fill='%230A2A66'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="stile.css?v=20261130c">
+<link rel="stylesheet" href="stile-realized.css">
+</head>
+<body class="v2-un-tasto">
+<style>@media(max-width:700px){body{padding-top:22px}.velo{top:22px!important}#vins-v2-etichetta{left:0!important;right:0;transform:none!important;border-radius:0!important;height:22px;line-height:16px;box-sizing:border-box;white-space:nowrap;overflow:hidden;text-align:center;font-size:11px!important}}</style>
+<div id="vins-v2-etichetta" style="position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:9999;background:#0b1fd6;color:#fff;font:700 12px system-ui;padding:3px 12px;border-radius:0 0 8px 8px;pointer-events:none">VinS Realized · porta <span id="vins-porta">9901</span></div>
+<script>document.getElementById('vins-porta').textContent = location.port || '9901';</script>
+<div class="wrap">
+  <aside id="sidebar">
+    <div class="brand">
+      <div class="logo">VinS</div>
+      <div class="sub">Realized · gestione energetica per la PA · Campania</div>
+    </div>
+
+    <div class="cerca"><input id="q" type="search" placeholder="Cerca uno strumento…" autocomplete="off"></div>
+    <div id="risultati"></div>
+
+    <nav id="menu">
+      <!-- v3.19.3 (18/10/2026) — menu a 7 pagine: sotto ogni voce le sue pagine, visibili quando sei in quell'area -->
+      <div class="gruppo-voci principale">
+        <a class="cap evid area" data-vista="oggi" data-area="oggi"><span class="num">☀</span><span>Oggi</span></a>
+        <a class="cap sotto" data-vista="com-giorno" data-area="oggi"><span class="num">📨</span><span>Comunicazioni del giorno</span></a>
+        <a class="cap sotto" data-vista="lavoro" data-area="oggi"><span class="num">◎</span><span>Sessione di lavoro</span></a>
+        <a class="cap sotto" data-vista="comunimese" data-area="oggi"><span class="num">🗂</span><span>Comuni del mese</span></a>
+        <a class="cap sotto" data-vista="diariorealized" data-area="oggi"><span class="num">📒</span><span>Diario Realized</span></a>
+        <a class="cap sotto" data-vista="vocali" data-area="oggi"><span class="num">🎙</span><span>Note vocali</span></a>
+        <a class="cap evid area" data-vista="dachiamare" data-area="dachiamare"><span class="num">📞</span><span>Da chiamare</span></a>
+        <a class="cap evid area" data-vista="rubricacomuni" data-area="clienti"><span class="num">🏛</span><span>Comuni</span></a>
+        <a class="cap sotto" data-vista="rubricacomuni" data-area="clienti"><span class="num">🏛</span><span>Rubrica Comuni</span></a>
+        <a class="cap sotto" data-vista="mappacomuni" data-area="clienti"><span class="num">🗺</span><span>Mappa dei Comuni</span></a>
+        <a class="cap sotto" href="/scheda-config.html" target="_blank" data-area="clienti"><span class="num">🗂</span><span>Impostazioni scheda</span></a>
+        <a class="cap sotto" data-vista="chiedienergia" data-area="clienti"><span class="num">⚡</span><span>Chiedi · energia PA</span></a>
+        <a class="cap sotto" data-vista="mancanti" data-area="clienti"><span class="num">❓</span><span>Dati mancanti</span></a>
+        <a class="cap sotto" data-vista="monitoraggio" data-area="clienti"><span class="num">📡</span><span>Monitoraggio dati</span></a>
+        <a class="cap sotto" data-vista="rubrica" data-area="clienti"><span class="num">📇</span><span>Rubrica</span></a>
+        <a class="cap sotto" data-vista="info" data-area="clienti"><span class="num">ℹ</span><span>Info di lavoro</span></a>
+        <a class="cap evid area" data-vista="modulifornitori" data-area="fornitori"><span class="num">📝</span><span>Moduli fornitori</span></a>
+        <a class="cap sotto" data-vista="modulifornitori" data-area="fornitori"><span class="num">🖊</span><span>Compilazione moduli</span></a>
+        <a class="cap sotto" data-vista="comparazioni" data-area="fornitori"><span class="num">⚖</span><span>Comparazioni e preventivi</span></a>
+        <a class="cap evid area" data-vista="mansionario" data-area="mansionario"><span class="num">📘</span><span>Mansionario</span></a>
+        <a class="cap sotto" data-vista="mansionariobacheca" data-area="mansionario"><span class="num">🗂</span><span>Bacheca</span></a>
+        <a class="cap sotto" data-vista="mansionarioappunti" data-area="mansionario"><span class="num">📝</span><span>Appunti e idee</span></a>
+        <a class="cap sotto" data-vista="mansionariofonti" data-area="mansionario"><span class="num">⚖</span><span>Fonti del mansionario</span></a>
+        <a class="cap sotto" data-vista="mansionarioglossario" data-area="mansionario"><span class="num">📖</span><span>Glossario</span></a>
+        <a class="cap sotto" data-vista="mansionarioversioni" data-area="mansionario"><span class="num">🧊</span><span>Versioni</span></a>
+        <a class="cap evid area" data-vista="normativa" data-area="normativa"><span class="num">⚖</span><span>Normativa</span></a>
+        <a class="cap sotto" data-vista="normativa" data-area="normativa"><span class="num">📚</span><span>Fonti</span></a>
+        <a class="cap sotto" data-vista="normativacerca" data-area="normativa"><span class="num">🔎</span><span>Cerca nei testi</span></a>
+        <a class="cap sotto" data-vista="normativachiedi" data-area="normativa"><span class="num">💬</span><span>Interpreta e cita</span></a>
+        <a class="cap evid area" data-vista="agenda" data-area="agenda"><span class="num">📅</span><span>Agenda</span></a>
+        <a class="cap evid area" data-vista="messaggi" data-area="messaggi"><span class="num">✉</span><span>Messaggi</span></a>
+        <a class="cap sotto" data-vista="comunicazioni" data-area="messaggi"><span class="num">☎</span><span>Comunicazioni e canali</span></a>
+      </div>
+      <div class="gruppo apribile" data-gruppo="archivio"><span class="freccia">▾</span>📚 Archivio<span class="g-badge"></span></div>
+      <div class="gruppo-voci" data-gruppo="archivio">
+        <a class="cap evid" data-vista="pipeline"><span class="num">🏛</span><span>Pipeline Comuni</span></a>
+        <a class="cap evid" data-vista="formazione"><span class="num">🎓</span><span>Formazione</span></a>
+        <a class="cap evid" data-vista="affiancamento"><span class="num">🤝</span><span>Affiancamento</span></a>
+        <a class="cap" data-vista="materiale"><span class="num">📨</span><span>Materiale Realized</span></a>
+        <a class="cap" data-vista="collegamenti"><span class="num">🔗</span><span>Collegamenti</span></a>
+        <a class="cap" data-vista="stampabili"><span class="num">🖨️</span><span>Modelli stampabili</span></a>
+        <a class="cap" data-vista="note"><span class="num">≡</span><span>Note di lavoro</span></a>
+        <a class="cap" data-vista="brain"><span class="num">🧠</span><span>Brain</span></a>
+        <a class="cap" href="/vetrina.html" target="_blank" data-uso="vetrina"><span class="num">🌐</span><span>Sito illustrativo (clienti)</span></a>
+        <a class="cap" href="/informativa.html" target="_blank" data-uso="informativa"><span class="num">📘</span><span>Sito informativo (clienti)</span></a>
+      </div>
+      <div class="gruppo apribile" data-gruppo="impostazioni"><span class="freccia">▾</span>⚙ Impostazioni<span class="g-badge"></span></div>
+      <div class="gruppo-voci" data-gruppo="impostazioni">
+        <a class="cap" data-vista="impostazioni"><span class="num">⚙</span><span>Impostazioni</span></a>
+        <a class="cap" data-vista="salute"><span class="num">🩺</span><span>Salute e regole</span></a>
+        <a class="cap" data-vista="manutenzione"><span class="num">🗜</span><span>Manutenzione file</span></a>
+        <a class="cap" data-vista="punti"><span class="num">📌</span><span>Punti aperti VinS</span></a>
+        <a class="cap" data-vista="gesti"><span class="num">🖐</span><span>Gesti sul telefono</span></a>
+        <a class="cap" data-vista="voce"><span class="num">🎙</span><span>Voce di VgdV</span></a>
+      </div>
+      <div class="gruppo apribile" data-gruppo="manuale"><span class="freccia">▾</span>Manuale operativo</div>
+      <div class="gruppo-voci" data-gruppo="manuale"><div id="menu-capitoli"></div></div>
+    </nav>
+
+    <div class="avanz">
+      <div class="et">Checklist completate</div>
+      <div class="barra"><i id="barra"></i></div>
+      <div class="n" id="avanzN">0 di 0</div>
+      <button class="azz" id="azzera">azzera tutte le checklist</button>
+    </div>
+    <div class="statoserver" id="statoserver"></div>
+  </aside>
+
+  <main>
+    <div class="topbar">
+      <button class="bt burger" id="burger">☰</button>
+      <div class="briciole" id="briciole"></div>
+      <div class="versione" id="versione" title="Versione tracciata con VgdV_Log" onclick="Versioni.apri()" style="cursor:pointer">
+        <span class="punto giu"></span><span id="versione-n">—</span></div>
+      <div class="bt wa-switch" role="button" tabindex="0" id="wa-switch" onclick="Comunicazioni.apriCanali()"
+        title="Numeri WhatsApp collegati"><span class="pallino"></span>📱 WhatsApp
+        <small class="fonte-info" id="wa-info">—</small></div>
+      <div class="bt wa-switch mail-switch" role="button" tabindex="0" id="mail-switch" onclick="Comunicazioni.apriCanali()"
+        title="Caselle mail collegate"><span class="pallino"></span>✉️ Mail
+        <small class="fonte-info" id="mail-info">—</small></div>
+      <button class="bt riavvia-bt" id="riavvia-bt" onclick="riavviaServer(this)"
+        title="Riavvia il server della dashboard: serve dopo una modifica al codice. Il ponte WhatsApp resta collegato.">⟳ Riavvia server</button>
+      <button class="bt sync-g" id="sync-g"><span class="sg-t">↻ Sync G</span><small>…</small></button>
+      <button class="bt finder-bt" id="finder-bt" onclick="apriFinderCorrente()" title="Apre nel Finder la cartella di ciò che stai guardando">📂 Finder</button>
+      <button class="bt aiuto-sez" id="aiuto-sez" onclick="Aiuto.apri()" title="Guida, esempio animato e tutorial di questa sezione">❓ Aiuto</button>
+      <button class="bt meteo-bt" id="meteo-bt" onclick="Meteo.apri()" title="Meteo su Napoli: oggi e i prossimi 7 giorni">☁ Meteo…</button>
+      <button class="bt aiuto-bt" id="aiuto-bt" onclick="Tour.apriElenco()" title="Guide passo passo su tutti gli strumenti">? Guide</button>
+      <button class="bt ingranaggio" id="apri-impostazioni"
+        title="Chiavi API, motori LLM e provider">⚙</button>
+      <div class="nav-bt" id="navbt">
+        <button class="bt" id="prec">← Precedente</button>
+        <button class="bt" id="succ">Successivo →</button>
+      </div>
+    </div>
+    <div class="contenuto" id="contenuto"></div>
+  </main>
+</div>
+
+<div class="velo" id="velo"><div class="modale" id="modale"></div></div>
+<div id="brindisi"></div>
+<datalist id="arch-clienti"></datalist>
+
+<script src="nucleo.js"></script>
+<script src="uso.js"></script>
+<script src="richieste-sito.js"></script>
+<script src="moduli-lavoro.js"></script>
+<script src="slot-appuntamenti.js"></script>
+<script src="pulizia-liste.js"></script>
+<script src="intercettare.js"></script>
+<script src="meteo.js"></script>
+<script src="sync-g.js"></script>
+<script src="fidelizzazione.js"></script>
+<script src="fidelizzazione-liste.js"></script>
+<script src="dotx.js"></script>
+<script src="info-lavoro.js"></script>
+<script src="brain-ingresso.js"></script>
+<script src="brain.js"></script>
+<script src="costi.js"></script>
+<script src="cicli.js"></script>
+<script src="voce.js"></script>
+<script src="rubrica.js"></script>
+<script src="funnel.js"></script>
+<script src="settimane.js"></script>
+<script src="punti-aperti.js"></script>
+<script src="moduli-prospetti.js"></script>
+<script src="moduli-agenda.js"></script>
+<script src="settimana-tipo.js"></script>
+<script src="agenda-conflitti.js"></script>
+<script src="moduli-creazione.js"></script>
+<script src="libreria-modelli.js"></script>
+<script src="moduli-libreria.js"></script>
+<script src="moduli-stampabili.js"></script>
+<script src="menu-ordine.js"></script>
+<script src="moduli-documenti.js"></script>
+<script src="moduli-archivio.js"></script>
+<script src="moduli-archivio-strumenti.js"></script>
+<script src="moduli-pagamenti.js"></script>
+<script src="moduli-recupero-app.js"></script>
+<script src="moduli-com-giorno.js"></script>
+<script src="piano-tc.js?v=20261029a"></script>
+<script src="report-lunedi.js?v=20261029a"></script>
+<script src="preventivo-albert.js?v=20261028a"></script>
+<script src="dimensionamento.js?v=20261029a"></script>
+<script src="dimensionatore.js?v=20261029d"></script>
+<script src="help-voci.js?v=20261102a"></script>
+<script src="preventivo-guidato.js?v=20261102a"></script>
+<script src="rapido.js?v=20261029a"></script>
+<script src="moduli-ricorrenze.js"></script>
+<script src="moduli-comunicazioni.js"></script>
+<script src="moduli-recap-comunicazioni.js"></script>
+<script src="promemoria-wa.js"></script>
+<script src="cta.js"></script>
+<script src="assistente.js"></script>
+<script src="bozze.js"></script>
+<script src="filtro-regioni.js"></script>
+<script src="realized.js"></script>
+<script src="rubrica-comuni.js?v=20261130e"></script>
+<script src="monitoraggio.js"></script>
+<script src="mappa-comuni.js?v=20261126f"></script>
+<script src="agente.js"></script>
+<script src="diario-realized.js"></script>
+<script src="vicini-giro.js"></script>
+<script src="chiedi-energia.js"></script>
+<script src="normativa.js?v=20261205"></script>
+<script src="mansionario.js?v=20261205d"></script>
+<script src="aiuto-pulsanti.js"></script>
+<script src="collegamenti.js?v=20261130d"></script>
+<script src="tour.js"></script>
+<script src="aiuto.js"></script>
+<script src="versioni.js"></script>
+<script src="manutenzione.js"></script>
+<script src="intervista.js"></script>
+<script src="note-vocali.js"></script>
+<script src="chiusura-nota.js"></script>
+<script src="tono-messaggi.js"></script>
+<script src="calendario-mobile.js"></script>
+<script src="salute.js"></script>
+<script src="attivita.js"></script>
+<script src="mail-aziendali.js"></script>
+<script src="piano-comunicazioni.js"></script>
+<script src="qr-whatsapp.js"></script>
+<script src="cartolina.js"></script>
+<script src="oggi.js"></script>
+<script src="v2-semplice.js"></script>
+<script src="telefono.js"></script>
+<script src="card.js"></script>
+<script src="gesti.js"></script>
+<script src="sopralluoghi.js"></script>
+<script src="importa-contatti.js"></script>
+<script src="cellulare.js"></script>
+<script src="dove.js"></script>
+<script src="moduli-recap.js"></script>
+<script src="relazioni.js"></script>
+<script src="moduli-sessione.js"></script>
+<script src="moduli-preventivi.js"></script>
+<script src="moduli-offerte.js"></script>
+<script src="prospetti-mappa.js"></script>
+<script src="contatto-ea.js"></script>
+<script src="llm-stato.js"></script>
+<script src="moduli-urgenti.js"></script>
+<script src="chiamate-raccolta.js"></script>
+<script src="riporto.js"></script>
+<script src="modelli-wa.js"></script>
+<script src="dachiamare.js"></script>
+<script src="compenso.js"></script>
+<script src="condividi.js"></script>
+<script src="capitoli.js"></script>
+<script src="barra-aggiornamenti.js?v=20261126f"></script>
+<script src="comuni-mese.js?v=20261127cm"></script>
+<script src="app.js?v=20261127cm"></script>
+</body>
+</html>

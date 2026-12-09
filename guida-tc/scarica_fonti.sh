@@ -1,0 +1,16 @@
+#!/bin/bash
+# VinS Realized · scarica le fonti pesanti in <base>/fonti: SIOPE (zip nazionali) e ANAC (ridotti ai Comuni di Campania, Basilicata, Molise, Calabria).
+# Uso: bash scarica_fonti.sh <base-iCloud-Realized> <cartella-fonti-ipa con enti.csv>
+set -u; QUI="$(cd "$(dirname "$0")" && pwd)"; C="$1"; F="$2"; ANNO=$(date +%Y)
+mkdir -p "$C/fonti/siope" "$C/fonti/anac"; U="https://www.siope.it/Siope/documenti/siope2/open/last"
+rm -f "$C/fonti/siope/SIOPE_USCITE.$ANNO.zip" "$C/fonti/siope/SIOPE_ANAGRAFICHE.zip"
+for f in SIOPE_ANAGRAFICHE.zip $(for a in $(seq 2023 $ANNO); do echo SIOPE_USCITE.$a.zip; done); do
+  [ -s "$C/fonti/siope/$f" ] || curl -sfL -A Mozilla/5.0 --max-time 900 "$U/$f" -o "$C/fonti/siope/$f" || { rm -f "$C/fonti/siope/$f"; echo "SIOPE: $f non scaricato"; }
+done
+# ANAC: i file mensili si completano nel tempo → si rifanno gli ultimi 3 mesi
+for M in 1 2 3; do A=$(date -v-${M}m +%Y); MM=$(date -v-${M}m +%m); for R in campania basilicata molise calabria puglia lazio abruzzo umbria marche toscana emilia piemonte valledaosta lombardia trentino veneto friuli liguria sicilia sardegna; do rm -f "$C/fonti/anac/$R/cig_csv_${A}_${MM}.zip" "$C/fonti/anac/$R/smartcig_csv_${A}_${MM}.zip"; done; done
+for R in campania basilicata molise calabria puglia lazio abruzzo umbria marche toscana emilia piemonte valledaosta lombardia trentino veneto friuli liguria sicilia sardegna; do rm -f "$C/fonti/anac/$R/aggiudicatari_csv.zip"; done
+for R in campania basilicata molise calabria puglia lazio abruzzo umbria marche toscana emilia; do REGIONE=$R python3 "$QUI/scarica_anac_regione.py" "$F" "$C/fonti/anac/$R" 2023 "$ANNO"; done
+# Nord e isole: un solo download nazionale in una cartella di appoggio fuori da anac/, poi divisione per regione (dividi_anac_regioni.py)
+T="$C/fonti/_anac_nordisole"; mkdir -p "$T"; for M in 1 2 3; do A=$(date -v-${M}m +%Y); MM=$(date -v-${M}m +%m); rm -f "$T/cig_csv_${A}_${MM}.zip" "$T/smartcig_csv_${A}_${MM}.zip"; done; rm -f "$T/aggiudicatari_csv.zip"
+REGIONE=nordisole python3 "$QUI/scarica_anac_regione.py" "$F" "$T" 2023 "$ANNO" && python3 "$QUI/dividi_anac_regioni.py" "$C/fonti/anac" "$T"

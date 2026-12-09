@@ -1,0 +1,13 @@
+{
+  "name": "VinS · Tecnico Commerciale",
+  "short_name": "VinS",
+  "start_url": "/#oggi",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#001F52",
+  "theme_color": "#001F52",
+  "icons": [
+    {"src": "icona-vins.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}
+  ]
+}

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Informativa · Realized S.r.l. </title>
+<!-- v3.3.0 — SITO INFORMATIVO (simulazione in VinS): informazioni tecniche, simulazioni, FAQ e consigli per profilo -->
+<link rel="stylesheet" href="sito.css">
+<style>
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.tabs button{font:inherit;border:1px solid #C9D2E3;background:#fff;border-radius:999px;padding:8px 14px;cursor:pointer;font-weight:700;color:var(--blu)}
+.tabs button.on{background:var(--blu);color:#fff;border-color:var(--blu)}
+.sim{background:var(--gr);border-radius:14px;padding:18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.sim label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700;color:var(--blu2)}.sim input,.sim select{font:inherit;padding:9px 10px;border:1px solid #C9D2E3;border-radius:8px}
+.ris{grid-column:1/-1;background:#fff;border-radius:12px;padding:14px 16px;border-left:5px solid var(--gia)}.ris .v{font-size:34px;font-weight:800;color:var(--blu)}.ris .avv{color:var(--ro);font-weight:700}
+.cal{border-left:3px solid var(--gia);padding-left:16px}.cal div{margin-bottom:12px}.cal b{color:var(--blu)}
+details{border:1px solid #E3E7EF;border-radius:10px;padding:12px 14px;margin-bottom:8px}summary{font-weight:700;color:var(--blu);cursor:pointer}details p{color:var(--mu);line-height:1.5;margin:8px 0 0}
+.cons{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}.cons div{background:var(--gr);border-radius:12px;padding:14px;line-height:1.45}.cons b{color:var(--blu)}
+.doc a{display:inline-block;margin:0 8px 8px 0;background:var(--gr);padding:8px 12px;border-radius:8px;text-decoration:none;font-weight:700}
+</style></head><body>
+<header class="eroe"><div class="w"><div class="occ">Realized S.r.l.  · Informativa</div><h1>Le informazioni<br>per il suo caso</h1>
+<p>Simulazioni, tempi, domande frequenti e consigli pratici. Preparato da Arch. Vincenzo Vignola, il suo tecnico di riferimento.</p>
+<button class="profilo-btn" onclick="Sito.chiedi(true)">👤 <span data-profilo-nome>Scegli il profilo</span> · cambia</button></div></header>
+<main class="w" id="corpo"></main>
+<footer><div class="w">Le simulazioni sono indicative: le condizioni definitive sono nella simulazione della banca e nel modulo SECCI. Le detrazioni si verificano con il commercialista.</div></footer>
+<div id="chi"></div><div id="appro"></div><div id="stimolo"></div>
+<script src="sito.js"></script><script src="informativa.js"></script>
+</body></html>

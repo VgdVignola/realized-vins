@@ -1,0 +1,15 @@
+[Unit]
+Description=VinS Realized porta 9905
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=__UTENTE__
+WorkingDirectory=__G__
+EnvironmentFile=/home/__UTENTE__/vins.env
+ExecStart=/home/__UTENTE__/vins-venv/bin/python radar_gare_server.py 9905
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

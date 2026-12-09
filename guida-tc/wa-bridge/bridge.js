@@ -1,0 +1,286 @@
+/* Ponte WhatsApp per la dashboard Agenda TC.
+   Si collega al numero di lavoro dedicato via QR (Dispositivi collegati di
+   WhatsApp, protocollo "multi-device" — libreria Baileys, open source).
+   Non invia MAI nulla da solo: scrive solo i messaggi in arrivo su un file
+   che server.py legge, ed espone un endpoint /invia che risponde solo a una
+   richiesta esplicita innescata da un click umano nella dashboard. */
+
+const { default: makeWASocket, DisconnectReason, useMultiFileAuthState, downloadMediaMessage } = require('@whiskeysockets/baileys');
+const { Boom } = require('@hapi/boom');
+const qrTerminale = require('qrcode-terminal');
+const qrcode = require('qrcode');
+const pino = require('pino');
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+// Un processo per numero: la dashboard passa porta, cartella di sessione e nome della linea.
+const CARTELLA_SESSIONE = path.join(__dirname, process.env.WA_SESSIONE || 'sessione');
+const DATI = path.join(__dirname, '..', 'dati');
+const FILE_IN = path.join(DATI, 'wa_in.jsonl');
+// v1.183.0 — messaggi INVIATI (dal telefono, da WhatsApp Web o da VinS): file a parte, così chi legge wa_in
+// non li scambia per messaggi dei clienti. Servono a tenere traccia delle comunicazioni in uscita.
+const FILE_OUT = path.join(DATI, 'wa_out.jsonl');
+const uscitiVisti = new Set();
+const PORTA = parseInt(process.env.WA_PORTA || '9899', 10);
+const LINEA = process.env.WA_LINEA || 'principale';
+
+// v3.4.0 — collegamento con il codice di 8 caratteri al posto del QR («Collega con il numero di telefono»)
+const NUMERO_ABBINA = (process.env.WA_ABBINA_NUMERO || '').replace(/\D/g, '');
+
+let stato = { connesso: false, numero: '', qr: '', codice: '', scollegato: false, linea: LINEA };
+let sock = null;
+let codiceChiesto = false;
+
+function log(...a) { console.log('[wa-bridge ' + LINEA + ']', ...a); }
+
+// Foto per il sopralluogo: quelle che mandi nella chat con te stesso finiscono in
+// dati/foto-in-arrivo/ e la dashboard chiede a quale fabbricato vanno. Inviate come
+// «documento» conservano la posizione GPS e la data di scatto originali.
+const CARTELLA_FOTO = path.join(DATI, 'foto-in-arrivo');
+const fotoViste = new Set();
+const secondi = (t) => (t && typeof t === 'object' && t.toNumber ? t.toNumber() : Number(t)) || Date.now() / 1000;
+
+async function fotoPerMe(m) {
+  if (!m.message || !m.key.fromMe || !sock || !sock.user) return;
+  const doc = m.message.documentMessage || (m.message.documentWithCaptionMessage &&
+    m.message.documentWithCaptionMessage.message && m.message.documentWithCaptionMessage.message.documentMessage);
+  const img = m.message.imageMessage || (doc && /^image\//.test(doc.mimetype || '') ? doc : null);
+  if (!img) return;
+  const io = [sock.user.id, sock.user.lid].filter(Boolean).map((x) => x.split(':')[0].split('@')[0]);
+  if (!io.includes((m.key.remoteJid || '').split('@')[0])) return; // solo la chat con me stesso
+  if (fotoViste.has(m.key.id)) return;
+  fotoViste.add(m.key.id);
+  const buf = await downloadMediaMessage(m, 'buffer', {}, { logger: pino({ level: 'silent' }), reuploadRequest: sock.updateMediaMessage });
+  fs.mkdirSync(CARTELLA_FOTO, { recursive: true });
+  const est = /png/.test(img.mimetype || '') ? '.png' : /heic|heif/.test(img.mimetype || '') ? '.heic' : '.jpg';
+  const file = m.key.id.replace(/[^A-Za-z0-9]/g, '') + est;
+  fs.writeFileSync(path.join(CARTELLA_FOTO, file), buf);
+  fs.appendFileSync(path.join(CARTELLA_FOTO, 'arrivi.jsonl'), JSON.stringify({
+    id: m.key.id, file, linea: LINEA, didascalia: img.caption || '', nomeFile: img.fileName || '',
+    documento: img === doc, quando: new Date(secondi(m.messageTimestamp) * 1000).toISOString(),
+  }) + '\n', 'utf-8');
+  log('Foto per il sopralluogo salvata:', file);
+}
+
+// v3.5.0 — messaggi inviati da VinS (endpoint /invia): servono a distinguere «automatico/VinS» da «a mano dal telefono»
+const inviatiDaVins = new Set();
+const STORICO_GIORNI = parseInt(process.env.WA_STORICO_GIORNI || '60', 10);
+
+function testoDi(msg) {
+  const x = msg || {};
+  return x.conversation || (x.extendedTextMessage && x.extendedTextMessage.text) ||
+    (x.imageMessage && (x.imageMessage.caption || '[immagine]')) ||
+    (x.videoMessage && (x.videoMessage.caption || '[video]')) ||
+    (x.documentMessage && ('[documento] ' + (x.documentMessage.fileName || ''))) ||
+    (x.documentWithCaptionMessage && x.documentWithCaptionMessage.message && testoDi(x.documentWithCaptionMessage.message)) ||
+    (x.contactMessage && ('[contatto] ' + (x.contactMessage.displayName || ''))) ||
+    (x.audioMessage && '[audio]') || (x.stickerMessage && '[sticker]') ||
+    (x.locationMessage && '[posizione]') || '';
+}
+
+function chatValida(jid) {
+  return jid && !jid.endsWith('@g.us') && jid !== 'status@broadcast' && !jid.endsWith('@newsletter') && !jid.endsWith('@broadcast');
+}
+
+function mioNumero() {
+  return sock && sock.user ? [sock.user.id, sock.user.lid].filter(Boolean).map((x) => x.split(':')[0].split('@')[0]) : [];
+}
+
+/* un messaggio (in entrata o in uscita) nei file letti da server.py; storico = recuperato al collegamento */
+function registra(m, storico) {
+  if (!m || !m.message || !m.key) return false;
+  const jid = m.key.remoteJid || '';
+  if (!chatValida(jid)) return false;
+  if (mioNumero().includes(jid.split('@')[0])) return false;      // chat con me stesso (foto del sopralluogo)
+  const testo = testoDi(m.message);
+  if (!testo) return false;
+  const quando = new Date(secondi(m.messageTimestamp) * 1000);
+  if (storico && Date.now() - quando.getTime() > STORICO_GIORNI * 86400000) return false;
+  const alt = [m.key.remoteJidAlt, m.key.senderPn, m.key.participantPn].find(x => x && x.endsWith('@s.whatsapp.net')) || '';
+  const base = { id: m.key.id, linea: LINEA, numero: (alt || jid).split('@')[0], lid: jid.endsWith('@lid') ? jid.split('@')[0] : '',
+                 testo, quando: quando.toISOString() };
+  if (storico) base.storico = true;
+  fs.mkdirSync(DATI, { recursive: true });
+  if (m.key.fromMe) {
+    if (uscitiVisti.has(m.key.id)) return false;
+    uscitiVisti.add(m.key.id);
+    fs.appendFileSync(FILE_OUT, JSON.stringify(Object.assign(base, { direzione: 'uscita',
+      origine: inviatiDaVins.has(m.key.id) ? 'vins' : 'telefono' })) + '\n', 'utf-8');
+  } else {
+    if (entratiVisti.has(m.key.id)) return false;
+    entratiVisti.add(m.key.id);
+    scriviMessaggioInArrivo(Object.assign(base, { nome: m.pushName || '' }));
+  }
+  return true;
+}
+const entratiVisti = new Set();
+
+function scriviMessaggioInArrivo(msg) {
+  fs.mkdirSync(DATI, { recursive: true });
+  fs.appendFileSync(FILE_IN, JSON.stringify(msg) + '\n', 'utf-8');
+}
+
+async function avvia() {
+  fs.mkdirSync(CARTELLA_SESSIONE, { recursive: true });
+  const { state, saveCreds } = await useMultiFileAuthState(CARTELLA_SESSIONE);
+
+  sock = makeWASocket({
+    auth: state,
+    logger: pino({ level: 'silent' }),
+    printQRInTerminal: false,
+  });
+
+  sock.ev.on('creds.update', saveCreds);
+
+  sock.ev.on('connection.update', (upd) => {
+    const { connection, lastDisconnect, qr } = upd;
+    if (qr && NUMERO_ABBINA) {
+      if (!codiceChiesto) {
+        codiceChiesto = true;
+        sock.requestPairingCode(NUMERO_ABBINA)
+          .then((c) => { stato.codice = c; log('Codice di collegamento pronto per +' + NUMERO_ABBINA); })
+          .catch((e) => { codiceChiesto = false; log('Codice di collegamento non ottenuto:', String(e)); });
+      }
+    } else if (qr) {
+      log('QR pronto: aprilo dalla dashboard (Impostazioni) oppure scansiona qui sotto.');
+      qrTerminale.generate(qr, { small: true });
+      qrcode.toDataURL(qr, { margin: 1, scale: 6 }, (err, url) => {
+        if (!err) stato.qr = url;
+      });
+    }
+    if (connection === 'open') {
+      stato.connesso = true;
+      stato.scollegato = false;
+      stato.qr = '';
+      stato.codice = '';
+      stato.numero = (sock.user && sock.user.id || '').split(':')[0];
+      log('Connesso. Numero:', stato.numero);
+    }
+    if (connection === 'close') {
+      stato.connesso = false;
+      const codice = new Boom(lastDisconnect && lastDisconnect.error).output?.statusCode;
+      const riprova = codice !== DisconnectReason.loggedOut;
+      log('Connessione chiusa (codice ' + codice + ').', riprova ? 'Riprovo...' : 'Sessione disconnessa: dalla dashboard «Ricollega con nuovo QR».');
+      if (riprova) setTimeout(avvia, 3000);
+      else { stato.scollegato = true; stato.qr = ''; stato.codice = ''; }
+    }
+  });
+
+  // v3.5.0 — al collegamento WhatsApp manda lo storico recente: entra in VinS (ultimi STORICO_GIORNI giorni),
+  // marcato «storico», così il server lo archivia senza risposte automatiche né bozze
+  sock.ev.on('messaging-history.set', ({ messages, syncType }) => {
+    let n = 0;
+    for (const m of messages || []) {
+      try { if (registra(m, true)) n++; } catch (e) { /* un messaggio illeggibile non ferma lo storico */ }
+    }
+    log('Storico ricevuto (tipo ' + syncType + '):', n, 'messaggi registrati');
+  });
+
+  sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    for (const m of messages) {
+      try { await fotoPerMe(m); } catch (e) { log('Foto non salvata:', String(e)); }
+    }
+    if (type !== 'notify') {                          // v3.5.0: messaggi recuperati dopo una disconnessione
+      for (const m of messages) {                     // in uscita ci pensa il giro qui sotto
+        try { if (m.key && !m.key.fromMe) registra(m, true); } catch (e) { /* ignora */ }
+      }
+    }
+    for (const m of messages) {                       // v1.183.0: traccia dei messaggi inviati
+      try {
+        if (!m.message || !m.key.fromMe || uscitiVisti.has(m.key.id)) continue;
+        const jid = m.key.remoteJid || '';
+        if (jid.endsWith('@g.us') || jid === 'status@broadcast') continue;
+        const io = sock && sock.user ? [sock.user.id, sock.user.lid].filter(Boolean).map((x) => x.split(':')[0].split('@')[0]) : [];
+        if (io.includes(jid.split('@')[0])) continue;   // chat con me stesso (foto del sopralluogo)
+        const testo = m.message.conversation || (m.message.extendedTextMessage && m.message.extendedTextMessage.text) ||
+          (m.message.imageMessage && (m.message.imageMessage.caption || '[immagine]')) ||
+          (m.message.videoMessage && (m.message.videoMessage.caption || '[video]')) ||
+          (m.message.documentMessage && ('[documento] ' + (m.message.documentMessage.fileName || ''))) ||
+          (m.message.contactMessage && ('[contatto] ' + (m.message.contactMessage.displayName || ''))) ||
+          (m.message.audioMessage && '[audio]') || '';
+        if (!testo) continue;
+        uscitiVisti.add(m.key.id);
+        const alt = [m.key.remoteJidAlt, m.key.senderPn].find(x => x && x.endsWith('@s.whatsapp.net')) || '';
+        fs.mkdirSync(DATI, { recursive: true });
+        fs.appendFileSync(FILE_OUT, JSON.stringify({ id: m.key.id, linea: LINEA, numero: (alt || jid).split('@')[0],
+          lid: jid.endsWith('@lid') ? jid.split('@')[0] : '', testo, direzione: 'uscita',
+          origine: inviatiDaVins.has(m.key.id) ? 'vins' : 'telefono',
+          quando: new Date(secondi(m.messageTimestamp) * 1000).toISOString() }) + '\n', 'utf-8');
+      } catch (e) { log('Messaggio inviato non tracciato:', String(e)); }
+    }
+    if (type !== 'notify') return;
+    for (const m of messages) {
+      if (!m.message || m.key.fromMe) continue;
+      const jid = m.key.remoteJid || '';
+      if (jid.endsWith('@g.us') || jid === 'status@broadcast') continue; // niente gruppi/status
+      const testo = m.message.conversation ||
+        (m.message.extendedTextMessage && m.message.extendedTextMessage.text) ||
+        (m.message.imageMessage && m.message.imageMessage.caption) ||
+        (m.message.videoMessage && m.message.videoMessage.caption) ||
+        (m.message.contactMessage && ('[contatto] ' + (m.message.contactMessage.displayName || ''))) ||
+        (m.message.contactsArrayMessage && ('[contatto] ' + ((m.message.contactsArrayMessage.contacts || [])[0] || {}).displayName)) || '';
+      // v3.59.0: scheda contatto ricevuta (QR): si passa la vCard intera a VinS, che completa la scheda del cliente
+      const vcard = (m.message.contactMessage && m.message.contactMessage.vcard) ||
+        (m.message.contactsArrayMessage && ((m.message.contactsArrayMessage.contacts || [])[0] || {}).vcard) || '';
+      if (!testo) continue; // per ora solo testo e contatti: audio/immagini restano nell'app, non processati
+      if (entratiVisti.has(m.key.id)) continue;
+      entratiVisti.add(m.key.id);
+      // WhatsApp puo' indicare il mittente con un identificativo anonimo (@lid): quando c'e',
+      // il numero vero arriva in remoteJidAlt / senderPn e si usa quello per riconoscere il cliente
+      const alt = [m.key.remoteJidAlt, m.key.senderPn, m.key.participantPn].find(x => x && x.endsWith('@s.whatsapp.net')) || '';
+      scriviMessaggioInArrivo({
+        id: m.key.id,
+        linea: LINEA,
+        numero: (alt || jid).split('@')[0],
+        lid: jid.endsWith('@lid') ? jid.split('@')[0] : '',
+        nome: m.pushName || '',
+        testo,
+        vcard,
+        quando: new Date((m.messageTimestamp || Date.now() / 1000) * 1000).toISOString(),
+      });
+      log('Nuovo messaggio da', jid.split('@')[0]);
+    }
+  });
+}
+
+/* piccolo server locale: SOLO stato e invio manuale, nessuna automazione qui */
+http.createServer((req, res) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  if (req.method === 'GET' && req.url === '/stato') {
+    res.end(JSON.stringify(stato));
+    return;
+  }
+  if (req.method === 'POST' && req.url === '/invia') {
+    let corpo = '';
+    req.on('data', (c) => (corpo += c));
+    req.on('end', async () => {
+      try {
+        const { numero, testo, vcard, nome, immagine, mime, documento, nomeFile, evento } = JSON.parse(corpo || '{}');
+        if (!sock || !stato.connesso) { res.statusCode = 503; res.end(JSON.stringify({ errore: 'Bridge non connesso' })); return; }
+        if (!numero || (!testo && !vcard && !immagine && !documento && !evento)) { res.statusCode = 400; res.end(JSON.stringify({ errore: 'numero e testo (o vcard, o immagine) richiesti' })); return; }
+        const jid = numero.includes('@') ? numero : numero.replace(/\D/g, '') + '@s.whatsapp.net';
+        // scheda contatto: sul telefono compare «Salva contatto»
+        let inviato;
+        // v3.61.0: evento di WhatsApp (come «📎 → Evento» sul telefono): nome, descrizione, inizio/fine, luogo
+        if (evento) inviato = await sock.sendMessage(jid, { event: { name: evento.nome || 'Appuntamento', description: evento.descrizione || '',
+          startDate: new Date(evento.inizio), endDate: evento.fine ? new Date(evento.fine) : undefined,
+          location: evento.luogo ? { name: evento.luogo } : undefined, extraGuestsAllowed: false } });
+        else if (vcard) inviato = await sock.sendMessage(jid, { contacts: { displayName: nome || 'Contatto', contacts: [{ displayName: nome || 'Contatto', vcard }] } });
+        // immagine (base64) con il testo come didascalia: biglietti di fidelizzazione
+        // documento (PDF, Word…) con didascalia: condivisione dei documenti da VinS (v3.5)
+        else if (documento) inviato = await sock.sendMessage(jid, { document: Buffer.from(documento, 'base64'), mimetype: mime || 'application/pdf', fileName: nomeFile || 'documento.pdf', caption: testo || '' });
+        else if (immagine) inviato = await sock.sendMessage(jid, { image: Buffer.from(immagine, 'base64'), mimetype: mime || 'image/png', caption: testo || '' });
+        else inviato = await sock.sendMessage(jid, { text: testo });
+        if (inviato && inviato.key) inviatiDaVins.add(inviato.key.id);
+        res.end(JSON.stringify({ ok: true, id: inviato && inviato.key ? inviato.key.id : '' }));
+      } catch (e) {
+        res.statusCode = 500; res.end(JSON.stringify({ errore: String(e) }));
+      }
+    });
+    return;
+  }
+  res.statusCode = 404; res.end(JSON.stringify({ errore: 'endpoint sconosciuto' }));
+}).listen(PORTA, '127.0.0.1', () => log('In ascolto su http://127.0.0.1:' + PORTA));
+
+avvia().catch((e) => log('Errore fatale:', e));

@@ -1,0 +1,8 @@
+# Copia questo file in C:\Users\<tuo-utente>\.wslconfig  (nome esatto: .wslconfig)
+[wsl2]
+networkingMode=mirrored
+vmIdleTimeout=-1
+memory=24GB
+processors=8
+[experimental]
+hostAddressLoopback=true

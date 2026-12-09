@@ -1,0 +1,156 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8"><title>🛰 Aggiornamenti · VinS Realized</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{font:14px/1.45 -apple-system,system-ui,sans-serif;background:#f6f7f9;color:#1d2330;margin:0}
+header{background:#fff;border-bottom:1px solid #dde1e7;padding:10px 18px;display:flex;gap:16px;align-items:center;position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0}nav button{background:none;border:0;padding:8px 12px;font-size:14px;color:#384152;cursor:pointer;border-radius:6px}
+nav button.on{background:#e7eefc;color:#123a8c;font-weight:600}main{padding:16px 18px;max-width:1300px}
+.card{background:#fff;border:1px solid #dde1e7;border-radius:10px;padding:14px 16px;margin-bottom:14px}.card h2{font-size:15px;margin:0 0 10px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.kpi{background:#f3f5f8;border-radius:8px;padding:8px 12px;min-width:120px}.kpi b{display:block;font-size:20px}
+.bar{height:14px;background:#e6e9ee;border-radius:7px;overflow:hidden;flex:1;min-width:200px}.bar i{display:block;height:100%;background:#2f6fde}
+button.b{border:1px solid #c5cbd5;background:#fff;color:#1d2330;padding:6px 11px;border-radius:7px;cursor:pointer;font-size:13px}button.b:hover{background:#f0f3f8}
+button.p{background:#2f6fde;color:#fff;border-color:#2f6fde}button.r{color:#a3261b;border-color:#e3b3ad}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px solid #eceff3;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f3f5f8;cursor:pointer;position:sticky;top:0}
+.pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;background:#eef0f3}.verde{background:#dff3e4;color:#1b5e2c}.rosso{background:#fbe3e0;color:#8d1f14}.giallo{background:#fff1cc;color:#6b4e00}.blu{background:#e2ecfd;color:#123a8c}
+.reg{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px}.reg label{display:flex;gap:8px;align-items:center;background:#f7f8fa;border:1px solid #e3e6eb;border-radius:7px;padding:6px 8px;cursor:grab}
+.reg label small{color:#5b6475;margin-left:auto}input[type=number]{width:60px}input,select,textarea{font:inherit;color:#1d2330;background:#fff;border:1px solid #c5cbd5;border-radius:6px;padding:4px 6px}
+pre{background:#fbfbfc;border:1px solid #e3e6eb;border-radius:8px;padding:10px;max-height:520px;overflow:auto;font-size:12px;white-space:pre-wrap}
+.err{border-left:4px solid #d0473a}.err.risolto,.err.ignorato{border-left-color:#3d9a57;opacity:.75}.muted{color:#5b6475}.hid{display:none}
+details summary{cursor:pointer}a{color:#1f56c4}
+</style></head><body>
+<header><h1>🛰 Aggiornamenti</h1><nav id="nav"></nav><span id="ora" class="muted" style="margin-left:auto"></span></header>
+<main>
+<section id="s-corso"></section><section id="s-programma" class="hid"></section><section id="s-storico" class="hid"></section>
+<section id="s-errori" class="hid"></section><section id="s-log" class="hid"></section><section id="s-salute" class="hid"></section>
+</main>
+<script>
+const API='/aggiornamenti/api/',$=s=>document.querySelector(s),E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const get=n=>fetch(API+n).then(r=>r.json()),post=(n,d)=>fetch(API+n,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}).then(r=>r.json());
+const SEZ=[['corso','▶ In corso'],['programma','🗓 Programma'],['storico','📚 Storico e report'],['errori','🔴 Errori'],['log','📜 Log'],['salute','🩺 Salute fonti']];
+let sez=location.hash.slice(1)||'corso';
+$('#nav').innerHTML=SEZ.map(([k,t])=>`<button data-k="${k}">${t}</button>`).join('');
+$('#nav').onclick=e=>{const k=e.target.dataset.k;if(k){location.hash=k;mostra(k)}};
+const pill=e=>`<span class="pill ${e=='verde'||e=='ok'?'verde':e=='rosso'||e=='errore'?'rosso':e=='giallo'||e=='fermato'?'giallo':'blu'}">${E(e||'—')}</span>`;
+const hm=s=>s?String(s).slice(11,16):'—',dm=s=>s?String(s).slice(8,10)+'/'+String(s).slice(5,7):'';
+function mostra(k){sez=k;document.querySelectorAll('main>section').forEach(s=>s.classList.toggle('hid',s.id!='s-'+k));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.k==k));CARICA[k]()}
+function ordinabile(t){t.querySelectorAll('th').forEach((th,i)=>th.onclick=()=>{const b=t.tBodies[0],r=[...b.rows],d=th.dataset.d=th.dataset.d=='1'?'-1':'1';
+ r.sort((x,y)=>{const a=x.cells[i].innerText,c=y.cells[i].innerText,na=parseFloat(a),nc=parseFloat(c);return(isNaN(na)||isNaN(nc)?a.localeCompare(c):na-nc)*d});r.forEach(x=>b.appendChild(x))})}
+
+// ── In corso ──
+async function corso(){const s=await get('stato'),g=s.giro,q=s.coda;$('#ora').textContent='aggiornato '+hm(s.ora);
+ const pct=g.totale?Math.round(100*g.fatti/g.totale):0;
+ $('#s-corso').innerHTML=`<div class="card"><h2>Giro attivo ${g.in_corso?pill('in corso'):pill(g.esito||'fermo')} ${s.pausa?'<span class="pill giallo">⏸ IN PAUSA'+(s.pausaDa=='fascia'?' (fuori fascia oraria)':'')+'</span>':''}</h2>
+ <div class="row"><div class="kpi">Regione/gruppo<b>${E(g.etichetta||'—')}</b></div><div class="kpi">Avanzamento<b>${g.fatti||0}/${g.totale||0}</b></div>
+ <div class="kpi">Comuni al minuto<b>${g.ritmo??'—'}</b></div><div class="kpi">Fine stimata<b>${g.fineStimata||'—'}</b></div><div class="kpi">Iniziato<b>${hm(g.inizio)}</b></div></div>
+ <div class="row" style="margin:10px 0"><div class="bar"><i style="width:${pct}%"></i></div><b>${pct}%</b><span class="muted">ultimo: ${E(g.ultimo||'')}</span></div>
+ <div class="row"><button class="b" onclick="cmd('pausa')">⏸ Pausa</button><button class="b" onclick="cmd('riprendi')">▶ Riprendi</button>
+ <button class="b r" onclick="if(confirm('Fermare? I Comuni non fatti restano da riprendere.'))cmd('ferma')">⏹ Ferma e riprendi dopo</button>
+ <button class="b" onclick="cmd('riparti')">⏭ Riparti dai Comuni rimasti (${s.ripresa})</button>
+ <span style="margin-left:14px">Comuni in parallelo <input type="range" min="1" max="20" value="${s.paralleli}" oninput="pv.textContent=this.value" onchange="cmd('paralleli',this.value)"> <b id="pv">${s.paralleli}</b></span>
+ ${g.log?`<a href="#log" onclick="apriLog('${E(g.log.split('/').pop())}')">📜 log del giro</a>`:''} ${g.report?`<a target="_blank" href="/report-giri/${encodeURIComponent(g.report.split('/').pop())}">📄 ultimo report</a>`:''}</div></div>
+ <div class="card"><h2>Coda delle regioni ${q.attiva?pill('in corso'):pill(q.in_corso?'interrotta':'nessuna')} ${q.fineStimata?'<span class="muted">· fine stimata '+q.fineStimata+'</span>':''}</h2>
+ ${q.regioni?`<p class="muted">Avviata ${dm(q.inizio)} ${hm(q.inizio)} (${E(q.motivo||'')}) · fatte ${q.fatte.length}/${q.regioni.length}</p>
+ <table><thead><tr><th>Regione</th><th>Stato</th><th>Orario</th><th>Durata</th><th>Report</th></tr></thead><tbody>
+ ${q.fatte.map(f=>`<tr><td>${E(f.regione)}</td><td>${pill(f.esito)}</td><td>${hm(f.inizio)}–${hm(f.fine)}</td><td>${Math.round((new Date(f.fine)-new Date(f.inizio))/60000)} min</td><td>${f.report?`<a target=_blank href="/report-giri/${encodeURIComponent(f.report.split('/').pop())}">apri</a>`:''}</td></tr>`).join('')}
+ ${q.corrente?`<tr><td><b>${E(q.corrente)}</b></td><td>${pill('in corso')}</td><td>${hm(q.inizioCorrente)}–</td><td></td><td></td></tr>`:''}
+ ${(q.resto||[]).map((r,i)=>`<tr><td>${E(r.regione)}</td><td><span class="pill">in coda</span></td><td class="muted">${r.comuni} Comuni</td><td class="muted">≈ ${r.minuti} min</td><td><button class="b" onclick="sposta('${E(r.regione)}',-1)">↑</button> <button class="b" onclick="sposta('${E(r.regione)}',1)">↓</button> <button class="b r" onclick="togli('${E(r.regione)}')">✕</button></td></tr>`).join('')}
+ </tbody></table>`:'<p class="muted">Nessuna coda. Avviala dal Programma.</p>'}</div>`;
+ window._resto=(q.resto||[]).map(r=>r.regione)}
+async function cmd(a,n){const r=await post('comando',{azione:a,n});if(r.errore)alert(r.errore);corso()}
+async function togli(r){await post('coda',{togli:r});corso()}
+async function sposta(r,d){const o=[..._resto],i=o.indexOf(r),j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];await post('coda',{ordine:o});corso()}
+
+// ── Programma ──
+let P;
+async function programma(){P=await get('programma');const c=P.conf,G=['','lun','mar','mer','gio','ven','sab','dom'];
+ const tot=P.regioni.filter(r=>r.spuntata).reduce((a,r)=>a+r.comuni,0),min=P.regioni.filter(r=>r.spuntata).reduce((a,r)=>a+r.minuti,0);
+ $('#s-programma').innerHTML=`<div class="card"><h2>Regioni da aggiornare <span class="muted" id="totreg">· ${tot} Comuni · ≈ ${Math.floor(min/60)} h ${min%60} min a ${P.ritmo} Comuni/min</span></h2>
+ <div class="row" style="margin-bottom:8px"><label><input type="checkbox" id="tutte" ${P.regioni.every(r=>r.spuntata)?'checked':''} onchange="document.querySelectorAll('.rg').forEach(x=>x.checked=this.checked);conta()"> <b>Tutte</b></label>
+ <span class="muted">trascina le regioni per cambiare l'ordine della coda</span></div>
+ <div class="reg" id="reg">${P.regioni.map(r=>`<label draggable="true" data-r="${E(r.regione)}"><input type="checkbox" class="rg" value="${E(r.regione)}" ${r.spuntata?'checked':''} onchange="conta()"> ${E(r.regione)} <small>${r.comuni} · ≈ ${r.minuti} min</small></label>`).join('')}</div>
+ <div class="row" style="margin-top:12px"><button class="b p" onclick="avvia()">▶ Avvia ora le regioni spuntate</button><button class="b" onclick="salva()">💾 Salva programma</button><span id="msg" class="muted"></span></div></div>
+ <div class="card"><h2>Aggiornamento completo automatico</h2><div class="row">
+ <label><input type="checkbox" id="c_att" ${c.completo.attivo?'checked':''}> attivo</label> giorni: ${[1,2,3,4,5,6,7].map(d=>`<label><input type="checkbox" class="gg" value="${d}" ${c.completo.giorni.includes(d)?'checked':''}>${G[d]}</label>`).join(' ')}
+ alle <input type="time" id="c_ora" value="${c.completo.ora}"> · Comuni in parallelo <input type="number" id="c_par" min="1" max="20" value="${c.paralleli}"></div>
+ <p class="muted">Parte all'ora indicata con le regioni spuntate, nell'ordine sopra. Il controllo gira ogni 15 minuti ${P.launchd?'(attivo ✓)':'<b>(controllo automatico non installato)</b>'}.</p></div>
+ <div class="card"><h2>Fasce orarie</h2><div class="row"><label><input type="checkbox" id="f_att" ${c.fasce.attiva?'checked':''}> lavora solo dalle</label> <input type="time" id="f_da" value="${c.fasce.da}"> alle <input type="time" id="f_a" value="${c.fasce.a}">
+ <label><input type="checkbox" id="f_we" ${c.fasce.weekend?'checked':''}> sabato e domenica tutto il giorno</label></div>
+ <p class="muted">Fuori fascia il giro va in pausa da solo e riprende quando rientra nella fascia.</p></div>
+ <div class="card"><h2>Giri delle fonti (notte 2:30)</h2><div class="row">
+ <label><input type="checkbox" id="g_notte" ${c.giri.notte?'checked':''}> notturno (SIOPE, ANAC, PUN, gare)</label>
+ <label><input type="checkbox" id="g_sett" ${c.giri.settimanale?'checked':''}> settimanale mercoledì e sabato (albi, scadenze, atti CIG)</label>
+ <label><input type="checkbox" id="g_quin" ${c.giri.quindicinale?'checked':''}> quindicinale 1° e 3° sabato (Indice PA, L. 190)</label></div></div>
+ <div class="card"><h2>Limiti per sito <span class="muted">(massimo di Comuni letti insieme sullo stesso sito)</span></h2>
+ <table id="lim"><thead><tr><th>Sito</th><th>Comuni insieme</th><th>Pausa tra richieste (s)</th></tr></thead><tbody>${[...new Set([...Object.keys(c.limitiHost),...Object.keys(c.pausaHost||{})])].map(h=>`<tr><td><input class="lh" value="${E(h)}" size="45"></td><td><input class="ln" type="number" min="1" max="20" value="${c.limitiHost[h]??''}"></td><td><input class="lp" type="number" min="0" max="120" value="${(c.pausaHost||{})[h]??0}"></td></tr>`).join('')}
+ <tr><td><input class="lh" placeholder="nuovo sito, es. www.esempio.it" size="45"></td><td><input class="ln" type="number" min="1" max="20" value="3"></td><td><input class="lp" type="number" min="0" max="120" value="0"></td></tr></tbody></table><p class="muted">Dopo un 403 il sito si lascia stare per 1 ora in automatico.</p></div>`;
+ let dr;const R=$('#reg');R.ondragstart=e=>dr=e.target.closest('label');R.ondragover=e=>{e.preventDefault();const t=e.target.closest('label');if(t&&t!=dr){const r=t.getBoundingClientRect();R.insertBefore(dr,e.clientX>r.left+r.width/2?t.nextSibling:t)}}}
+function conta(){const s=[...document.querySelectorAll('.rg:checked')].map(x=>x.value),R=P.regioni.filter(r=>s.includes(r.regione)),t=R.reduce((a,r)=>a+r.comuni,0),m=R.reduce((a,r)=>a+r.minuti,0);
+ $('#totreg').textContent=`· ${s.length} regioni · ${t} Comuni · ≈ ${Math.floor(m/60)} h ${m%60} min`;$('#tutte').checked=s.length==P.regioni.length}
+function leggiConf(){const lim={},pau={};document.querySelectorAll('#lim tbody tr').forEach(r=>{const h=r.querySelector('.lh').value.trim();if(h){if(+r.querySelector('.ln').value)lim[h]=+r.querySelector('.ln').value;pau[h]=+r.querySelector('.lp').value}});
+ return{regioni:[...document.querySelectorAll('.rg:checked')].map(x=>x.value),ordine:[...document.querySelectorAll('#reg label')].map(l=>l.dataset.r),paralleli:+$('#c_par').value,
+ completo:{attivo:$('#c_att').checked,giorni:[...document.querySelectorAll('.gg:checked')].map(x=>+x.value),ora:$('#c_ora').value},
+ fasce:{attiva:$('#f_att').checked,da:$('#f_da').value,a:$('#f_a').value,weekend:$('#f_we').checked},limitiHost:lim,pausaHost:pau,
+ giri:{notte:$('#g_notte').checked,settimanale:$('#g_sett').checked,quindicinale:$('#g_quin').checked}}}
+async function salva(){await post('programma',{conf:leggiConf()});$('#msg').textContent='salvato ✓ '+new Date().toLocaleTimeString().slice(0,5)}
+async function avvia(){const c=leggiConf();if(!c.regioni.length)return alert('Spunta almeno una regione');await post('programma',{conf:c});
+ const r=await post('avvia',{regioni:c.ordine.filter(x=>c.regioni.includes(x))});$('#msg').textContent=r.errore||(r.aggiunte?'aggiunte in fondo alla coda in corso ✓':'avviato ✓');}
+
+// ── Storico ──
+async function storico(){const g=(await get('storico')).giri,C=g.filter(x=>x.ritmo&&x.comuni>=50).slice(0,20).reverse(),mx=Math.max(1,...C.map(x=>x.ritmo));
+ $('#s-storico').innerHTML=`<div class="card"><h2>Ritmo dei giri dei Comuni (Comuni al minuto)</h2>
+ <svg width="100%" height="150" viewBox="0 0 ${C.length*46+10} 150">${C.map((x,i)=>`<g><rect x="${i*46+10}" y="${120-100*x.ritmo/mx}" width="32" height="${100*x.ritmo/mx}" fill="#2f6fde" rx="3"><title>${E(x.giro)} ${x.ritmo}/min</title></rect>
+ <text x="${i*46+26}" y="${115-100*x.ritmo/mx}" font-size="10" text-anchor="middle" fill="#1d2330">${x.ritmo}</text><text x="${i*46+26}" y="135" font-size="9" text-anchor="middle" fill="#5b6475">${E(x.giro.replace('comuni-','').slice(0,8))}</text></g>`).join('')}</svg></div>
+ <div class="card"><h2>Tutti i giri (60 giorni) <input id="fs" placeholder="filtra…" oninput="document.querySelectorAll('#ts tbody tr').forEach(r=>r.style.display=r.innerText.toLowerCase().includes(this.value.toLowerCase())?'':'none')"></h2>
+ <table id="ts"><thead><tr><th>Data</th><th>Giro</th><th>Esito</th><th>Orario</th><th>Durata min</th><th>Comuni</th><th>Con errori</th><th>Ritmo</th><th>Report</th></tr></thead><tbody>
+ ${g.map(x=>`<tr><td>${E(x.data)}</td><td>${E(x.giro)}</td><td>${pill(x.esito)}${x.corretto?' <span class="pill verde">corretto</span>':''}</td><td>${hm(x.inizio)}–${hm(x.fine)}</td><td>${x.minuti??''}</td><td>${x.comuni||''}</td><td>${x.conErrori||''}</td><td>${x.ritmo??''}</td>
+ <td>${x.md?`<a target=_blank href="/report-giri/${encodeURIComponent(x.md)}">apri</a>`:''}</td></tr>`).join('')}</tbody></table></div>`;ordinabile($('#ts'))}
+
+// ── Errori ──
+async function errori(){const X=await get('errori'),G=X.gruppi,PG=X.programmate||[],SI=X.siti||{},ap=G.filter(g=>!['risolto','ignorato'].includes(g.stato));
+ $('#s-errori').innerHTML=`<div class="card"><h2>Errori raggruppati per causa (30 giorni) · ${ap.length} gruppi aperti, ${ap.reduce((a,g)=>a+g.aperti,0)} Comuni</h2>
+ ${Object.entries(SI).filter(([h,v])=>v.bloccatoFino||v.pausa).map(([h,v])=>`<p>${v.bloccatoFino?'<span class="pill rosso">⛔ '+E(h)+' bloccato dopo un 403 fino alle '+hm(v.bloccatoFino)+'</span>':''} <span class="muted">${E(h)}: pausa ${v.pausa} s tra una richiesta e l'altra${v.ultimo403?' · ultimo 403 '+dm(v.ultimo403)+' '+hm(v.ultimo403):''}</span></p>`).join('')}
+ ${PG.length?'<p><b>Riletture programmate:</b> '+PG.map(p=>`${dm(p.quando)} ${hm(p.quando+':00')} · ${E((G.find(g=>g.id==p.id)||{}).chiave||p.id)} · ${p.paralleli} insieme${p.regioni.length?' · '+E(p.regioni.join(', ')):''}`).join('<br>')+'</p>':''}
+<div class="row"><input id="fe" placeholder="filtra per regione, area, sito…" oninput="filtraE()"> <label><input type="checkbox" id="fr" onchange="filtraE()"> mostra anche risolti e ignorati</label></div></div>
+ ${G.map(g=>{const host=(g.chiave.match(/HTTP \d+ · (\S+)/)||[])[1],r=g.rilettura;return`<div class="card err ${g.stato}" data-s="${g.stato}">
+ <h2>${pill(g.stato)} ${E(g.chiave)} <span class="muted">· ${g.aperti} da correggere su ${g.n}</span></h2>
+ <p><b>Causa probabile:</b> ${E(g.causa)} · <b>Correzione proposta:</b> ${E(g.rimedio)}</p>
+ <p class="muted">Regioni: ${E(g.regioni.join(', ')||'—')} · giri: ${E(g.giri.join(', '))} · dal ${dm(g.primo)} al ${dm(g.ultimo)} ${hm(g.ultimo)}</p>
+ ${r?`<p>${r.in_corso?'⏳ rilettura in corso dalle '+hm(r.inizio)+` (${r.comuni} Comuni a ${r.paralleli} insieme)`:`🔁 ultima rilettura ${dm(r.fine)} ${hm(r.fine)}: corretti <b>${r.corretti}</b> su ${r.comuni}`+(r.report?` · <a target=_blank href="/report-giri/${encodeURIComponent(r.report.split('/').pop())}">report</a>`:'')}</p>`:''}
+ ${g.regioni.length>1?`<p class="row">Regioni: ${g.regioni.map(r=>`<label><input type="checkbox" class="rr_${g.id}" value="${E(r)}"> ${E(r)} (${Object.values(g.comuni).filter(c=>c.regione==r&&!c.corretto).length})</label>`).join(' ')} <span class="muted">nessuna spunta = tutte</span></p>`:''}
+ <div class="row"><button class="b p" onclick="rileggi('${g.id}')">🔁 Rileggi ora</button> a <input type="number" id="rp_${g.id}" value="3" min="1" max="20"> insieme
+ · <input type="datetime-local" id="rq_${g.id}"> <button class="b" onclick="programmaR('${g.id}')">🕘 Programma</button>
+ ${host?`<button class="b" onclick="limite('${E(host)}')">🐢 Limita ${E(host)} a 3 insieme</button>`:''}
+ <button class="b" onclick="segnaE('${g.id}','risolto')">✔ Segna risolto</button><button class="b" onclick="segnaE('${g.id}','ignorato',prompt('Perché lo ignori?')||'')">🙈 Ignora</button>
+ ${['risolto','ignorato'].includes(g.stato)?`<button class="b" onclick="segnaE('${g.id}','aperto')">↺ Riapri</button>`:''}</div>
+ <p><textarea id="n_${g.id}" rows="2" style="width:100%" placeholder="nota…">${E(g.nota)}</textarea><button class="b" onclick="notaE('${g.id}')">💾 Salva nota</button></p>
+ <details><summary>Comuni (${g.n}) e dettaglio</summary><p class="muted">${E(g.esempio)}</p><table><thead><tr><th>Comune</th><th>Prov.</th><th>Regione</th><th>Quando</th><th>Giro</th><th>Stato</th></tr></thead><tbody>
+ ${Object.entries(g.comuni).map(([i,c])=>`<tr><td>${E(c.nome)} <span class="muted">${E(i)}</span></td><td>${E(c.provincia||'')}</td><td>${E(c.regione||'')}</td><td>${dm(c.quando)} ${hm(c.quando)}</td><td>${E(c.giro)}</td><td>${c.corretto?'<span class="pill verde">🔴→🟢 '+dm(c.corretto)+'</span>':'<span class="pill rosso">da correggere</span>'}</td></tr>`).join('')}</tbody></table>
+ ${g.storico.length?'<p><b>Storico</b><br>'+g.storico.map(s=>`${dm(s.quando)} ${hm(s.quando)} · ${E(s.testo)}`).join('<br>')+'</p>':''}</details></div>`}).join('')}`;filtraE()}
+function filtraE(){const f=($('#fe')?.value||'').toLowerCase(),t=$('#fr')?.checked;document.querySelectorAll('.err').forEach(c=>c.style.display=(t||!['risolto','ignorato'].includes(c.dataset.s))&&c.innerText.toLowerCase().includes(f)?'':'none')}
+const regSel=id=>[...document.querySelectorAll('.rr_'+id+':checked')].map(x=>x.value);
+async function programmaR(id){const q=$('#rq_'+id).value;if(!q)return alert('Scegli data e ora');await post('errore',{azione:'programma',id,quando:q,paralleli:$('#rp_'+id).value,regioni:regSel(id)});errori()}
+async function rileggi(id){await post('errore',{azione:'rileggi',id,paralleli:$('#rp_'+id).value,regioni:regSel(id)});alert('Rilettura avviata: al termine i report originali vengono corretti (🔴→🟢).');errori()}
+async function segnaE(id,a,motivo){await post('errore',{azione:a,id,motivo});errori()}
+async function notaE(id){await post('errore',{azione:'nota',id,nota:$('#n_'+id).value});errori()}
+async function limite(h){await post('errore',{azione:'limite',host:h,n:3});alert('Limite salvato: '+h+' massimo 3 Comuni insieme')}
+
+// ── Log ──
+let LOGSEL='';
+function apriLog(n){LOGSEL=n;mostra('log')}
+async function log(){const L=await get('log');if(!LOGSEL&&L.file[0])LOGSEL=L.file[0].nome;
+ $('#s-log').innerHTML=`<div class="card"><h2>Log delle operazioni</h2><div class="row"><select id="lf" onchange="LOGSEL=this.value;leggi()">${L.file.map(f=>`<option ${f.nome==LOGSEL?'selected':''} value="${E(f.nome)}">${E(f.nome)} · ${dm(f.modificato)} ${hm(f.modificato)} · ${f.kb} kB</option>`).join('')}</select>
+ <input id="lq" placeholder="filtra per Comune o testo" onchange="leggi()"> <label><input type="checkbox" id="le" onchange="leggi()"> solo errori</label> <button class="b" onclick="leggi()">↻</button></div><pre id="lt">…</pre></div>
+ <div class="card"><h2>Storico delle azioni (chi ha avviato, fermato, cambiato cosa)</h2><table><tbody>${L.azioni.map(a=>`<tr><td style="white-space:nowrap">${dm(a.quando)} ${hm(a.quando)}</td><td>${E(a.testo)}</td></tr>`).join('')||'<tr><td class="muted">nessuna azione registrata</td></tr>'}</tbody></table></div>`;leggi()}
+async function leggi(){const r=await get('log?nome='+encodeURIComponent(LOGSEL)+'&filtro='+encodeURIComponent($('#lq').value)+'&livello='+($('#le').checked?'errore':''));
+ const t=$('#lt');t.textContent=(r.righe||[r.errore]).join('\n')+`\n\n— ${r.totale??0} righe (ultime 400)`;t.scrollTop=t.scrollHeight}
+
+// ── Salute ──
+async function salute(){const S=await get('salute');
+ $('#s-salute').innerHTML=`<div class="card"><h2>Piattaforme e aree dei Comuni (ultimi ${S.giorni} giorni)</h2><table id="tsa"><thead><tr><th>Area</th><th>Piattaforma</th><th>Ok</th><th>Errori</th><th>% errori</th><th>Ultima lettura riuscita</th></tr></thead><tbody>
+ ${S.piattaforme.map(p=>`<tr><td>${E(p.area)}</td><td>${E(p.piattaforma)}</td><td>${p.ok}</td><td>${p.err}</td><td>${p.pct>10?'<span class="pill rosso">':p.pct>0?'<span class="pill giallo">':'<span class="pill verde">'}${p.pct}%</span></td><td>${dm(p.ultimoOk)} ${hm(p.ultimoOk)}</td></tr>`).join('')}</tbody></table></div>
+ <div class="card"><h2>Fonti nazionali (giro notturno)</h2><table><thead><tr><th>Passo</th><th>Stato</th><th>Ultima volta</th><th>Giorni fa</th><th>Nota</th></tr></thead><tbody>
+ ${S.notte.map(n=>`<tr><td>${E(n.passo)}</td><td>${pill(n.stato)}</td><td>${dm(n.quando)} ${hm(n.quando)}</td><td>${n.vecchio>2?'<span class="pill rosso">'+n.vecchio+' ⚠</span>':n.vecchio??''}</td><td>${E(n.nota)}</td></tr>`).join('')}</tbody></table></div>`;ordinabile($('#tsa'))}
+
+const CARICA={corso,programma,storico,errori,log,salute};mostra(sez);
+setInterval(()=>{if(sez=='corso')corso()},5000);
+</script></body></html>
