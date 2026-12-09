@@ -1,0 +1,8 @@
+[Unit]
+Description=VinS Realized · aggiornamento del codice da GitHub
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=__UTENTE__
+ExecStart=/bin/bash "__G__/server-windows/aggiorna_da_github.sh"

@@ -82,20 +82,31 @@ Prova dal Mac: `http://pc-server:9903`, `:9904`, `:9905`.
    ```
 4. Da quel momento il lavoro gira sul server. Dal Mac, dal telefono o dagli altri dispositivi collegati a Tailscale si apre `http://pc-server:9903`.
 
-## Codice su GitHub
-- Repo **privato**: https://github.com/VgdVignola/realized-vins. Contiene solo il codice e la struttura delle cartelle. Dati, chiavi API e sessioni restano fuori.
-- Dal Mac si aggiorna con `bash guida-tc/server-windows/pubblica_github.sh`. Lo script controlla che non ci siano chiavi prima di caricare.
-- Sul server, dopo la Fase 6, il codice si può legare a GitHub (una volta sola):
-  ```
-  sudo apt install -y gh
-  gh auth login
-  cd ~/Hermes/"Realized - VinS"
-  git init -b main
-  git remote add origin https://github.com/VgdVignola/realized-vins.git
-  git fetch
-  git reset origin/main
-  ```
-  Da allora l'aggiornamento del codice si fa con `git pull` seguito da `sudo systemctl restart vins-9903 vins-9904 vins-9905`. I dati restano quelli del server.
+## Codice su GitHub e Claude nel cloud
+Il giro è questo: **Claude nel cloud scrive il codice → tu approvi su GitHub → il server Windows si aggiorna da solo.**
+
+- Repository **privato**: https://github.com/VgdVignola/realized-vins (accesso: VgdVignola e Vincio84n). Contiene solo il codice e la struttura delle cartelle; dati, chiavi API e sessioni restano fuori. Il file `CLAUDE.md` in cima al repository dà le regole a Claude.
+
+**1 · Collegare GitHub al server (una volta, dopo la Fase 6, dentro Ubuntu)**
+```
+sudo apt install -y gh
+gh auth login            # GitHub.com → HTTPS → Login with a web browser, con l'account VgdVignola
+gh auth setup-git
+bash ~/Hermes/"Realized - VinS"/guida-tc/server-windows/aggiorna_da_github.sh
+```
+L'ultima riga fa il primo aggiornamento. Da lì in poi ci pensa `vins-aggiorna.timer` **ogni 10 minuti**: prende il ramo `main`, copia il codice senza toccare dati e chiavi, riavvia 9903-9905 e, se una porta non risponde, **torna da solo alla versione di prima**. Registro: `dati/aggiornamenti-github.log`.
+
+**2 · Collegare Claude nel cloud (una volta)**
+1. Su https://claude.ai/code entra e scegli «Connect GitHub».
+2. Installa l'app **Claude** sull'account **VgdVignola** (il proprietario del repository), con «Only select repositories» → `realized-vins`. Non basta averla su Vincio84n.
+
+**3 · Ogni volta che vuoi migliorare VinS (da telefono o PC)**
+1. claude.ai/code → nuova sessione sul repository `realized-vins` → scrivi cosa vuoi.
+2. Claude lavora su un ramo e apre una **pull request** con la spiegazione.
+3. Leggi la PR su GitHub; se va bene premi **«Merge pull request»**.
+4. Entro 10 minuti il server è aggiornato. Controlla da http://<nome-pc>:9903.
+
+**Attenzione:** dopo il passaggio a Windows il Mac **non carica più** su GitHub: cancellerebbe le modifiche fatte dal cloud. `pubblica_github.sh` se ne accorge e si ferma da solo.
 
 ## Lavorare sul server dal Mac
 - **VS Code / Cursor** → estensione Remote-SSH → `ssh vins@pc-server -p 2222` → cartella `~/Hermes/Realized - VinS/guida-tc`.

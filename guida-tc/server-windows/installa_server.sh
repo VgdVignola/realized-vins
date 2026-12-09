@@ -48,7 +48,9 @@ ENV
 echo "== 7. servizi systemd"
 for f in "$K"/systemd/*; do sed "s#__UTENTE__#$USER#g; s#__G__#$G#g" "$f" | sudo tee "/etc/systemd/system/$(basename "$f")" >/dev/null; done
 sudo systemctl daemon-reload
-sudo systemctl enable --now vins-9903 vins-9904 vins-9905 vins-pianificatore.timer
+sudo systemctl enable --now vins-9903 vins-9904 vins-9905 vins-pianificatore.timer vins-aggiorna.timer
+echo "$USER ALL=(root) NOPASSWD: /usr/bin/systemctl restart vins-9903 vins-9904 vins-9905" | sudo tee /etc/sudoers.d/vins-aggiorna >/dev/null; sudo chmod 440 /etc/sudoers.d/vins-aggiorna
+echo "   aggiornamento da GitHub ogni 10 minuti acceso (vins-aggiorna.timer) · registro: dati/aggiornamenti-github.log"
 echo "   il giro notturno (vins-notte.timer) NON è acceso: si accende al passaggio definitivo:  sudo systemctl enable --now vins-notte.timer"
 sleep 5
 for p in 9903 9904 9905; do printf "porta $p: "; curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:$p/ || echo "non risponde"; done
