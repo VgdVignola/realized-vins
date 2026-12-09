@@ -82,6 +82,21 @@ Prova dal Mac: `http://pc-server:9903`, `:9904`, `:9905`.
    ```
 4. Da quel momento il lavoro gira sul server. Dal Mac, dal telefono o dagli altri dispositivi collegati a Tailscale si apre `http://pc-server:9903`.
 
+## Codice su GitHub
+- Repo **privato**: https://github.com/VgdVignola/realized-vins. Contiene solo il codice e la struttura delle cartelle. Dati, chiavi API e sessioni restano fuori.
+- Dal Mac si aggiorna con `bash guida-tc/server-windows/pubblica_github.sh`. Lo script controlla che non ci siano chiavi prima di caricare.
+- Sul server, dopo la Fase 6, il codice si può legare a GitHub (una volta sola):
+  ```
+  sudo apt install -y gh
+  gh auth login
+  cd ~/Hermes/"Realized - VinS"
+  git init -b main
+  git remote add origin https://github.com/VgdVignola/realized-vins.git
+  git fetch
+  git reset origin/main
+  ```
+  Da allora l'aggiornamento del codice si fa con `git pull` seguito da `sudo systemctl restart vins-9903 vins-9904 vins-9905`. I dati restano quelli del server.
+
 ## Lavorare sul server dal Mac
 - **VS Code / Cursor** → estensione Remote-SSH → `ssh vins@pc-server -p 2222` → cartella `~/Hermes/Realized - VinS/guida-tc`.
 - **Claude Code** sul server: `ssh vins@pc-server -p 2222`, poi `claude` nella cartella (si installa una volta con `curl -fsSL https://claude.ai/install.sh | bash`).

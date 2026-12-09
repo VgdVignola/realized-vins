@@ -51,6 +51,9 @@ Parla in italiano, con frasi semplici. Vincenzo non è un tecnico: un passo alla
    - Scrivi l'esito nello STATO.
 8. **Passaggio definitivo.** Solo su richiesta esplicita di Vincenzo, d'accordo con Claude sul Mac (che spegne bot e giri sul Mac).
 
+## Codice su GitHub
+Il repo privato è https://github.com/VgdVignola/realized-vins (solo codice). Dopo la fase 6 collegalo seguendo la sezione «Codice su GitHub» della guida. `gh auth login` lo fa Vincenzo.
+
 ## Lavorare sul progetto dopo l'installazione
 Il progetto vive dentro Ubuntu: `\\wsl$\Ubuntu-24.04\home\vins\Hermes\Realized - VinS\guida-tc`.
 Per lavorarci con Claude Code conviene aprirlo **dentro Ubuntu**:
