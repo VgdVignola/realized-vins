@@ -12,11 +12,30 @@ TELEGRAM = not os.environ.get('VINS_NO_TELEGRAM')
 _TAILNET = ipaddress.ip_network('100.64.0.0/10')
 
 
+_GW = None
+
+
+def gateway_wsl():
+    """v2.6.2: in WSL con rete NAT le richieste dalla tailnet arrivano inoltrate da Windows (netsh portproxy sull'IP Tailscale):
+    il mittente visto da Ubuntu è il gateway (Windows), non 100.x. Lo si ammette solo dentro WSL. VINS_GATEWAY_WSL=0 lo spegne."""
+    global _GW
+    if _GW is None:
+        _GW = ''
+        try:
+            if os.environ.get('VINS_GATEWAY_WSL', '1') != '0' and 'microsoft' in open('/proc/sys/kernel/osrelease').read().lower():
+                for r in open('/proc/net/route').read().splitlines()[1:]:
+                    c = r.split()
+                    if len(c) > 2 and c[1] == '00000000':
+                        _GW = str(ipaddress.ip_address(bytes.fromhex(c[2])[::-1])); break
+        except Exception: _GW = ''
+    return _GW
+
+
 def ammesso(ip):
-    """Solo questo computer e la rete Tailscale."""
+    """Solo questo computer, la rete Tailscale e (in WSL con rete NAT) Windows che inoltra le porte della tailnet."""
     try: a = ipaddress.ip_address(ip.split('%')[0].replace('::ffff:', ''))
     except Exception: return False
-    return a.is_loopback or a in _TAILNET
+    return a.is_loopback or a in _TAILNET or (bool(gateway_wsl()) and str(a) == gateway_wsl())
 
 
 class ServerTailnet(ThreadingHTTPServer):

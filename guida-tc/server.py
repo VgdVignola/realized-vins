@@ -14444,7 +14444,7 @@ class Gestore(SimpleHTTPRequestHandler):
                 return 64 <= secondo_ottetto <= 127
             except (IndexError, ValueError):
                 return False
-        return False
+        return __import__('piattaforma').ammesso(ip)   # v2.6.2: in WSL con rete NAT, Windows che inoltra la tailnet
 
     # -- GET
     def do_GET(self):
