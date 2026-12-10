@@ -93,7 +93,7 @@ for i, c in enumerate(comuni, 1):
     for kc in (7, 9, 10, 23, 31): ws.cell(r, kc).alignment = Alignment(wrap_text=True, vertical='top')
     for kc in range(27, 33): ws.cell(r, kc).fill = PatternFill('solid', fgColor='FFF8DC')
     if c['sito']: ws.cell(r, 24).hyperlink = c['sito']; ws.cell(r, 24).font = Font(color='0563C1', underline='single')
-    ws.cell(r, 2).hyperlink = f'http://127.0.0.1:9903/scheda/{c["ipa"]}'; ws.cell(r, 2).font = Font(color='0563C1', underline='single', bold=True)
+    ws.cell(r, 2).hyperlink = f'{__import__("piattaforma").base(9903)}/scheda/{c["ipa"]}'; ws.cell(r, 2).font = Font(color='0563C1', underline='single', bold=True)
 ws.freeze_panes = 'C2'; ws.auto_filter.ref = f'A1:{L(len(COL))}{ws.max_row}'
 # riepilogo e domande
 rs = wb.create_sheet('Riepilogo', 0); rs['A1'] = f'Provincia di {NOMEPROV} ({PROV}) · {len(R)} Comuni · da verificare'; rs['A1'].font = Font(bold=True, size=15, color='0B1FD6')

@@ -72,7 +72,7 @@ def scheda_testo(c, R, E):
                      f"{' · tel resp ' + u['telResponsabile'] if u.get('telResponsabile') else ''} · mail {u.get('mailResponsabile') or u.get('mail') or '—'} · PEC {u.get('pec') or '—'}")
     for x in sorted(e.get('contratti') or [], key=lambda x: x.get('data', ''), reverse=True)[:6]:
         righe.append(f"Contratto {x.get('data')} {x.get('tipo')} {x.get('cig')} · {x.get('categoria')} · {x.get('oggetto', '')[:90]} · {x.get('importo')} € · {x.get('procedura')} · {x.get('fornitore') or ''}")
-    righe.append(f"Scheda PDF: http://100.123.10.71:9903/api/realized/scheda-pdf?ipa={c['ipa']} (via Tailscale)")
+    righe.append(f"Scheda PDF: {__import__('piattaforma').base(9903)}/api/realized/scheda-pdf?ipa={c['ipa']} (via Tailscale)")
     return '\n'.join(righe)
 
 

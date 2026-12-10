@@ -97,7 +97,7 @@ def pdf(c, cartella, cfg=None):
     os.makedirs(cartella, exist_ok=True)
     nome = '%s_scheda-%s.pdf' % (time.strftime('%Y-%m-%d'), re.sub(r'[^a-z0-9]+', '-', c['nome'].lower()).strip('-'))
     out = os.path.join(cartella, nome); tmp = out[:-4] + '.html'
-    open(tmp, 'w', encoding='utf-8').write(html_scheda(c, cfg))
+    open(tmp, 'w', encoding='utf-8').write(__import__('piattaforma').sistema_link(html_scheda(c, cfg)))
     subprocess.run([CHROME, '--headless', '--disable-gpu', '--no-pdf-header-footer', '--hide-scrollbars', '--print-to-pdf=' + out, tmp], capture_output=True, timeout=120)
     os.remove(tmp)
     return out if os.path.exists(out) else ''
