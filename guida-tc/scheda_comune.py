@@ -4,10 +4,11 @@ Una sola scheda, costruita ogni volta dalle fonti di VinS (rubrica, energia, sit
   - stampa:   /scheda/<ipa>?stampa=1   stessa pagina in A4 a colori con intestazione del Comune e numero di pagina su ogni foglio
   - PDF:      pdf(ipa)                 SOLO quando serve (stampa, Telegram, WhatsApp): generato da Chrome, riusato finché i dati non cambiano
 Uso da codice: html(ipa, stampa=False) · pdf(ipa) → percorso del PDF (cache per impronta dei dati) · dati(ipa)."""
-import json, os, re, html as H, glob, hashlib, datetime, subprocess, tempfile, shutil
+import json, os, re, html as H, glob, hashlib, datetime, subprocess, tempfile, shutil, urllib.parse
+import piattaforma as P
 QUI = os.path.dirname(os.path.abspath(__file__)); D = os.path.join(QUI, 'dati') + '/'
 ICLOUD = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized')
-CHROME = __import__('piattaforma').CHROME
+CHROME = P.CHROME
 MESI = ['', 'gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic']
 _C = {}
 def _j(nome, default=None):
@@ -77,7 +78,7 @@ def recente(o, da=2022):
 
 def impronta(d):
     """cambia solo se cambiano i dati: serve a non rifare il PDF inutilmente"""
-    return hashlib.sha1(json.dumps({'_modello': '2026-11-26b', **{k: d[k] for k in d if k not in ('G',)}}, sort_keys=True, default=str, ensure_ascii=False).encode()).hexdigest()[:16]
+    return hashlib.sha1(json.dumps({'_modello': '2026-12-10-link', '_server': P.base(), **{k: d[k] for k in d if k not in ('G',)}}, sort_keys=True, default=str, ensure_ascii=False).encode()).hexdigest()[:16]
 
 def grafico(E, h=190, w=680):
     """andamento mensile della spesa per anno (SVG)"""
@@ -327,7 +328,7 @@ def html(ipa, stampa=False):
     if not d: return f'<!doctype html><meta charset=utf-8><body>Comune non trovato ({e(ipa)})'
     c, E, S, TP, OC, P, G, prof, qual, ag = d['c'], d['E'], d['S'], d['TP'], d['OC'], d['P'], d['G'], d['prof'], d['qual'], d['agg']; OPT = d['OP']; OP, SN, SNJ = [o for o in d['OP'] if recente(o)], d['SN'], d['SNJ']
     k = c['ruoliChiave']; oggi = datetime.date.today().isoformat(); regione = c.get('regione') or 'Campania'
-    mappa_url = 'https://www.google.com/maps/dir/?api=1&destination=' + (f"{G['lat']},{G['lng']}" if G.get('lat') else e(c['indirizzo'] + ' ' + c['cap'] + ' ' + c['nome'])) + '&travelmode=driving'
+    mappa_url = 'https://www.google.com/maps/dir/?api=1&destination=' + (f"{G['lat']},{G['lng']}" if G.get('lat') else urllib.parse.quote(c['indirizzo'] + ' ' + c['cap'] + ' ' + c['nome'])) + '&travelmode=driving'
     cen = (S.get('centralino') or [{}])[0].get('numero', '')
     bc = c.get('buonComune') or {}
     # ---- testata
@@ -337,7 +338,7 @@ def html(ipa, stampa=False):
          f'<div>Codici: IPA <b>{e(c["ipa"])}</b> · CF <b>{e(c["cf"])}</b> · ISTAT {e(c["istat"])}</div>',
          f'<div>📍 <a href="{mappa_url}" target="_blank" title="Apre il percorso su Google Maps">{e(c["indirizzo"])}, {e(c["cap"])} {e(c["nome"])}</a> · <a href="{mappa_url}" target="_blank">🧭 percorso</a></div>',
          f'<div>☎ {tel(cen) or "centralino: da cercare"} · ✉ PEC {ml(c["pec"])}</div>',
-         f'<div>🌐 <a href="{e(c["sito"])}">{e(c["sito"])}</a></div></div>',
+         f'<div>🌐 <a href="{e(P.link_assoluto(c["sito"]))}" target="_blank">{e(c["sito"])}</a></div></div>' if P.link_assoluto(c.get('sito')) else '<div>🌐 sito: da cercare</div></div>',
          f'<div class="agg-box">🔄 Dati aggiornati al <b>{it(d["ultimo"])}</b> · scheda generata il {it(oggi)}</div></div>']
     # ---- carte in sintesi
     sp = d['sp']; s26 = d['sp26']
@@ -423,7 +424,7 @@ def html(ipa, stampa=False):
     # ---- contratti
     ct = sorted(E.get('contratti', []), key=lambda x: x.get('data', ''), reverse=True)
     if ct:
-        riga = lambda x: f'<tr><td>{it(x["data"])}</td><td>{e(x["tipo"])}<br><a href="https://dati.anticorruzione.it/superset/dashboard/dettaglio_cig/?cig={e(x["cig"])}">{e(x["cig"])}</a></td><td>{e(x["oggetto"][:150])}<br><small class="nota">{e(x["categoria"])} · {e(x["procedura"])}{" · Consip" if x.get("consip") else ""}</small></td><td class="n">{eur(x["importo"]) if x.get("importo") else "—"}</td><td>{e(x.get("fornitore") or "—")}</td></tr>'
+        riga = lambda x: f'<tr><td>{it(x["data"])}</td><td>{e(x["tipo"])}<br><a href="https://dettaglio-cig.anticorruzione.it/cig/{urllib.parse.quote(str(x["cig"]))}" target="_blank">{e(x["cig"])}</a></td><td>{e(x["oggetto"][:150])}<br><small class="nota">{e(x["categoria"])} · {e(x["procedura"])}{" · Consip" if x.get("consip") else ""}</small></td><td class="n">{eur(x["importo"]) if x.get("importo") else "—"}</td><td>{e(x.get("fornitore") or "—")}</td></tr>'
         corpo.append(sez(f'📑 Contratti ANAC collegati all’energia ({len(ct)})',
                          f'<p><b>Fornitore ultimo CIG:</b> {e(E.get("fornitoreUltimo") or "n.d.")}{" · scadenza stimata " + it(E["prossimaScadenza"]) + " (da verificare)" if E.get("prossimaScadenza") else ""}</p><table><tr><th>Data</th><th>CIG</th><th>Oggetto</th><th class="n">Importo</th><th>Fornitore</th></tr>' + ''.join(riga(x) for x in ct[:25]) + '</table>' + (f'<p class="nota">… e altri {len(ct) - 25} nell’Excel del fascicolo.</p>' if len(ct) > 25 else ''), ag['contratti'], 'contratti'))
     else: corpo.append(sez('📑 Contratti ANAC collegati all’energia', '<p class="vuoto">Nessun CIG su energia 2023–2025: contratto più vecchio, proroga o acquisto tramite altra stazione appaltante. Prima domanda: chi è il fornitore e con quale atto?</p>', ag['contratti'], 'contratti'))
@@ -435,7 +436,7 @@ def html(ipa, stampa=False):
         bl = ''
         for r in FO:
             amb = ''.join(f'<span class="nota" style="background:#fff7ed;border:1px solid #ea580c;border-radius:8px;padding:0 6px;margin-left:4px">{e(a)}</span>' for a in r['ambiti'])
-            an = ''.join(f'<tr><td>{it(a["data"])}</td><td>{e(a["tipo"])}<br><a href="https://dati.anticorruzione.it/superset/dashboard/dettaglio_cig/?cig={e(a["cig"])}">{e(a["cig"])}</a></td><td>{e(a["oggetto"][:160])}<br><small class="nota">{e(a["procedura"])}{" · " + e(a["centroCosto"]) if a["centroCosto"] else ""}{" · durata " + e(str(a["durataGiorni"])) + " gg" if a["durataGiorni"] else ""}{" · scad. stimata " + it(a["scadenzaStimata"]) if a["scadenzaStimata"] else ""}{" · " + e(a["esito"]) if a["esito"] else ""}</small></td><td class="n">{eur(a["importo"])}</td></tr>' for a in sorted(r['anac'], key=lambda x: x['data'], reverse=True))
+            an = ''.join(f'<tr><td>{it(a["data"])}</td><td>{e(a["tipo"])}<br><a href="https://dettaglio-cig.anticorruzione.it/cig/{urllib.parse.quote(str(a["cig"]))}" target="_blank">{e(a["cig"])}</a></td><td>{e(a["oggetto"][:160])}<br><small class="nota">{e(a["procedura"])}{" · " + e(a["centroCosto"]) if a["centroCosto"] else ""}{" · durata " + e(str(a["durataGiorni"])) + " gg" if a["durataGiorni"] else ""}{" · scad. stimata " + it(a["scadenzaStimata"]) if a["scadenzaStimata"] else ""}{" · " + e(a["esito"]) if a["esito"] else ""}</small></td><td class="n">{eur(a["importo"])}</td></tr>' for a in sorted(r['anac'], key=lambda x: x['data'], reverse=True))
             al = ''.join(f'<tr><td>{e(a["data"])}</td><td>Albo pretorio{" n. " + e(a["numero"]) if a["numero"] else ""}</td><td>{e(a["oggetto"][:200])}<br><small class="nota">{e(a["ufficio"])}{" · resp. " + e(a["responsabile"]) if a["responsabile"] else ""} · <i>{e(a["stato"])}</i></small></td><td class="n">—</td></tr>' for a in r['albo'])
             bl += (f'<div class="uff"><b>{e(r["nome"])}</b>{amb}<br><small class="nota">{r["nAtti"]} atti · dal {it(r["primo"]) or "n.d."} al {it(r["ultimo"]) or "n.d."} · importo CIG totale {eur(r["importoAnac"])}</small>'
                    f'<table><tr><th>Data</th><th>Atto / CIG</th><th>Oggetto</th><th class="n">Importo</th></tr>{an}{al}</table></div>')
@@ -475,7 +476,7 @@ def html(ipa, stampa=False):
             f'<p><b style="background:{_GC[0]};color:#fff;padding:2px 8px;border-radius:8px">{_GC[1]}</b></p>'
             + f'<table><tr><td>Cosa risulta</td><td><b>{e(_SG["evidenza"])}</b></td></tr>'
             + (f'<tr><td>Fornitori citati negli atti</td><td>{e(", ".join(f"{k} ({v})" for k, v in _SG["fornitori"].items()))}</td></tr>' if _SG.get('fornitori') else '')
-            + (f'<tr><td>Atto di riferimento</td><td><a href="{e(_at.get("link") or "#")}" target="_blank">n. {e(str(_at.get("numero") or ""))} del {e(it(_at.get("data")) or str(_at.get("data") or ""))}</a><br><small>{e((_at.get("oggetto") or "")[:200])}</small></td></tr>' if _at else '')
+            + (f'<tr><td>Atto di riferimento</td><td><a href="{e(P.link_assoluto(_at.get("link"), 9905))}" target="_blank">n. {e(str(_at.get("numero") or ""))} del {e(it(_at.get("data")) or str(_at.get("data") or ""))}</a><br><small>{e((_at.get("oggetto") or "")[:200])}</small></td></tr>' if _at else '')
             + (f'<tr><td>Energia pagata negli ultimi 12 mesi (SIOPE)</td><td>{eur(_SG.get("siope12mesi"))}</td></tr>' if _SG.get('siope12mesi') else '')
             + f'<tr><td>Esercente della salvaguardia nella regione</td><td>2025–26: <b>{e(_SG.get("esercente2025_26") or "")}</b> (Ω {_SG.get("omega2025_26")} €/MWh) → 2027–28: <b>{e(_SG.get("esercente2027_28") or "")}</b> (Ω {_SG.get("omega2027_28")} €/MWh)'
             + (' · <b>cambia esercente dal 2027</b>' if _SG.get('cambia2027') else '') + '</td></tr></table>'
@@ -491,7 +492,7 @@ def html(ipa, stampa=False):
         corpo.append(sez('🧩 Completezza dei dati',
             f'<p><b style="background:{_LC};color:#fff;padding:2px 8px;border-radius:8px">{_AN["punteggio"]}/100 · {e(_AN["livello"])}</b>'
             + (f' · prossima azione: <b>{e(_AN["azionePrincipale"])}</b> ({e(_AN["areaPrincipale"])})' if _AN.get('azionePrincipale') else '') + '</p>'
-            + f'<p class="nota">Ultimo aggiornamento totale del Comune: <b>{e(_AN.get("ultimoAggiornamentoTotale") or "n/d")}</b> · <a href="http://127.0.0.1:9905/aggiorna-comuni?ipa={ipa}" target="_blank">🔄 aggiorna questo Comune</a></p>'
+            + f'<p class="nota">Ultimo aggiornamento totale del Comune: <b>{e(_AN.get("ultimoAggiornamentoTotale") or "n/d")}</b> · <a href="{P.base(9905)}/aggiorna-comuni?ipa={urllib.parse.quote(ipa)}" target="_blank">🔄 aggiorna questo Comune</a></p>'
             + f'<table><tr><th>Area</th><th>Stato</th><th>Ultimo aggiornamento</th><th>Dati al</th><th>Perché manca</th><th>Come si recupera</th><th>Metodo</th></tr>{_rr}</table>'
             + '<p class="nota">Calcolato sui dati già raccolti (SIOPE, ANAC, Consip, albo pretorio, trasparenza, Indice PA), aggiornato il mercoledì e il sabato. «Ultimo aggiornamento» = quando abbiamo riletto la fonte; «Dati al» = fino a quando arriva il dato; n/d = non disponibile. «Assente» vuol dire che non l’abbiamo trovato, non che il dato non esista. Le verifiche fatte a mano restano segnate «a mano».</p>',
             _ANJ.get('creato'), 'completezza'))
@@ -500,7 +501,7 @@ def html(ipa, stampa=False):
     pg = [x for x in (TP.get('pagine') or []) if re.search(r'pagament|tempestiv|debiti|liquidazione|bilanci', x['etichetta'], re.I)][:6]
     pb = f'<p>{len(docs)} documenti scaricati · {len(righe)} righe sull’energia.</p>' if TP else '<p class="vuoto">Pagamenti non ancora letti dal sito del Comune.</p>'
     if righe: pb += '<table><tr><th>Riga (estratta)</th><th>File</th></tr>' + ''.join(f'<tr><td>{e(x["riga"][:170])}</td><td class="nota">{e(x["file"][:40])}</td></tr>' for x in righe[:12]) + '</table>'
-    if pg: pb += '<ul>' + ''.join(f'<li><a href="{e(x["url"])}">{e(x["etichetta"])}</a></li>' for x in pg) + '</ul>'
+    if pg: pb += '<ul>' + ''.join((f'<li><a href="{e(P.link_assoluto(x["url"]))}" target="_blank">{e(x["etichetta"])}</a></li>' if P.link_assoluto(x.get("url")) else f'<li>{e(x["etichetta"])}</li>') for x in pg) + '</ul>'
     pb += '<p class="nota">Estratto automatico da pagine e documenti pubblici del Comune: da verificare. Altre fonti: <a href="https://www.siope.it/Siope/">SIOPE</a> · <a href="https://openbdap.rgs.mef.gov.it/">OpenBDAP</a>.</p>'
     corpo.append(sez('🧾 Fatture e pagamenti (Amministrazione trasparente)', pb, ag['pagamenti'], 'pagamenti'))
     # ---- OpenCUP
@@ -546,8 +547,8 @@ def html(ipa, stampa=False):
     corpo.append(sez('❓ Da chiarire durante l’incontro', '<ul><li>Chi è il fornitore attuale di energia elettrica (e gas) e con quale atto (Consip, So.Re.Sa./centrale regionale, affidamento proprio)? Scadenza?</li><li>Chi è il RUP e chi decide la spesa? Responsabile tecnico e ragioneria?</li><li>Come mai la spesa è cambiata tra un anno e l’altro? Arretrati, cambio fornitore, altro codice di spesa?</li><li>Illuminazione pubblica: servizio luce a canone o utenze dirette? Quanti POD?</li><li>Ci sono debiti fuori bilancio, riequilibrio o dissesto?</li></ul>', None, 'domande'))
     # ---- fonti
     fr = [('Indice PA (ente e uffici)', ag['anagrafica'], 'https://indicepa.gov.it/ipa-dati/'), ('Ministero dell’Interno · amministratori', ag['amministratori'], 'https://dait.interno.gov.it/elezioni/open-data/amministratori-locali-in-carica'), ('ISTAT · popolazione', ag['abitanti'], 'https://demo.istat.it/'),
-          ('SIOPE · pagamenti energia', ag['energia'], 'https://www.siope.it/Siope/'), ('ANAC · CIG e SmartCIG', ag['contratti'], 'https://dati.anticorruzione.it/opendata'), ('ANAC · qualificazione stazioni appaltanti', ag['qualificazione'], 'https://portale-servizi.anticorruzione.it/qualificazione'),
-          ('OpenCUP · progetti', ag['opencup'], 'https://www.opencup.gov.it/portale/web/opencup/accesso-agli-open-data'), ('Opere (OpenCUP + ANAC lavori)', ag.get('opere'), ''), ('SIOPE · spesa per natura', ag.get('speseSiope'), 'https://www.siope.it/Siope/'), ('Sito del Comune', ag['sito'], c['sito']), ('Pagamenti da Amministrazione trasparente', ag['pagamenti'], c['sito']), ('Punteggio «buon Comune» (VinS)', ag['punteggio'], '')]
+          ('SIOPE · pagamenti energia', ag['energia'], 'https://www.siope.it/Siope/'), ('ANAC · CIG e SmartCIG', ag['contratti'], 'https://dati.anticorruzione.it/opendata/dataset'), ('ANAC · qualificazione stazioni appaltanti', ag['qualificazione'], 'https://portale-servizi.anticorruzione.it/qualificazione'),
+          ('OpenCUP · progetti', ag['opencup'], 'https://www.opencup.gov.it/portale/web/opencup/accesso-agli-open-data'), ('Opere (OpenCUP + ANAC lavori)', ag.get('opere'), ''), ('SIOPE · spesa per natura', ag.get('speseSiope'), 'https://www.siope.it/Siope/'), ('Sito del Comune', ag['sito'], P.link_assoluto(c['sito'])), ('Pagamenti da Amministrazione trasparente', ag['pagamenti'], P.link_assoluto(c['sito'])), ('Punteggio «buon Comune» (VinS)', ag['punteggio'], '')]
     corpo.append(sez('🔗 Fonti e date di aggiornamento', '<table><tr><th>Fonte</th><th>Dati al</th></tr>' + ''.join(f'<tr><td>{"<a href=" + chr(34) + e(u) + chr(34) + ">" + e(n) + "</a>" if u else e(n)}</td><td>{it(a)}</td></tr>' for n, a, u in fr) + '</table><p class="nota">Dati ufficiali estratti automaticamente: da verificare prima di decisioni importanti. Aggiornamento mensile di tutti i Comuni; aggiornamento integrale di un singolo Comune dal pulsante «Aggiorna questo Comune».</p>', None, 'fonti'))
     # ---- barra (solo schermo)
     barra = ''
@@ -610,7 +611,7 @@ def pdf(ipa, forza=False):
         else:
             os.remove(f); os.path.exists(f + '.hash') and os.remove(f + '.hash')
     out = os.path.join(cart, f'{datetime.date.today().isoformat()}_Scheda-{nf}.pdf')
-    with tempfile.NamedTemporaryFile('w', suffix='.html', delete=False, encoding='utf-8') as t: t.write(html(ipa, stampa=True)); tmp = t.name
+    with tempfile.NamedTemporaryFile('w', suffix='.html', delete=False, encoding='utf-8') as t: t.write(P.sistema_link(html(ipa, stampa=True))); tmp = t.name
     try: subprocess.run([CHROME, '--headless', '--disable-gpu', '--no-pdf-header-footer', '--hide-scrollbars', f'--print-to-pdf={out}', tmp], capture_output=True, timeout=120)
     finally: os.remove(tmp)
     if os.path.exists(out): open(out + '.hash', 'w').write(imp); return out

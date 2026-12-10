@@ -1,7 +1,7 @@
 """VinS Realized · scheda del Comune per Telegram (HTML): ogni dato è cliccabile e porta alla fonte (fonti_link). 22/11/2026"""
 import html as H
 import scheda_comune as SC, fonti_link as FL
-BASE = 'http://100.123.10.71:9903'; SEDE = '40.8597,14.2822'
+BASE = __import__('piattaforma').base(9903); SEDE = '40.8597,14.2822'
 def semaforo(p):
     p = float(p or 0)
     return ('🔴', 'non consigliato') if p < 20 else ('🟡', 'da valutare') if p < 40 else ('🟢', 'consigliato')

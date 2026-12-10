@@ -73,7 +73,7 @@ COL = [
  F('Punteggio', 'Punteggio', lambda c, m, e: m.get('punteggio'), '0.0', 9), F('Punteggio', 'Perché', lambda c, m, e: ' · '.join(m.get('perche') or [])[:230], None, 50),
  F('Lavoro', 'Fase', lambda c, m, e: (m.get('fase') or 'da_contattare').replace('_', ' '), None, 14), F('Lavoro', 'Assegnato a', lambda c, m, e: m.get('assegnato') or 'Vincenzo Vignola', None, 16),
  F('Lavoro', 'Prossima azione', lambda c, m, e: m.get('prossima', ''), None, 22), F('Lavoro', 'Ultima attività', lambda c, m, e: ult(PIPE.get(c['id'], {})), None, 26), F('Lavoro', 'Dati mancanti (n.)', lambda c, m, e: m.get('mancanti'), '0', 9),
- F('Collegamenti', 'Scheda', lambda c, m, e: ('SCHEDA', f'http://127.0.0.1:9903/scheda/{c["ipa"]}'), None, 9),
+ F('Collegamenti', 'Scheda', lambda c, m, e: ('SCHEDA', f'{__import__("piattaforma").base(9903)}/scheda/{c["ipa"]}'), None, 9),
 ]
 # gruppo → fonti la cui data si mostra a destra del gruppo
 DATE_GRUPPO = {'Identità': ['istat'], 'Governo': ['ammcom'], 'Contatti': ['ipa', 'sito'], 'Energia': ['siope'], 'Contratti': ['anac'], 'Qualificazione ANAC': ['qualifica'], 'OpenCUP': ['opencup'], 'Opere': ['opere'], 'Spesa per natura (SIOPE)': ['speseSiope'], 'Pagamenti trasparenza': ['pagamenti'], 'Punteggio': ['punteggio']}

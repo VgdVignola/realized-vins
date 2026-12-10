@@ -5,6 +5,7 @@ interventi CUP dal 2025; tutti i contatti con i referenti (anche dalle determine
 affidamenti a società esterne/partecipate (in house); percorso Google Maps verso il Comune.
 Uso: python3 scheda_modello.py <Comune o IPA> [--html]   → PDF in iCloud Realized/comuni/<Regione>/<Prov>/<Comune>/00_Scheda/"""
 import json, os, re, sys, time, glob, html, base64, io, sqlite3, datetime, subprocess, urllib.parse
+import piattaforma as P
 QUI = os.path.dirname(os.path.abspath(__file__)); D = os.path.join(QUI, 'dati')
 e_ = lambda s: html.escape(str(s if s is not None else ''))
 LUCE, GAS = '1.03.02.05.004', '1.03.02.05.006'
@@ -248,13 +249,13 @@ def aggiornamenti_determine(c, A, rif):
         nota = v.get('nota_termine') or ''
         el = a.get('url_elenco') or ''
         if a.get('url'): link = a['url']
-        elif el: link = 'http://127.0.0.1:9905/atto_link?' + urllib.parse.urlencode({'l': el, 't': o[:300], 'p': di, 'n': a.get('numero') or ''})
+        elif el: link = P.base(9905) + '/atto_link?' + urllib.parse.urlencode({'l': el, 't': o[:300], 'p': di, 'n': a.get('numero') or ''})
         else: link = ''
         righe += '<tr%s><td>%s</td><td>%s</td><td>%s%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>' % (
             ' class="hl"' if gara else '', e_(di), e_(a.get('numero')), '<span class="bd b-ros">GARA</span> ' if gara else '', e_(tp or '—'), e_(o[:220]),
             _eur(imp) if imp else '—', e_(cig or '—'), e_(ditta or '—'), (('<b>%s</b>' % e_(term)) + (('<br><small>%s</small>' % e_(nota[:80])) if nota else '')) if term else '—',
             ('<a href="%s">atto</a>' % e_(link)) if link else '—')
-    R_R = rif('Radar avvisi VinS (9905) · atti dell’albo pretorio letti e classificati per procedura, importo, CIG e termini', 'http://127.0.0.1:9905')
+    R_R = rif('Radar avvisi VinS (9905) · atti dell’albo pretorio letti e classificati per procedura, importo, CIG e termini', P.base(9905))
     if not L: return '<h2>🔔 Aggiornamenti: determine pubblicate negli ultimi 12 mesi%s</h2><p>Nessun atto energia pubblicato negli ultimi 12 mesi tra quelli estratti.</p>' % R_R
     h = '<h2>🔔 Aggiornamenti: determine pubblicate negli ultimi 12 mesi%s</h2>' % R_R
     h += '<p><b>%d atti</b> dal %s · <b>%d</b> con indicazioni di gara/procedura (in giallo) · importi letti nell’oggetto: %s · ultimo: <b>%s</b></p>' % (
@@ -425,7 +426,7 @@ def _html_base(c):
 
 def _stampa(h, out):
     import scheda_config as SC
-    tmp = out[:-4] + '.html'; open(tmp, 'w', encoding='utf-8').write(h)
+    tmp = out[:-4] + '.html'; open(tmp, 'w', encoding='utf-8').write(P.sistema_link(h))
     subprocess.run([SC.CHROME, '--headless', '--disable-gpu', '--no-pdf-header-footer', '--hide-scrollbars', '--print-to-pdf=' + out, tmp], capture_output=True, timeout=180)
     os.remove(tmp)
     try:
@@ -710,11 +711,11 @@ def fogli_5_6(c, rif):
     url_c, dest = maps_url(c)
     f5 = '<h2 class="pb">🗺 Foglio 5 · Dove si trova %s%s</h2>' % (e_(c['nome']), R_O)
     if img:
-        ancore = ''.join('<a href="http://127.0.0.1:9903/scheda-modello/%s" title="%s" style="position:absolute;left:%.2f%%;top:%.2f%%;width:%.2f%%;height:%.2f%%;transform:translate(-50%%,-50%%);display:block"></a>' % (
+        ancore = ''.join('<a href="' + P.base(9903) + '/scheda-modello/%s" title="%s" style="position:absolute;left:%.2f%%;top:%.2f%%;width:%.2f%%;height:%.2f%%;transform:translate(-50%%,-50%%);display:block"></a>' % (
             e_(L[i]['ipa']), e_(L[i]['nome']), x / W_ * 100, y / H_ * 100, 2 * r / W_ * 100, 2 * r / H_ * 100) for i, (x, y, r) in enumerate(pos))
         f5 += '<div style="position:relative"><img src="%s" style="width:100%%;border:1px solid #ccd;border-radius:6px">%s</div>' % (img, ancore)
     else: f5 += '<p>Mappa non disponibile (coordinate mancanti).</p>'
-    f5 += '<p>★ rosso = %s · pallini numerati = i 20 Comuni più vicini in linea d&rsquo;aria (foglio 6) · <b>clic su un pallino = scheda di quel Comune</b> (serve VinS acceso sul Mac) · <a class="btn" href="%s">🧭 Percorso dalla tua posizione</a></p>' % (e_(c['nome']), e_(url_c)) + LEGENDA_MAPPA
+    f5 += '<p>★ rosso = %s · pallini numerati = i 20 Comuni più vicini in linea d&rsquo;aria (foglio 6) · <b>clic su un pallino = scheda di quel Comune</b> (serve Tailscale acceso: si apre dal server VinS) · <a class="btn" href="%s">🧭 Percorso dalla tua posizione</a></p>' % (e_(c['nome']), e_(url_c)) + LEGENDA_MAPPA
     if not L: return f5 + '<h2>🚗 Foglio 6 · Comuni vicini</h2><p>Elenco non disponibile: %s</p>' % e_(V.get('errore', ''))
     righe = ''
     L = sorted(L, key=lambda x: (x.get('minuti') if isinstance(x.get('minuti'), (int, float)) else 9999, x.get('km') or 9999))   # v1.102.0: ordine per tempo su strada
@@ -722,7 +723,7 @@ def fogli_5_6(c, rif):
         u = 'https://www.google.com/maps/dir/?api=1&origin=%s&destination=%s&travelmode=driving' % (urllib.parse.quote('%s (%s)' % (c['nome'], c.get('provincia', ''))), urllib.parse.quote('Municipio %s (%s)' % (x['nome'], x.get('prov', ''))))
         l25, stim, dl, nm = x['luce']; pu = x.get('punteggio') or 0
         bd = ('<span class="bd %s">%+.0f%%</span>' % ('b-ros' if dl > 10 else ('b-ara' if dl > 0 else 'b-ver'), dl)) if dl is not None else '—'
-        righe += '<tr><td><b>%d</b></td><td><a href="http://127.0.0.1:9903/scheda-modello/%s"><b>%s</b></a> (%s)</td><td><b>%s</b>%s<br><small>%s min</small></td><td>%s</td><td><span class="bd %s">%s</span></td><td>%s</td><td>%s</td><td>%s<br><small>(%d mesi)</small></td><td>%s</td><td>%s%s</td><td>%s</td><td>%s</td><td><a href="%s">percorso</a></td></tr>' % (
+        righe += '<tr><td><b>%d</b></td><td><a href="' + P.base(9903) + '/scheda-modello/%s"><b>%s</b></a> (%s)</td><td><b>%s</b>%s<br><small>%s min</small></td><td>%s</td><td><span class="bd %s">%s</span></td><td>%s</td><td>%s</td><td>%s<br><small>(%d mesi)</small></td><td>%s</td><td>%s%s</td><td>%s</td><td>%s</td><td><a href="%s">percorso</a></td></tr>' % (
             i, e_(x['ipa']), e_(x['nome']), e_(x.get('prov')), ('%s km' % str(x.get('km')).replace('.', ',')), ' <small>(stima)</small>' if x.get('stimato') else '', x.get('minuti', '—'), ('%s km' % str(x.get('kmAria')).replace('.', ',')),
             'b-ver' if pu >= 30 else ('b-ara' if pu >= 10 else 'b-gri'), e_(pu), e_(f"{x.get('abitanti') or 0:,}".replace(',', '.')), _eur(l25) if l25 else '—', _eur(stim) if stim is not None else '—', nm, bd,
             e_(x.get('canaleNome') or '—'), ' · Consip' if x.get('consip') else '', e_(x.get('anac') or '—'), {'su': '↗', 'giu': '↘', 'uguale': '→'}.get(x.get('trend'), '—') + (' commiss.' if x.get('commissariato') else ''), e_(u))

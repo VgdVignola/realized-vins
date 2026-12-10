@@ -48,7 +48,7 @@ def prepara(cartella, prefisso_data=True):
 
 def pdf_da_html(h, pdf):
     if SENZA_PDF: return False
-    with tempfile.NamedTemporaryFile('w', suffix='.html', delete=False, encoding='utf-8') as t: t.write(h); tmp = t.name
+    with tempfile.NamedTemporaryFile('w', suffix='.html', delete=False, encoding='utf-8') as t: t.write(__import__('piattaforma').sistema_link(h)); tmp = t.name
     try: subprocess.run([CHROME, '--headless', '--disable-gpu', '--no-pdf-header-footer', f'--print-to-pdf={pdf}', tmp], capture_output=True, timeout=90)
     except Exception: pass
     os.remove(tmp); return os.path.exists(pdf)
