@@ -41,7 +41,7 @@ Tempo stimato: circa 1 ora e mezza, più la copia dei dati (circa 5 GB) e lo sca
    powershell -ExecutionPolicy Bypass -File "\\wsl.localhost\Ubuntu-24.04\home\vins\Hermes\Realized - VinS\guida-tc\server-windows\avvio-wsl-all-accensione.ps1"
    ```
    Fa tutto da solo (v2.6.2): scrive `.wslconfig` con rete **NAT** e Ubuntu mai spento per inattività, copia il **guardiano** in `C:\Realized\guardiano-vins.ps1`, registra l'attività «VinS WSL sempre acceso» **all'accesso** (l'accesso automatico di Windows deve essere attivo), apre il firewall solo per Tailscale e riavvia WSL.
-   Il guardiano resta acceso: ogni minuto controlla che Ubuntu giri e che le porte 9903, 9904, 9905 e 2222 dall'IP Tailscale di Windows portino a Ubuntu (l'indirizzo di Ubuntu cambia a ogni avvio). Registro: `C:\Realized\avvio_vins.log`.
+   Le porte 9903, 9904, 9905 passano da **tailscale serve** verso 127.0.0.1, come già l'SSH (2222 → 2223): in rete NAT Windows inoltra 127.0.0.1 a Ubuntu da solo. Il guardiano resta acceso: ogni minuto controlla che Ubuntu giri e che le voci di tailscale serve ci siano. Registro: `C:\Realized\avvio_vins.log`.
    Per tornare alla rete di prima: rilancia lo script con `-Mirrored`.
 6. Riapri Ubuntu (menu Start → Ubuntu).
 
