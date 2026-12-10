@@ -1,5 +1,7 @@
 # VinS Realized · gestione energetica per la PA (codice)
 
+> **Installazione e avvio sul server Windows con Claude: [INSTALLAZIONE_WINDOWS.md](INSTALLAZIONE_WINDOWS.md)**
+
 Repository **privato**: solo il **codice** e la struttura delle cartelle. Dati dei Comuni, chiavi API, sessioni WhatsApp e archivi iCloud **non** sono qui.
 
 | Cartella | Cosa contiene |
@@ -11,7 +13,7 @@ Repository **privato**: solo il **codice** e la struttura delle cartelle. Dati d
 | `fonti-ufficiali/`, `studi/` | (solo README) collegamenti a iCloud Drive → Realized |
 
 ## Server
-Vedi `guida-tc/server-windows/GUIDA_server_Windows.md`. Sul server il codice si aggiorna con `git pull` e `sudo systemctl restart vins-9903 vins-9904 vins-9905`.
+Passo passo (anche il messaggio da dare a Claude su Windows): [INSTALLAZIONE_WINDOWS.md](INSTALLAZIONE_WINDOWS.md). Dettagli: `guida-tc/server-windows/GUIDA_server_Windows.md`. Sul server il codice si aggiorna con `git pull` e `sudo systemctl restart vins-9903 vins-9904 vins-9905`.
 
 ## Regole
 - Le chiavi API stanno solo in `guida-tc/dati/config.json`, che non va mai su git.
