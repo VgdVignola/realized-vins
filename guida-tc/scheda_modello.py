@@ -183,6 +183,88 @@ LIM = {'contr': 999, 'op': 999, 'atti': 9999, 'uff': True, 'org': True, 'siope':
 AUTORE = 'Arch. Vincenzo Vignola'
 
 
+def _lg(S):
+    """v1.102.0: parziali luce e gas 2025 e 2026 (reali e stima 12 mesi) dai dati SIOPE+"""
+    k25 = [k for k, v in S.items() if k.startswith('2025') and isinstance(v, dict)]; k26 = sorted(k for k, v in S.items() if k.startswith('2026') and isinstance(v, dict))
+    r = {'n26': len(k26)}
+    for t in ('luce', 'gas'):
+        r[t + '25'] = sum(S[k][t] for k in k25); r[t + '26'] = sum(S[k][t] for k in k26)
+        r[t + '26s'] = r[t + '26'] / len(k26) * 12 if k26 else None
+    return r
+
+
+def _var(a, b):
+    return ('%+.0f%%' % ((b / a - 1) * 100)) if (a and b is not None) else 'n.d.'
+
+
+def _lg_righe(S):
+    r = _lg(S)
+    if not r['n26'] and not (r['luce25'] or r['gas25']): return ''
+    t26 = (r['luce26s'] or 0) + (r['gas26s'] or 0)
+    return ('<small><b>2025</b>: luce %s + gas %s = <b>%s</b><br><b>2026</b> (stima 12 mesi su %d mesi): luce %s + gas %s = <b>%s</b><br>'
+            'Δ luce %s · Δ gas %s · Δ totale %s</small>') % (_eur(r['luce25']), _eur(r['gas25']), _eur(r['luce25'] + r['gas25']), r['n26'], _eur(r['luce26s']), _eur(r['gas26s']), _eur(t26),
+                                                        _var(r['luce25'], r['luce26s']), _var(r['gas25'], r['gas26s']), _var(r['luce25'] + r['gas25'], t26 if r['n26'] else None))
+
+
+def _lg_totali(S):
+    r = _lg(S); t25 = r['luce25'] + r['gas25']; t26 = r['luce26'] + r['gas26']; t26s = (r['luce26s'] or 0) + (r['gas26s'] or 0) if r['n26'] else None
+    rapp = lambda a, b: ('%.2f (%s)' % (b / a, _var(a, b))) if (a and b is not None) else 'n.d.'
+    return ('<tr><th>Totale 2025</th><th>%s</th><th>%s</th><th>%s</th></tr>'
+            '<tr><th>Totale 2026 (%d mesi)</th><th>%s</th><th>%s</th><th>%s</th></tr>'
+            '<tr><th>2026 stima 12 mesi</th><th>%s</th><th>%s</th><th>%s</th></tr>'
+            '<tr><th>Rapporto 2026/2025 (stima su 12 mesi)</th><th>%s</th><th>%s</th><th>%s</th></tr>') % (
+        _eur(r['luce25']), _eur(r['gas25']), _eur(t25), r['n26'], _eur(r['luce26']), _eur(r['gas26']), _eur(t26),
+        _eur(r['luce26s']), _eur(r['gas26s']), _eur(t26s), rapp(r['luce25'], r['luce26s']), rapp(r['gas25'], r['gas26s']), rapp(t25, t26s))
+
+
+_RX_DITTA = re.compile(r"(?:ditta|societ[àa]|operatore(?: economico)?|alla|a favore (?:della|di))\s+([A-Z][\w&.'\- ]{2,60}?(?:S\.?\s?p\.?\s?A\.?|S\.?\s?r\.?\s?l\.?s?|S\.?\s?a\.?\s?s\.?|S\.?\s?n\.?\s?c\.?|SPA|SRL))", re.I)
+
+
+def aggiornamenti_determine(c, A, rif):
+    """v1.102.0: ultime determine e delibere pubblicate, lette con il motore del Radar (tipo di procedura, importo, CIG, ditta, termini) + voci del Radar 9905"""
+    import radar_gare as RG, urllib.parse
+    RV = {}
+    try:
+        for v in (_j(os.path.join(D, 'radar-gare.json'), {}) or {}).get('voci', []):
+            if v.get('ipa') == c['ipa']: RV[(str(v.get('numero') or ''), v.get('pubblicato') or '')] = v
+    except Exception: pass
+    da = (datetime.date.today() - datetime.timedelta(days=365)).isoformat()
+    L = [a for a in A if (a.get('data_iso') or '') >= da]
+    lim = LIM.get('agg', 12) if LIM.get('atti', 0) < 9999 else 9999
+    righe, n_gare, tot = '', 0, 0
+    for a in L[:lim]:
+        o = a.get('oggetto') or ''; di = a.get('data_iso') or ''
+        v = RV.get((str(a.get('numero') or ''), di)) or {}
+        tp, forte = RG.tipo_di(o)
+        tp = v.get('tipo') or tp or (a.get('tipo') or '').replace('_', ' ')
+        gara = bool(v) or (forte and not RG.NO.search(o))
+        n_gare += gara
+        imp = v.get('importo') or RG.importo(o)
+        if imp: tot += imp
+        cig = v.get('cig') or (RG.CIG.findall(o) or [''])[0] or (', '.join(a['cig'][:2]) if isinstance(a.get('cig'), list) else '')
+        m = _RX_DITTA.search(o); ditta = m.group(1).strip() if m else ''
+        m2 = RG.SCAD.search(o); scad = RG.data_it('%s/%s/%s' % m2.groups()) if m2 else ''
+        term = v.get('termine') or scad
+        nota = v.get('nota_termine') or ''
+        el = a.get('url_elenco') or ''
+        if a.get('url'): link = a['url']
+        elif el: link = 'http://127.0.0.1:9905/atto_link?' + urllib.parse.urlencode({'l': el, 't': o[:300], 'p': di, 'n': a.get('numero') or ''})
+        else: link = ''
+        righe += '<tr%s><td>%s</td><td>%s</td><td>%s%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>' % (
+            ' class="hl"' if gara else '', e_(di), e_(a.get('numero')), '<span class="bd b-ros">GARA</span> ' if gara else '', e_(tp or '—'), e_(o[:220]),
+            _eur(imp) if imp else '—', e_(cig or '—'), e_(ditta or '—'), (('<b>%s</b>' % e_(term)) + (('<br><small>%s</small>' % e_(nota[:80])) if nota else '')) if term else '—',
+            ('<a href="%s">atto</a>' % e_(link)) if link else '—')
+    R_R = rif('Radar avvisi VinS (9905) · atti dell’albo pretorio letti e classificati per procedura, importo, CIG e termini', 'http://127.0.0.1:9905')
+    if not L: return '<h2>🔔 Aggiornamenti: determine pubblicate negli ultimi 12 mesi%s</h2><p>Nessun atto energia pubblicato negli ultimi 12 mesi tra quelli estratti.</p>' % R_R
+    h = '<h2>🔔 Aggiornamenti: determine pubblicate negli ultimi 12 mesi%s</h2>' % R_R
+    h += '<p><b>%d atti</b> dal %s · <b>%d</b> con indicazioni di gara/procedura (in giallo) · importi letti nell’oggetto: %s · ultimo: <b>%s</b></p>' % (
+        len(L), datetime.date.fromisoformat(da).strftime('%d/%m/%Y'), n_gare, _eur(tot) if tot else '—', e_(L[0].get('data_iso')))
+    h += '<table style="font-size:8.5px"><tr><th>Data</th><th>N.</th><th>Tipo / procedura</th><th>Oggetto</th><th>Importo</th><th>CIG</th><th>Ditta</th><th>Termine</th><th></th></tr>%s</table>' % righe
+    if len(L) > lim: h += '<p><small>Mostrati i %d più recenti su %d: elenco completo nella «Scheda completa».</small></p>' % (lim, len(L))
+    h += '<p><small>Tipo, importo, CIG, ditta e termini sono letti dall’oggetto dell’atto con le regole del Radar: da verificare sull’atto (link «atto» = singolo atto sull’albo, serve il Radar 9905 acceso).</small></p>'
+    return h
+
+
 def _html_base(c):
     oggi = datetime.date.today()
     E = (_j(os.path.join(D, 'energia-comuni.json'), {}) or {}).get('comuni', {}).get(c['ipa'], {}) or {}
@@ -274,7 +356,7 @@ def _html_base(c):
 <h2>🧭 Situazione in sintesi</h2>
 <p class="mappa"><a class="btn" href="{e_(url)}">🧭 Apri il percorso dalla tua posizione al Comune (Google Maps)</a></p>
 <table class="sint"><tr><th>Consip</th><td class="big">{_bd(STA['consip'])}</td><th>Salvaguardia</th><td class="big">{_bds(STA['salvaguardia'])}</td></tr>
-<tr><th>Spesa luce+gas 2026 vs 2025</th><td colspan=3>{('<span class="bd %s">%+.0f%%</span> (media 2026 su 12 mesi rispetto al 2025: %s → %s)' % ('b-ros' if VAR > 10 else ('b-ara' if VAR > 0 else 'b-ver'), VAR, _eur(_y25), _eur(sum(S[k]['luce'] + S[k]['gas'] for k in _m26) / len(_m26) * 12))) if VAR is not None else 'n.d.'}{R_SIO}</td></tr>
+<tr><th>Spesa luce+gas 2026 vs 2025</th><td colspan=3>{('<span class="bd %s">%+.0f%%</span> (media 2026 su 12 mesi rispetto al 2025)' % ('b-ros' if VAR > 10 else ('b-ara' if VAR > 0 else 'b-ver'), VAR)) if VAR is not None else 'n.d.'}{R_SIO}<br>{_lg_righe(S)}</td></tr>
 <tr><th>Sopra i parametri di salvaguardia</th><td colspan=3>{_sopra_html(SOP, R_AU, R_SIO)}</td></tr>
 <tr><th>Pagamenti SIOPE (12 mesi)</th><td colspan=3><span class="bd {'b-ros' if REG['semaforo'] == '🔴' else ('b-ara' if REG['semaforo'] == '🟡' else 'b-ver')}">{REG['semaforo']} {REG['mesiPagati']}/12 mesi pagati</span>{(' · ' + e_('; '.join(REG['note']))) if REG['note'] else ''}{' · <span class="bd b-ros">può far pensare a salvaguardia o morosità</span>' if REG['indizioSalvaguardia'] else ''}{R_SIO}</td></tr>
 <tr><th>Rifasamento / energia reattiva</th><td colspan=3>{'⚠️ ' if RIFA['segnali'] else ''}{e_(RIFA['esito'])}{(' · ' + str(len(RIFA['segnali'])) + ' progetti/atti') if RIFA['segnali'] else ''}</td></tr>
@@ -322,12 +404,13 @@ def _html_base(c):
 
 <h2>📈 Spesa luce e gas (SIOPE+, dal 2025){R_SIO}</h2>
 {_siope_compatta(S) if LIM['siope'] == 'compatta' else ''}<table>{('<tr><th>Mese</th><th>Luce (1.03.02.05.004)</th><th>Gas (1.03.02.05.006)</th><th>Totale</th></tr>' + (righe_sp or '<tr><td colspan=4>Dati SIOPE non disponibili</td></tr>')) if LIM['siope'] != 'compatta' else ''}
-<tr><th>2025</th><th colspan=2></th><th>{_eur(y25)}</th></tr><tr><th>2026 ({len(m26)} mesi)</th><th colspan=2></th><th>{_eur(y26)}</th></tr></table>
+{_lg_totali(S)}</table>
 
 <h2>🏗 Interventi con CUP dal 2025 (OpenCUP)</h2>
 <table><tr><th>CUP</th><th>Anno</th><th>Titolo</th><th>Settore</th><th>Importo</th><th>Stato</th></tr>{righe_op or '<tr><td colspan=6>Nessun intervento con CUP dal 2025</td></tr>'}</table>
 <small>In verde gli interventi legati all’energia. COR (Registro nazionale aiuti): fonte non ancora collegata.</small>
 
+{aggiornamenti_determine(c, A, rif)}
 <h2>📄 Tutti gli atti estratti ({len(A)})</h2>
 <table><tr><th>Data</th><th>N.</th><th>Tipo</th><th>Oggetto</th><th>Ufficio</th><th>Responsabile</th><th>Link</th></tr>{righe_a or '<tr><td colspan=7>Albo pretorio non ancora letto per questo Comune</td></tr>'}</table>
 
@@ -634,18 +717,19 @@ def fogli_5_6(c, rif):
     f5 += '<p>★ rosso = %s · pallini numerati = i 20 Comuni più vicini in linea d&rsquo;aria (foglio 6) · <b>clic su un pallino = scheda di quel Comune</b> (serve VinS acceso sul Mac) · <a class="btn" href="%s">🧭 Percorso dalla tua posizione</a></p>' % (e_(c['nome']), e_(url_c)) + LEGENDA_MAPPA
     if not L: return f5 + '<h2>🚗 Foglio 6 · Comuni vicini</h2><p>Elenco non disponibile: %s</p>' % e_(V.get('errore', ''))
     righe = ''
+    L = sorted(L, key=lambda x: (x.get('minuti') if isinstance(x.get('minuti'), (int, float)) else 9999, x.get('km') or 9999))   # v1.102.0: ordine per tempo su strada
     for i, x in enumerate(L, 1):
         u = 'https://www.google.com/maps/dir/?api=1&origin=%s&destination=%s&travelmode=driving' % (urllib.parse.quote('%s (%s)' % (c['nome'], c.get('provincia', ''))), urllib.parse.quote('Municipio %s (%s)' % (x['nome'], x.get('prov', ''))))
         l25, stim, dl, nm = x['luce']; pu = x.get('punteggio') or 0
         bd = ('<span class="bd %s">%+.0f%%</span>' % ('b-ros' if dl > 10 else ('b-ara' if dl > 0 else 'b-ver'), dl)) if dl is not None else '—'
-        righe += '<tr><td><b>%d</b></td><td><a href="http://127.0.0.1:9903/scheda-modello/%s"><b>%s</b></a> (%s)</td><td>%s</td><td><b>%s</b>%s<br><small>%s min</small></td><td><span class="bd %s">%s</span></td><td>%s</td><td>%s</td><td>%s<br><small>(%d mesi)</small></td><td>%s</td><td>%s%s</td><td>%s</td><td>%s</td><td><a href="%s">percorso</a></td></tr>' % (
-            i, e_(x['ipa']), e_(x['nome']), e_(x.get('prov')), ('%s km' % str(x.get('kmAria')).replace('.', ',')), ('%s km' % str(x.get('km')).replace('.', ',')), ' <small>(stima)</small>' if x.get('stimato') else '', x.get('minuti', '—'),
+        righe += '<tr><td><b>%d</b></td><td><a href="http://127.0.0.1:9903/scheda-modello/%s"><b>%s</b></a> (%s)</td><td><b>%s</b>%s<br><small>%s min</small></td><td>%s</td><td><span class="bd %s">%s</span></td><td>%s</td><td>%s</td><td>%s<br><small>(%d mesi)</small></td><td>%s</td><td>%s%s</td><td>%s</td><td>%s</td><td><a href="%s">percorso</a></td></tr>' % (
+            i, e_(x['ipa']), e_(x['nome']), e_(x.get('prov')), ('%s km' % str(x.get('km')).replace('.', ',')), ' <small>(stima)</small>' if x.get('stimato') else '', x.get('minuti', '—'), ('%s km' % str(x.get('kmAria')).replace('.', ',')),
             'b-ver' if pu >= 30 else ('b-ara' if pu >= 10 else 'b-gri'), e_(pu), e_(f"{x.get('abitanti') or 0:,}".replace(',', '.')), _eur(l25) if l25 else '—', _eur(stim) if stim is not None else '—', nm, bd,
             e_(x.get('canaleNome') or '—'), ' · Consip' if x.get('consip') else '', e_(x.get('anac') or '—'), {'su': '↗', 'giu': '↘', 'uguale': '→'}.get(x.get('trend'), '—') + (' commiss.' if x.get('commissariato') else ''), e_(u))
     migliori = sorted(L, key=lambda x: -(x.get('punteggio') or 0))[:3]
     f_nota = '<p><small>Clic sul nome di un Comune o sul suo pallino: si apre la sua scheda, creata al momento. Km e tempo su strada da Google Routes senza traffico. Spesa luce da SIOPE+ (codice 1.03.02.05.004): <b>2026 stimata</b> = media dei mesi disponibili × 12; <b>Δ</b> = variazione della stima 2026 sul 2025 (rosso oltre +10%, arancio tra 0 e +10%, verde se cala).</small></p>'
-    f6 = '<h2 class="pb">🚗 Foglio 6 · I 20 Comuni più vicini in linea d&rsquo;aria%s</h2>' % R_V
-    f6 += '<table style="font-size:8.5px"><tr><th>#</th><th>Comune</th><th>Aria</th><th>Strada / tempo</th><th>Punt.</th><th>Abitanti</th><th>Spesa luce 2025</th><th>Spesa luce 2026 (stima 12 mesi)</th><th>Δ 2026/2025</th><th>Come compra</th><th>ANAC</th><th>Trend</th><th></th></tr>%s</table>' % righe
+    f6 = '<h2 class="pb">🚗 Foglio 6 · I 20 Comuni più vicini in linea d&rsquo;aria, in ordine di tempo su strada%s</h2>' % R_V
+    f6 += '<table style="font-size:8.5px"><tr><th>#</th><th>Comune</th><th>Strada / tempo ▲</th><th>Aria</th><th>Punt.</th><th>Abitanti</th><th>Spesa luce 2025</th><th>Spesa luce 2026 (stima 12 mesi)</th><th>Δ 2026/2025</th><th>Come compra</th><th>ANAC</th><th>Trend</th><th></th></tr>%s</table>' % righe
     f6 += '<p><b>Da abbinare nello stesso giro</b> (punteggio più alto): %s. <small>Per un giro ottimizzato: Telegram «/giro %s, %s».</small></p>' % (
         ' · '.join('%s (%s km su strada, %s punti)' % (e_(x['nome']), str(x.get('km')).replace('.', ','), x.get('punteggio')) for x in migliori), e_(c['nome']), e_(migliori[0]['nome']) if migliori else '')
     return f5 + f6 + f_nota

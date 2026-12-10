@@ -415,6 +415,14 @@ class H(BaseHTTPRequestHandler):
             import urllib.parse
             u = atto(urllib.parse.unquote(self.path[9:]))
             self.send_response(302); self.send_header('Location', u or '/'); self.end_headers(); return
+        if self.path.startswith('/atto_link?'):        # v1.102.0: singolo atto da link elenco + oggetto + data (schede del Comune)
+            import urllib.parse, radar_atti, re
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query); g = lambda k: (q.get(k) or [''])[0]
+            x = {'id': 'scheda:' + g('l') + ':' + g('n') + ':' + g('p'), 'link': g('l'), 'titolo': g('t'), 'pubblicato': g('p'), 'numero': g('n')}
+            try: u = radar_atti.atto(x)
+            except Exception: u = g('l')
+            u = re.sub(r'/csv(\?anno=\d*)?$', '/index', u or g('l') or '/')      # mai il download del CSV: al massimo la pagina dell'albo
+            self.send_response(302); self.send_header('Location', u); self.end_headers(); return
         if self.path.startswith('/atto_cig?cig='):     # v1.80.3: singolo atto del contratto (albo), altrimenti ricerca
             import urllib.parse
             u = atto_cig(urllib.parse.unquote(self.path[14:]))
