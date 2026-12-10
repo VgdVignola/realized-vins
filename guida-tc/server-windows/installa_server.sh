@@ -37,6 +37,8 @@ python3 -m venv "$HOME/vins-venv"
 sudo ln -sf "$HOME/vins-venv/bin/weasyprint" /opt/homebrew/bin/weasyprint
 echo "== 6. impostazioni del server"
 IPTS=$(ip -4 addr | awk '/inet 100\./{print $2}' | cut -d/ -f1 | head -1)
+# v2.6.2: con la rete NAT di WSL l'IP Tailscale è solo in Windows: lo si chiede a tailscale.exe
+[ -n "$IPTS" ] || IPTS=$("/mnt/c/Program Files/Tailscale/tailscale.exe" ip -4 2>/dev/null | tr -d '\r' | head -1)
 cat > "$HOME/vins.env" <<ENV
 PATH=$HOME/bin:$HOME/vins-venv/bin:/usr/local/bin:/usr/bin:/bin
 VINS_BIND=0.0.0.0

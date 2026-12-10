@@ -1,8 +1,8 @@
-# Copia questo file in C:\Users\<tuo-utente>\.wslconfig  (nome esatto: .wslconfig)
+# Copia questo file in C:\Users\<tuo-utente>\.wslconfig  (nome esatto: .wslconfig) · lo scrive anche avvio-wsl-all-accensione.ps1
+# v2.6.2: rete NAT. Con «mirrored» Tailscale di Windows e i servizi di Ubuntu si contendevano le porte al riavvio;
+# le porte arrivano a Ubuntu con «tailscale serve» verso 127.0.0.1 (in NAT Windows inoltra 127.0.0.1 a Ubuntu).
 [wsl2]
-networkingMode=mirrored
+networkingMode=nat
 vmIdleTimeout=-1
 memory=24GB
 processors=8
-[experimental]
-hostAddressLoopback=true
