@@ -7,7 +7,8 @@ Guardia spazio: se il disco libero scende sotto SOGLIA_GB (12) -> controlla che 
 Uso: python3 libreria_atti.py schede [PROV=NA] [anno_da=2025]  |  python3 libreria_atti.py guardia"""
 import os, sys, re, csv, json, shutil, subprocess
 QUI = os.path.dirname(os.path.abspath(__file__)); DATI = os.path.join(QUI, 'dati')
-ICL = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized/libreria-atti')
+from percorso_libreria import libreria_base
+ICL = libreria_base()   # 10/12/2026: C:\\Realized\\library sul server Windows
 LOC = os.path.join(DATI, 'libreria-atti')
 SOGLIA_GB = float(os.environ.get('SOGLIA_GB', '12'))
 CAMPI = ['ipa', 'comune', 'anno', 'numero', 'data_iso', 'tipo', 'ufficio', 'responsabile', 'oggetto', 'cig', 'pod', 'pdr', 'fornitori', 'spesa', 'fonte', 'link', 'file_pdf']

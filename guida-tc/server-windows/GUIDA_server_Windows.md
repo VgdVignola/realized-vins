@@ -64,6 +64,9 @@ Alla fine mostra le tre porte con il codice **200**.
 
 Prova dal Mac: `http://pc-server:9903`, `:9904`, `:9905`.
 
+## Libreria atti in C:\Realized\library
+La libreria atti (9904) sul server sta in **C:\Realized\library** (in Ubuntu: `/mnt/c/Realized/library`). L’installazione la crea e ci copia tutto da iCloud `Realized/libreria-atti`; se iCloud non aveva ancora finito di scaricare, rilancia dentro Ubuntu: `bash server-windows/sposta_libreria.sh`. La copia in iCloud resta come scorta. Sul Mac VinS continua a usare iCloud.
+
 ## Fase 7 · Periodo di prova (una settimana)
 - Sul server: pagine accese, **bot Telegram spento**, **giro notturno spento**. Il Mac continua a lavorare come oggi.
 - Ogni tanto aggiorna i dati del server rilanciando la copia della Fase 5.

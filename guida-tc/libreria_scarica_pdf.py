@@ -7,7 +7,8 @@ import libreria_termini as T
 import requests
 
 QUI = os.path.dirname(os.path.abspath(__file__)); DATI = os.path.join(QUI, 'dati')
-ICLOUD = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized/libreria-atti')
+from percorso_libreria import libreria_base
+ICLOUD = libreria_base()   # 10/12/2026: C:\\Realized\\library sul server Windows
 UA = {'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120 Safari/537.36'}
 PAROLE = ('energia', 'gas', 'metano', 'illuminazione', 'consip', 'utenze', 'fornitura', 'gara', 'appalto', 'affidamento', 'servizio', 'lavori', 'impianto', 'efficientamento', 'contratto')
 TIPI = ('determine', 'delibere')

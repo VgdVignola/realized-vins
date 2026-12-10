@@ -5,7 +5,8 @@ Fonti: libreria atti (iCloud Realized/libreria-atti/<Prov>/<Comune>/<anno>.jsonl
 atti dei CIG (dati/atti-cig.json), radar gare (dati/radar-gare.json, gare-energia.json, 9905)."""
 import os, json, glob, html as H, pickle, datetime, collections, re
 QUI = os.path.dirname(os.path.abspath(__file__)); D = os.path.join(QUI, 'dati')
-ICL = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized/libreria-atti')
+from percorso_libreria import libreria_base
+ICL = libreria_base()   # 10/12/2026: C:\\Realized\\library sul server Windows
 e_ = lambda s: H.escape(str(s if s is not None else ''))
 OGGI = lambda: datetime.date.today()
 

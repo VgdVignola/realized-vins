@@ -3,7 +3,8 @@ Copia PDF e testo degli atti che hanno almeno un termine nell'oggetto in libreri
 Uso: python3 libreria_filtra.py <cartella-sorgente> <Comune> [PROV=NA]   (es. "Agerola tutto" Agerola)"""
 import os, sys, csv, json, shutil
 import libreria_termini as T
-BASE = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized/libreria-atti')
+from percorso_libreria import libreria_base
+BASE = libreria_base()   # 10/12/2026: C:\\Realized\\library sul server Windows
 
 
 def main():

@@ -5,7 +5,8 @@ import os, sys, json, time, subprocess
 import libreria_termini as T
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 QUI = os.path.dirname(os.path.abspath(__file__)); DATI = os.path.join(QUI, 'dati')
-ICL = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized/libreria-atti/NA')
+from percorso_libreria import libreria_base
+ICL = os.path.join(libreria_base(), 'NA')   # 10/12/2026: C:\\Realized\\library sul server Windows
 PROG = os.path.join(DATI, 'libreria-progresso.json'); CTRL = os.path.join(DATI, 'libreria-controllo.json')
 PAGINA = r"""<!doctype html><html lang=it><meta charset=utf-8><title>Libreria atti · avanzamento</title>
 <style>body{font:15px -apple-system,sans-serif;background:#0f1419;color:#e6e6e6;margin:0;padding:24px;max-width:860px}
