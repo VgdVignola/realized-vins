@@ -1,0 +1,9 @@
+[Unit]
+Description=VinS Realized · libreria atti alle 12:15 e alle 19:15 (lontano dal giro notturno delle 2:30)
+
+[Timer]
+OnCalendar=*-*-* 12,19:15:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

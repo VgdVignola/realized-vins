@@ -39,6 +39,8 @@ esegui giri python3 giro_fonti.py auto
 esegui brain   python3 brain_indice.py            # indice di ricerca del second brain per il bot
 esegui stato   python3 stato_aggiornamenti.py
 # riavvio del 9903 solo se stava girando, per caricare i dati nuovi
-if lsof -ti :9903 >/dev/null; then kill $(lsof -ti :9903); sleep 2; VINS_COPIA=1 GUIDA_TC_RIAVVIO=1 nohup python3 server.py 9903 > dati/server-9903.log 2>&1 & fi
+# v2.4.0: sul server il 9903 è un servizio systemd: kill + nohup creerebbe un secondo processo in lotta per la porta con Restart=always
+if command -v systemctl >/dev/null && systemctl is-active --quiet vins-9903 2>/dev/null; then sudo -n systemctl restart vins-9903 || echo "riavvio vins-9903 non riuscito (sudoers)"
+elif lsof -ti :9903 >/dev/null; then kill $(lsof -ti :9903); sleep 2; VINS_COPIA=1 GUIDA_TC_RIAVVIO=1 nohup python3 server.py 9903 > dati/server-9903.log 2>&1 & fi
 python3 giro_fonti.py notte                       # v1.94.0: report del giro notturno con esito e anomalie
 passo _ fine ""; echo "=== $(date) fine"

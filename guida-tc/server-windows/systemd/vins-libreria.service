@@ -1,0 +1,12 @@
+[Unit]
+Description=VinS Realized · libreria atti: scarico dei PDF dagli albi (si aggiunge, non sostituisce)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=__UTENTE__
+WorkingDirectory=__G__
+EnvironmentFile=/home/__UTENTE__/vins.env
+ExecStart=/home/__UTENTE__/vins-venv/bin/python libreria_scarica_pdf.py NA
+TimeoutStartSec=10h
+Nice=10
