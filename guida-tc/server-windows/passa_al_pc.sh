@@ -8,7 +8,7 @@ cp "$E" "$E.bak-$(date +%F-%H%M)"
 # VINS_HOST: l'IP Tailscale del PC (100.x) va bene, non cambia; si corregge solo se manca o è 127.0.0.1 (nei PDF i link non funzionerebbero)
 if ! grep -qE '^VINS_HOST=100\.' "$E"; then sed -i '/^VINS_HOST=/d' "$E"; echo 'VINS_HOST=desktop-1hsp2e0' >> "$E"; fi
 grep '^VINS_HOST=' "$E"
-sed -i 's/^VINS_NO_TELEGRAM=1/# VINS_NO_TELEGRAM=1   (passaggio definitivo: bot sul PC)/' "$E"
+# Il bot Telegram NON si tocca qui (regola 7 di CLAUDE.md): si accende o spegne a mano in ~/vins.env, un posto solo
 # VINS_COPIA=1 resta: anche sul Mac il 9903 girava così (mail, solleciti e report automatici restano dove sono oggi)
 echo "== 2. servizi e timer"
 for f in "$K"/systemd/*; do sed "s#__UTENTE__#$USER#g; s#__G__#$G#g" "$f" | sudo tee "/etc/systemd/system/$(basename "$f")" >/dev/null; done
