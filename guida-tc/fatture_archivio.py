@@ -238,6 +238,29 @@ def compila_xlsx(cart, comune, offerta=None):
 def attivita(cart): return FE.leggi_json(os.path.join(cart, 'attivita.json'), []) or []
 
 
+# sigla provincia -> regione (stessa tabella di mappa_realized.py)
+REG_DI = {'TO': 'Piemonte', 'VC': 'Piemonte', 'NO': 'Piemonte', 'CN': 'Piemonte', 'AT': 'Piemonte', 'AL': 'Piemonte', 'BI': 'Piemonte', 'VB': 'Piemonte', 'AO': 'Valle d’Aosta', 'VA': 'Lombardia', 'CO': 'Lombardia', 'SO': 'Lombardia', 'MI': 'Lombardia', 'BG': 'Lombardia', 'BS': 'Lombardia', 'PV': 'Lombardia', 'CR': 'Lombardia', 'MN': 'Lombardia', 'LC': 'Lombardia', 'LO': 'Lombardia', 'MB': 'Lombardia', 'BZ': 'Trentino-Alto Adige', 'TN': 'Trentino-Alto Adige', 'VR': 'Veneto', 'VI': 'Veneto', 'BL': 'Veneto', 'TV': 'Veneto', 'VE': 'Veneto', 'PD': 'Veneto', 'RO': 'Veneto', 'UD': 'Friuli-Venezia Giulia', 'GO': 'Friuli-Venezia Giulia', 'TS': 'Friuli-Venezia Giulia', 'PN': 'Friuli-Venezia Giulia', 'IM': 'Liguria', 'SV': 'Liguria', 'GE': 'Liguria', 'SP': 'Liguria', 'TP': 'Sicilia', 'PA': 'Sicilia', 'ME': 'Sicilia', 'AG': 'Sicilia', 'CL': 'Sicilia', 'EN': 'Sicilia', 'CT': 'Sicilia', 'RG': 'Sicilia', 'SR': 'Sicilia', 'SS': 'Sardegna', 'OT': 'Sardegna', 'NU': 'Sardegna', 'OR': 'Sardegna', 'OG': 'Sardegna', 'VS': 'Sardegna', 'CA': 'Sardegna', 'CI': 'Sardegna', 'MS': 'Toscana', 'LU': 'Toscana', 'PT': 'Toscana', 'FI': 'Toscana', 'LI': 'Toscana', 'PI': 'Toscana', 'AR': 'Toscana', 'SI': 'Toscana', 'GR': 'Toscana', 'PO': 'Toscana', 'PC': 'Emilia-Romagna', 'PR': 'Emilia-Romagna', 'RE': 'Emilia-Romagna', 'MO': 'Emilia-Romagna', 'BO': 'Emilia-Romagna', 'FE': 'Emilia-Romagna', 'RA': 'Emilia-Romagna', 'FC': 'Emilia-Romagna', 'RN': 'Emilia-Romagna', 'PU': 'Marche', 'AN': 'Marche', 'MC': 'Marche', 'AP': 'Marche', 'FM': 'Marche', 'PG': 'Umbria', 'TR': 'Umbria', 'NA': 'Campania', 'SA': 'Campania', 'CE': 'Campania', 'AV': 'Campania', 'BN': 'Campania', 'PZ': 'Basilicata', 'MT': 'Basilicata', 'CB': 'Molise', 'IS': 'Molise', 'CS': 'Calabria', 'CZ': 'Calabria', 'RC': 'Calabria', 'KR': 'Calabria', 'VV': 'Calabria', 'BA': 'Puglia', 'BT': 'Puglia', 'BR': 'Puglia', 'FG': 'Puglia', 'LE': 'Puglia', 'TA': 'Puglia', 'VT': 'Lazio', 'RI': 'Lazio', 'RM': 'Lazio', 'LT': 'Lazio', 'FR': 'Lazio', 'AQ': 'Abruzzo', 'TE': 'Abruzzo', 'PE': 'Abruzzo', 'CH': 'Abruzzo'}
+
+
+def prov_comuni(cart):
+    """Comune -> sigla provincia, presa dagli indirizzi delle fatture"""
+    P = {}
+    for c, pod in per_comune(cart).items():
+        for v in pod.values():
+            pr = (v.get('dati') or {}).get('prov')
+            if pr: P[c] = str(pr).upper(); break
+    return P
+
+
+def attivita_complete(cart):
+    """l'archivio con provincia e regione aggiunte in lettura (il file non viene riscritto)"""
+    P = prov_comuni(cart); out = []
+    for e in attivita(cart):
+        pr = e.get('provincia') or P.get(e.get('comune'), '')
+        out.append(e | {'provincia': pr, 'regione': e.get('regione') or REG_DI.get(pr, '')})
+    return out
+
+
 def registra_attivita(cart, comune, righe, out, log, salute, anom, finestra, offerta, calc, durata):
     """aggiunge una riga all'archivio delle attività (non cancella né riscrive le precedenti)"""
     tot = {}
@@ -257,26 +280,29 @@ def registra_attivita(cart, comune, righe, out, log, salute, anom, finestra, off
          'periodo': f'{finestra[0]} → {finestra[-1]}' if finestra else '', 'kwh_anno': round(sum(d.get('kwh') or 0 for d in D)),
          'kw_impegnati': round(sum(d.get('kw_imp') or 0 for d in D), 1), 'offerta': (offerta or {}).get('nome') or '',
          'salute': salute, 'anomalie': sum(len(a) for a in (anom or {}).values()), 'secondi': round(durata, 1),
+         'provincia': next((str(d['prov']).upper() for d in D if d.get('prov')), ''),
          'non_pagato': any((d.get('analisi') or {}).get('non_pagato') for d in D)} | {k: (round(v, 2) if isinstance(v, (int, float)) else v) for k, v in tot.items()}
+    e['regione'] = REG_DI.get(e['provincia'], '')
     with BLOCCO:
         A = attivita(cart); A.append(e); FE.scrivi_json(os.path.join(cart, 'attivita.json'), A)
     return e
 
 
-def attivita_xlsx(cart):
-    """l'archivio delle attività in un file xlsx (uscita/archivio_attivita_<data>.xlsx)"""
+def attivita_xlsx(cart, chiavi=None):
+    """l'archivio delle attività in un file xlsx (uscita/archivio_attivita_<data>.xlsx); chiavi = solo le righe filtrate (quando|file)"""
     from openpyxl.styles import Font
-    A = sorted(attivita(cart), key=lambda x: x['quando'], reverse=True)
+    A = sorted(attivita_complete(cart), key=lambda x: x['quando'], reverse=True)
+    if chiavi is not None: A = [e for e in A if f"{e['quando']}|{e['file']}" in set(chiavi)]
     wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'ATTIVITA'
-    col = [('quando', 'Creato il'), ('comune', 'Comune'), ('pod', 'POD'), ('fornitori', 'Fornitori'), ('fatture_dal', 'Fatture dal'), ('fatture_al', 'Fatture al'),
+    col = [('quando', 'Creato il'), ('regione', 'Regione'), ('provincia', 'Prov.'), ('comune', 'Comune'), ('pod', 'POD'), ('fornitori', 'Fornitori'), ('fatture_dal', 'Fatture dal'), ('fatture_al', 'Fatture al'),
            ('periodo', 'Periodo simulato'), ('kwh_anno', 'kWh anno'), ('kw_impegnati', 'kW impegnati'), ('offerta', 'Offerta confrontata'),
            ('costo_attuale', 'Costo vendita attuale 12 mesi €'), ('costo_offerta', 'Costo vendita offerta 12 mesi €'), ('differenza', 'Differenza € (simulazione)'),
            ('salute', 'Stato'), ('anomalie', 'Anomalie'), ('non_pagato', 'Importi non pagati'), ('file', 'File xlsx'), ('registro', 'Registro')]
     ws.append([t for _, t in col])
     for c in ws[1]: c.font = Font(bold=True)
     for e in A: ws.append([('sì' if e.get(k) else '') if k == 'non_pagato' else e.get(k) for k, _ in col])
-    for i, w in enumerate((17, 20, 6, 30, 11, 11, 18, 10, 10, 26, 14, 14, 14, 11, 9, 9, 40, 44)): ws.column_dimensions[openpyxl.utils.get_column_letter(i + 1)].width = w
-    ws.freeze_panes = 'C2'
+    for i, w in enumerate((17, 14, 6, 20, 6, 30, 11, 11, 18, 10, 10, 26, 14, 14, 14, 11, 9, 9, 40, 44)): ws.column_dimensions[openpyxl.utils.get_column_letter(i + 1)].width = w
+    ws.freeze_panes = 'E2'
     os.makedirs(percorsi(cart)['uscita'], exist_ok=True)
     out = os.path.join(percorsi(cart)['uscita'], f"archivio_attivita_{time.strftime('%Y%m%d-%H%M%S')}.xlsx")
     wb.save(out); return out
