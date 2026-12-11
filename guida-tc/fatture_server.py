@@ -8,7 +8,7 @@ import json, mimetypes, os, re, sys, time, urllib.parse
 from http.server import BaseHTTPRequestHandler
 import fatture_estrai as FE, fatture_archivio as FA, fatture_analisi as FN, aggiorna_pun_fasce as PUN
 
-VERSIONE = 'v1.2.0'
+VERSIONE = 'v1.3.0'
 MAX_FILE = 60 * 1024 * 1024
 CAMPI_STANDARD = [('numero_fattura', 'testo'), ('data_fattura', 'data'), ('cliente', 'testo'), ('piva_cliente', 'piva'), ('pec', 'email'), ('sede', 'testo'),
                   ('pod', 'pod'), ('indirizzo_fornitura', 'testo'), ('potenza_impegnata', 'numero'), ('potenza_disponibile', 'numero'), ('tensione', 'numero'),
@@ -36,7 +36,10 @@ PAGINA = r"""<!doctype html><html lang=it><meta charset=utf-8><meta name=viewpor
 <input id=q placeholder="cerca Comune, POD, fornitore" oninput="disegna()"></div>
 <div id=imp class=box style="display:none"></div>
 <h2>Moduli EE per Comune</h2><div id=comuni class=mut>nessuna fattura ancora</div>
-<h2>File creati <small class=mut>(moduli EE e registri)</small></h2><div id=file class=box>nessuno ancora</div>
+<h2>Archivio delle attività <small class=mut>(ogni modulo EE creato, dal più recente)</small></h2>
+<div><select id=fc onchange="file(ST.file)"><option value="">tutti i Comuni</option></select><select id=fa onchange="file(ST.file)"><option value="">tutti gli anni</option></select>
+<button onclick="arch()">Scarica l'archivio in xlsx</button></div>
+<div id=file class=box style="overflow:auto">nessuno ancora</div>
 <h2>Fatture <small id=conta></small></h2><div style="overflow:auto"><table><thead><tr><th></th><th>Comune</th><th>Fornitore</th><th>POD</th><th>kWh anno</th><th>kW imp.</th><th>kW disp.</th><th>V</th><th>Classe</th><th>IVA %</th>
 <th class=nasc>Via</th><th class=nasc>Civico</th><th>N. fattura</th><th>Data</th><th>Note</th><th></th></tr></thead><tbody id=tb></tbody></table></div>
 <p class=mut>Le celle bianche e gialle si possono correggere: tocca, scrivi, poi esci dalla cella. Le correzioni restano salvate e finiscono nel modulo EE. In giallo i dati stimati o da controllare, in verde chiaro quelli corretti a mano.</p></main>
@@ -48,9 +51,20 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','
 async function J(u,o){const r=await fetch(u,o);return r.json()}
 async function carica(){const j=await J('/api/stato');V=j.voci;ST=j;if(!LOTTO)LOTTO=(j.lotti[0]||{}).id||'';$('cart').textContent='cartella: '+j.cartella+' · '+j.versione+(j.pdftotext?'':' · ATTENZIONE: manca pdftotext, lettura meno precisa');comuni(j.comuni);file(j.file);disegna()}
 async function crea(c,i){const o=$('of'+i)?$('of'+i).value:'';$('prog').textContent='creo il modulo EE di '+c+' (con analisi e confronto)…';const r=await J('/api/crea',{method:'POST',body:JSON.stringify({comune:c,offerta:o})});if(r.errore){$('prog').textContent=r.errore;return}location.href='/vedi?f='+encodeURIComponent(r.file)}
-function file(F){const x=F.filter(f=>f.tipo=='xlsx'),c=F.filter(f=>f.tipo=='registro'&&f.nome.startsWith('caricamento_'));
- $('file').innerHTML=(x.length?'<table><tr><th>Modulo EE</th><th>Creato</th><th></th></tr>'+x.slice(0,40).map(f=>`<tr><td>${esc(f.nome)}</td><td>${f.quando}</td><td><a href="/vedi?f=${encodeURIComponent(f.nome)}">Apri</a> · <a href="/scarica?f=${encodeURIComponent(f.nome)}">Scarica</a>${f.registro?` · <a href="/vedi?f=${encodeURIComponent(f.registro)}">Registro</a>`:''}</td></tr>`).join('')+'</table>':'<span class=mut>nessun modulo EE ancora</span>')+
- (c.length?'<p><b>Registri dei caricamenti</b><br>'+c.slice(0,15).map(f=>`<a href="/vedi?f=${encodeURIComponent(f.nome)}">${esc(f.nome.replace('caricamento_','').replace('_registro.txt',''))}</a>`).join(' · ')+'</p>':'')}
+const eu=x=>x==null||x===''?'':Number(x).toLocaleString('it-IT',{maximumFractionDigits:0});
+const SAL={ok:'<span class="s verde"></span> buono',attenzione:'<span class="s giallo"></span> da controllare',errori:'<span class="s rosso"></span> con errori'};
+function file(F){const A=(ST.attivita||[]).slice().sort((a,b)=>b.quando.localeCompare(a.quando)),noti=new Set(A.map(a=>a.file));
+ const x=F.filter(f=>f.tipo=='xlsx'&&!noti.has(f.nome)),c=F.filter(f=>f.tipo=='registro'&&f.nome.startsWith('caricamento_'));
+ const fc=$('fc').value,fa=$('fa').value,com=[...new Set(A.map(a=>a.comune))].sort(),anni=[...new Set(A.map(a=>a.quando.slice(0,4)))].sort().reverse();
+ $('fc').innerHTML='<option value="">tutti i Comuni</option>'+com.map(k=>`<option ${k==fc?'selected':''}>${esc(k)}</option>`).join('');
+ $('fa').innerHTML='<option value="">tutti gli anni</option>'+anni.map(k=>`<option ${k==fa?'selected':''}>${k}</option>`).join('');
+ const R=A.filter(a=>(!fc||a.comune==fc)&&(!fa||a.quando.startsWith(fa)));
+ const lk=f=>`<a href="/vedi?f=${encodeURIComponent(f.file)}">Apri</a> · <a href="/scarica?f=${encodeURIComponent(f.file)}">Scarica</a>`+(f.registro?` · <a href="/vedi?f=${encodeURIComponent(f.registro)}">Registro</a>`:'');
+ $('file').innerHTML=(R.length||x.length?'<table><tr><th>Creato il</th><th>Comune</th><th>POD</th><th>Fornitori</th><th>Fatture</th><th>Periodo simulato</th><th>kWh anno</th><th>kW imp.</th><th>Offerta confrontata</th><th>Vendita attuale 12 mesi €</th><th>Vendita offerta €</th><th>Differenza € (simulazione)</th><th>Stato</th><th>Anomalie</th><th>Non pagato</th><th></th></tr>'+
+  R.map(a=>`<tr><td>${a.quando.slice(8,10)}/${a.quando.slice(5,7)}/${a.quando.slice(0,4)} ${a.quando.slice(11,16)}</td><td><b>${esc(a.comune)}</b></td><td>${a.pod}</td><td>${esc(a.fornitori)}</td><td>${esc(a.fatture_dal)} → ${esc(a.fatture_al)}</td><td>${esc(a.periodo)}</td><td>${eu(a.kwh_anno)}</td><td>${eu(a.kw_impegnati)}</td><td>${esc(a.offerta)||'<span class=mut>nessuna</span>'}</td><td>${eu(a.costo_attuale)}</td><td>${eu(a.costo_offerta)}</td><td>${eu(a.differenza)}</td><td>${SAL[a.salute]||''}</td><td>${a.anomalie||0}</td><td>${a.non_pagato?'sì':''}</td><td>${lk(a)}</td></tr>`).join('')+
+  (fc||fa?'':x.map(f=>`<tr><td>${f.quando}</td><td colspan=14 class=mut>${esc(f.nome)} (creato prima dell'archivio)</td><td>${lk({file:f.nome,registro:f.registro})}</td></tr>`).join(''))+'</table>':'<span class=mut>nessun modulo EE ancora</span>')+
+  (c.length?'<p><b>Registri dei caricamenti</b><br>'+c.slice(0,15).map(f=>`<a href="/vedi?f=${encodeURIComponent(f.nome)}">${esc(f.nome.replace('caricamento_','').replace('_registro.txt',''))}</a>`).join(' · ')+'</p>':'')}
+async function arch(){const r=await J('/api/attivita/xlsx',{method:'POST',body:'{}'});if(r.errore){alert(r.errore);return}location.href='/scarica?f='+encodeURIComponent(r.file)}
 function comuni(C){const k=Object.keys(C).sort(),O=ST.offerte||{};const op='<option value="">confronto: nessuna offerta (copia attuale)</option>'+Object.entries(O).map(([i,o])=>`<option value="${esc(i)}">confronto: ${esc(o.nome)}</option>`).join('');
  $('comuni').innerHTML=k.length?k.map((c,i)=>`<div class=card><b>${esc(c)}</b><br><span class=mut>${C[c].pod} POD · ${C[c].gialli} da controllare</span><br><select id=of${i} style="max-width:260px">${op}</select><br><button class=p onclick="crea('${esc(c).replace(/'/g,"\\'")}',${i})">Crea e apri EE.xlsx</button></div>`).join(''):'nessuna fattura ancora'}
 function disegna(){const v=$('vista').value,q=$('q').value.toLowerCase();let R=V;
@@ -169,7 +183,7 @@ def stato_pagina(cart):
     C = {c: {'pod': len(p), 'gialli': sum(1 for v in p.values() if set(v['dati'].get('verifica', [])) - set(v.get('corretti', [])))} for c, p in FA.per_comune(cart).items()}
     import shutil
     return {'voci': out, 'lotti': [{k: l.get(k) for k in ('id', 'inizio', 'durata', 'nota')} for l in L[:30]], 'comuni': C, 'cartella': cart,
-            'impostazioni': FE.impostazioni(cart), 'versione': VERSIONE, 'offerte': FA.offerte(cart), 'file': FA.file_uscita(cart), 'pdftotext': bool(shutil.which('pdftotext'))}
+            'impostazioni': FE.impostazioni(cart), 'versione': VERSIONE, 'offerte': FA.offerte(cart), 'attivita': FA.attivita(cart), 'file': FA.file_uscita(cart), 'pdftotext': bool(shutil.which('pdftotext'))}
 
 
 def prova_modello(cart, m, sha=''):
@@ -322,6 +336,7 @@ class H(BaseHTTPRequestHandler):
             if p == '/api/impostazioni':
                 imp = {k: d[k] for k in FE.IMPOSTAZIONI_BASE if k in d}
                 FE.scrivi_json(os.path.join(cart, 'impostazioni.json'), FE.impostazioni(cart) | imp); return self._j({'ok': True})
+            if p == '/api/attivita/xlsx': return self._j({'file': os.path.basename(FA.attivita_xlsx(cart))})
             if p == '/api/offerte/salva': return self._j({'id': FA.salva_offerta(cart, d)})
             if p == '/api/pun/salva':
                 PUN.aggiungi_a_mano(cart, d.get('mese'), d.get('F1'), d.get('F2'), d.get('F3')); return self._j({'ok': True})
