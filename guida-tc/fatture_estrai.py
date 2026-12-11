@@ -18,6 +18,7 @@ TOPONIMI = r"VIA|VIALE|PIAZZA|PIAZZALE|CORSO|CONTRADA|C\.DA|LOCALITA'?|LOCALITÀ
 TIPI = {'numero': r'([\d\.]*\d(?:,\d+)?)', 'data': r'(\d{2}/\d{2}/\d{4})', 'pod': r'(IT\d{3}E\d{8})', 'piva': r'(\d{11})',
         'email': r'(\S+@\S+)', 'testo': r'(.+?)(?:\s{2,}|$)'}
 IMPOSTAZIONI_BASE = {'soglia_kw_bt': 30, 'oltre_soglia': 'BTA 6', 'tensione_mt_v': 1000, 'pot_disp_percento': 10, 'stima_consumo_parziale': True}
+CAMPI_SPECIALI = ('consumo_mensile',)   # regola con 4 gruppi (mese, F1, F2, F3): si sommano gli ultimi 12 mesi
 CAMPI_CORREGGIBILI = ('comune', 'pod', 'kwh', 'kw_imp', 'kw_disp', 'tensione', 'fase', 'classe', 'iva', 'toponimo', 'via', 'civico', 'citta', 'cap', 'prov',
                       'numero_fattura', 'data_fattura', 'piva_cliente', 'pec')
 
@@ -159,6 +160,7 @@ def nome_comune(cliente):
 def applica_campi(t, m):
     d, err = {}, []
     for k, spec in m['campi'].items():
+        if k in CAMPI_SPECIALI: continue
         rx = regex_campo(spec)
         if not rx: continue
         try: g = re.search(rx, t, re.M)
@@ -198,6 +200,20 @@ def estrai_testo(t, M, imp, modello=None):
                 d['kwh'] = num(d['consumo_da_inizio']) * 12 / mesi; ver.add('kwh')
                 note.append(f"consumo annuo stimato: {d['consumo_da_inizio']} kWh in {mesi} mesi riportati a 12")
     if d['kwh'] is not None: d['kwh'] = int(round(d['kwh']))
+    rx = regex_campo(m['campi'].get('consumo_mensile'))
+    if rx:     # tabella mese per mese: somma F1+F2+F3 degli ultimi 12 mesi (i più recenti, senza ripetizioni)
+        mesi = {}
+        try:
+            for g in re.finditer(rx, t, re.M):
+                if g.group(1) not in mesi and len(mesi) < 12: mesi[' '.join(g.group(1).split())] = [num(g.group(i)) or 0 for i in (2, 3, 4)]
+        except (re.error, IndexError) as e: note.append(f'consumo_mensile: regola non valida ({e})')
+        if len(mesi) == 12:
+            d['f1'], d['f2'], d['f3'] = (int(round(sum(v[i] for v in mesi.values()))) for i in range(3))
+            d['kwh_12_mesi'] = d['f1'] + d['f2'] + d['f3']
+            if d['kwh'] is None: d['kwh'] = d['kwh_12_mesi']; note.append('consumo annuo = somma degli ultimi 12 mesi della tabella mensile')
+            elif abs(d['kwh_12_mesi'] - d['kwh']) / max(d['kwh_12_mesi'], d['kwh'], 1) > 0.05:
+                ver.add('kwh'); note.append(f"consumo annuo {d['kwh']} kWh diverso dalla somma degli ultimi 12 mesi ({d['kwh_12_mesi']} kWh)")
+        elif mesi: note.append(f'tabella mensile con solo {len(mesi)} mesi: controllo del consumo annuo non possibile')
     k2 = num(d.get('consumo_annuo_controllo'))
     if k2 and d['kwh'] and abs(k2 - d['kwh']) / max(k2, d['kwh']) > 0.05:
         ver.add('kwh'); note.append(f"due consumi annui diversi in fattura: {d['kwh']} e {int(k2)} kWh (usato il primo)")

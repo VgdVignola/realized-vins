@@ -7,7 +7,7 @@ import json, mimetypes, os, re, sys, time, urllib.parse
 from http.server import BaseHTTPRequestHandler
 import fatture_estrai as FE, fatture_archivio as FA
 
-VERSIONE = 'v1.0.0'
+VERSIONE = 'v1.1.0'
 MAX_FILE = 60 * 1024 * 1024
 CAMPI_STANDARD = [('numero_fattura', 'testo'), ('data_fattura', 'data'), ('cliente', 'testo'), ('piva_cliente', 'piva'), ('pec', 'email'), ('sede', 'testo'),
                   ('pod', 'pod'), ('indirizzo_fornitura', 'testo'), ('potenza_impegnata', 'numero'), ('potenza_disponibile', 'numero'), ('tensione', 'numero'),
@@ -34,6 +34,7 @@ PAGINA = r"""<!doctype html><html lang=it><meta charset=utf-8><meta name=viewpor
 <input id=q placeholder="cerca Comune, POD, fornitore" oninput="disegna()"></div>
 <div id=imp class=box style="display:none"></div>
 <h2>Moduli EE per Comune</h2><div id=comuni class=mut>nessuna fattura ancora</div>
+<h2>File creati <small class=mut>(moduli EE e registri)</small></h2><div id=file class=box>nessuno ancora</div>
 <h2>Fatture <small id=conta></small></h2><div style="overflow:auto"><table><thead><tr><th></th><th>Comune</th><th>Fornitore</th><th>POD</th><th>kWh anno</th><th>kW imp.</th><th>kW disp.</th><th>V</th><th>Classe</th><th>IVA %</th>
 <th class=nasc>Via</th><th class=nasc>Civico</th><th>N. fattura</th><th>Data</th><th>Note</th><th></th></tr></thead><tbody id=tb></tbody></table></div>
 <p class=mut>Le celle bianche e gialle si possono correggere: tocca, scrivi, poi esci dalla cella. Le correzioni restano salvate e finiscono nel modulo EE. In giallo i dati stimati o da controllare, in verde chiaro quelli corretti a mano.</p></main>
@@ -43,8 +44,12 @@ let V=[],LOTTO='',ST={};const $=id=>document.getElementById(id);
 const COL=[['comune'],['fornitore',0],['pod'],['kwh'],['kw_imp'],['kw_disp'],['tensione'],['classe'],['iva'],['via',1],['civico',1],['numero_fattura'],['data_fattura']];
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 async function J(u,o){const r=await fetch(u,o);return r.json()}
-async function carica(){const j=await J('/api/stato');V=j.voci;ST=j;if(!LOTTO)LOTTO=(j.lotti[0]||{}).id||'';$('cart').textContent='cartella: '+j.cartella+' · '+j.versione+(j.pdftotext?'':' · ATTENZIONE: manca pdftotext, lettura meno precisa');comuni(j.comuni);disegna()}
-function comuni(C){const k=Object.keys(C).sort();$('comuni').innerHTML=k.length?k.map(c=>`<div class=card><b>${esc(c)}</b><br><span class=mut>${C[c].pod} POD · ${C[c].gialli} da controllare</span><br><button class=p onclick="location='/xlsx?comune='+encodeURIComponent('${esc(c).replace(/'/g,"\\'")}')">Scarica EE.xlsx</button></div>`).join(''):'nessuna fattura ancora'}
+async function carica(){const j=await J('/api/stato');V=j.voci;ST=j;if(!LOTTO)LOTTO=(j.lotti[0]||{}).id||'';$('cart').textContent='cartella: '+j.cartella+' · '+j.versione+(j.pdftotext?'':' · ATTENZIONE: manca pdftotext, lettura meno precisa');comuni(j.comuni);file(j.file);disegna()}
+async function crea(c){$('prog').textContent='creo il modulo EE di '+c+'…';const r=await J('/api/crea',{method:'POST',body:JSON.stringify({comune:c})});if(r.errore){$('prog').textContent=r.errore;return}location.href='/vedi?f='+encodeURIComponent(r.file)}
+function file(F){const x=F.filter(f=>f.tipo=='xlsx'),c=F.filter(f=>f.tipo=='registro'&&f.nome.startsWith('caricamento_'));
+ $('file').innerHTML=(x.length?'<table><tr><th>Modulo EE</th><th>Creato</th><th></th></tr>'+x.slice(0,40).map(f=>`<tr><td>${esc(f.nome)}</td><td>${f.quando}</td><td><a href="/vedi?f=${encodeURIComponent(f.nome)}">Apri</a> · <a href="/scarica?f=${encodeURIComponent(f.nome)}">Scarica</a>${f.registro?` · <a href="/vedi?f=${encodeURIComponent(f.registro)}">Registro</a>`:''}</td></tr>`).join('')+'</table>':'<span class=mut>nessun modulo EE ancora</span>')+
+ (c.length?'<p><b>Registri dei caricamenti</b><br>'+c.slice(0,15).map(f=>`<a href="/vedi?f=${encodeURIComponent(f.nome)}">${esc(f.nome.replace('caricamento_','').replace('_registro.txt',''))}</a>`).join(' · ')+'</p>':'')}
+function comuni(C){const k=Object.keys(C).sort();$('comuni').innerHTML=k.length?k.map(c=>`<div class=card><b>${esc(c)}</b><br><span class=mut>${C[c].pod} POD · ${C[c].gialli} da controllare</span><br><button class=p onclick="crea('${esc(c).replace(/'/g,"\\'")}')">Crea e apri EE.xlsx</button></div>`).join(''):'nessuna fattura ancora'}
 function disegna(){const v=$('vista').value,q=$('q').value.toLowerCase();let R=V;
  if(v=='lotto')R=R.filter(x=>x.lotti.includes(LOTTO));if(v=='problemi')R=R.filter(x=>x.stato!='verde');
  if(q)R=R.filter(x=>[x.dati.comune,x.dati.pod,x.dati.fornitore,x.nome_originale].join(' ').toLowerCase().includes(q));
@@ -62,8 +67,9 @@ async function invia(F){F=F.filter(f=>/\.pdf$/i.test(f.name)||f.type=='applicati
  const l=await J('/api/lotto/nuovo',{method:'POST',body:'{}'});LOTTO=l.id;$('vista').value='lotto';const t0=Date.now();let n=0,es={};
  for(const f of F){const r=await J('/api/carica?lotto='+l.id+'&nome='+encodeURIComponent(f.name),{method:'POST',body:f});n++;es[r.stato||'rosso']=(es[r.stato||'rosso']||0)+1;
   const s=(Date.now()-t0)/1000,rit=s/n;$('prog').textContent=`${n} di ${F.length} · ${rit.toFixed(1)} s a fattura · restano circa ${Math.round(rit*(F.length-n))} s`}
- const s=(Date.now()-t0)/1000;$('prog').textContent=`Fatto: ${F.length} fatture in ${s.toFixed(1)} s (${(F.length/s).toFixed(1)} al secondo) · verdi ${es.verde||0}, gialle ${es.giallo||0}, rosse ${es.rosso||0}. Fasi: invio e lettura insieme, archiviazione subito dopo ogni file.`;carica()}
-async function raw(){$('prog').textContent='leggo la cartella raw…';const t0=Date.now();const r=await J('/api/leggi-raw',{method:'POST',body:'{}'});if(r.lotto)LOTTO=r.lotto;$('prog').textContent=r.n?`Cartella raw: ${r.n} fatture nuove lette in ${((Date.now()-t0)/1000).toFixed(1)} s`:'Nella cartella raw non ci sono fatture nuove';carica()}
+ const s=(Date.now()-t0)/1000;$('prog').textContent=`Fatto: ${F.length} fatture in ${s.toFixed(1)} s (${(F.length/s).toFixed(1)} al secondo) · verdi ${es.verde||0}, gialle ${es.giallo||0}, rosse ${es.rosso||0}. Fasi: invio e lettura insieme, archiviazione subito dopo ogni file. `;
+ const g=await J('/api/lotto/'+l.id+'/chiudi',{method:'POST',body:'{}'});if(g.file)$('prog').innerHTML+=`<a href="/vedi?f=${encodeURIComponent(g.file)}">Apri il registro del caricamento</a>`;carica()}
+async function raw(){$('prog').textContent='leggo la cartella raw…';const t0=Date.now();const r=await J('/api/leggi-raw',{method:'POST',body:'{}'});if(r.lotto)LOTTO=r.lotto;$('prog').innerHTML=r.n?`Cartella raw: ${r.n} fatture nuove lette in ${((Date.now()-t0)/1000).toFixed(1)} s · <a href="/vedi?f=${encodeURIComponent(r.registro)}">Apri il registro</a>`:'Nella cartella raw non ci sono fatture nuove';carica()}
 async function riel(){$('prog').textContent='rileggo…';const r=await J('/api/rielabora',{method:'POST',body:'{}'});$('prog').textContent=`Rilette ${r.n} fatture in ${r.secondi} s`;$('vista').value='tutte';carica()}
 function imp(){const b=$('imp'),i=ST.impostazioni;if(b.style.display=='block'){b.style.display='none';return}b.style.display='block';
  b.innerHTML=`<b>Regole di calcolo</b><br>Soglia bassa tensione <input id=i1 size=4 value="${i.soglia_kw_bt}"> kW · oltre la soglia, classe <select id=i2><option ${i.oltre_soglia=='BTA 6'?'selected':''}>BTA 6</option><option ${i.oltre_soglia=='MEDIA TENSIONE'?'selected':''}>MEDIA TENSIONE</option></select>
@@ -114,6 +120,33 @@ carica();
 </script><datalist id=std>__STD__</datalist>"""
 
 
+PAGINA_VEDI = r"""<!doctype html><html lang=it><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>__T__ · Realized</title>""" + STILE + r"""
+<style>table.x td,table.x th{border:1px solid #dde1e7;white-space:nowrap;font-size:12px}table.x th{background:#eef1f5;color:#5b6472}.sc{overflow:auto;max-height:75vh;background:#fff}td.nota{position:relative}td.nota::after{content:'';position:absolute;top:0;right:0;border:5px solid transparent;border-top-color:#d0453b;border-right-color:#d0453b}
+pre.reg{white-space:pre-wrap;max-height:none;font-size:13px;background:#fff}</style>
+<header><h1>__T__</h1><a href="/">← Fatture</a>__AZ__</header><main>__C__</main>"""
+
+
+def pagina_vedi(cart, nome):
+    import html
+    p = FA.percorso_uscita(cart, nome); n = os.path.basename(p); q = urllib.parse.quote(n)
+    if n.endswith('_registro.txt'):
+        x = n[:-len('_registro.txt')] + '.xlsx'
+        az = f' <a href="/scarica?f={q}">Scarica il registro</a>' + (f' · <a href="/vedi?f={urllib.parse.quote(x)}">Apri il modulo EE</a>' if os.path.exists(os.path.join(os.path.dirname(p), x)) else '')
+        testo = open(p, encoding='utf-8').read()
+        col = '#2e9d52' if 'STATO DI SALUTE: BUONA' in testo else '#d0453b' if 'STATO DI SALUTE: CON ERRORI' in testo else '#b88700'
+        c = f'<div class=box style="border-left:6px solid {col}"><pre class=reg>{html.escape(testo)}</pre></div>'
+    else:
+        r = n[:-5] + '_registro.txt'; hr = os.path.exists(os.path.join(os.path.dirname(p), r))
+        az = f' <a href="/scarica?f={q}">Scarica il file xlsx</a>' + (f' · <a href="/vedi?f={urllib.parse.quote(r)}">Registro dell\'estrazione</a>' if hr else '')
+        testa = ''
+        if hr:
+            t = open(os.path.join(os.path.dirname(p), r), encoding='utf-8').read()
+            g = re.search(r'STATO DI SALUTE: (.+)', t)
+            testa = f'<div class=box><b>Stato di salute:</b> {html.escape(g.group(1) if g else "-")} · <a href="/vedi?f={urllib.parse.quote(r)}">leggi il registro completo</a></div>'
+        c = testa + '<p class=mut>In giallo i dati da controllare; il triangolo rosso indica una nota (tieni il dito o il mouse sulla cella per leggerla).</p>' + FA.xlsx_html(p)
+    return PAGINA_VEDI.replace('__T__', html.escape(n)).replace('__AZ__', az).replace('__C__', c)
+
+
 def stato_pagina(cart):
     V = FA.voci(cart); L = FA.lotti(cart)
     per_lotto = {}
@@ -133,7 +166,7 @@ def stato_pagina(cart):
     C = {c: {'pod': len(p), 'gialli': sum(1 for v in p.values() if set(v['dati'].get('verifica', [])) - set(v.get('corretti', [])))} for c, p in FA.per_comune(cart).items()}
     import shutil
     return {'voci': out, 'lotti': [{k: l.get(k) for k in ('id', 'inizio', 'durata', 'nota')} for l in L[:30]], 'comuni': C, 'cartella': cart,
-            'impostazioni': FE.impostazioni(cart), 'versione': VERSIONE, 'pdftotext': bool(shutil.which('pdftotext'))}
+            'impostazioni': FE.impostazioni(cart), 'versione': VERSIONE, 'file': FA.file_uscita(cart), 'pdftotext': bool(shutil.which('pdftotext'))}
 
 
 def prova_modello(cart, m, sha=''):
@@ -202,12 +235,15 @@ class H(BaseHTTPRequestHandler):
                 f = os.path.realpath(os.path.join(cart, v.get('archivio') or v.get('raw')))
                 if not f.startswith(os.path.realpath(cart)): return self._s('no', codice=403)
                 return self._s(open(f, 'rb').read(), 'application/pdf', extra={'Content-Disposition': 'inline; filename="%s"' % urllib.parse.quote(os.path.basename(f))})
-            if p == '/xlsx':
-                comune = (q.get('comune') or [''])[0]
-                out, n = FA.compila_xlsx(cart, comune)
-                return self._s(open(out, 'rb').read(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                               extra={'Content-Disposition': "attachment; filename*=UTF-8''" + urllib.parse.quote(os.path.basename(out))})
+            if p == '/vedi': return self._s(pagina_vedi(cart, (q.get('f') or [''])[0]))
+            if p == '/scarica':
+                f = FA.percorso_uscita(cart, (q.get('f') or [''])[0])
+                tipo = 'text/plain; charset=utf-8' if f.endswith('.txt') else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                return self._s(open(f, 'rb').read(), tipo, extra={'Content-Disposition': "attachment; filename*=UTF-8''" + urllib.parse.quote(os.path.basename(f))})
+            if p == '/api/file': return self._j(FA.file_uscita(cart))
             self._s('pagina non trovata', codice=404)
+        except ValueError as e:
+            self._s(str(e), 'text/plain; charset=utf-8', 404)
         except Exception as e:
             self._j({'errore': str(e)}, 500)
 
@@ -222,10 +258,17 @@ class H(BaseHTTPRequestHandler):
                 v = FA.salva_caricato(cart, lid, (q.get('nome') or ['fattura.pdf'])[0], corpo)
                 return self._j({k: v.get(k) for k in ('sha', 'stato', 'esito', 'note', 'secondi')})
             d = json.loads(corpo or b'{}')
+            if p == '/api/crea':
+                out, n, log = FA.compila_xlsx(cart, d.get('comune') or '')
+                return self._j({'file': os.path.basename(out), 'registro': os.path.basename(log), 'pod': n})
+            m = re.fullmatch(r'/api/lotto/([\dA-Za-z-]+)/chiudi', p)
+            if m:
+                f = FA.log_lotto(cart, m.group(1)); return self._j({'file': os.path.basename(f) if f else ''})
             if p == '/api/lotto/nuovo': return self._j({'id': FA.nuovo_lotto(cart, d.get('nota', ''))})
             if p == '/api/correggi': FA.correggi(cart, d['sha'], d['campo'], d.get('valore')); return self._j({'ok': True})
             if p == '/api/leggi-raw':
-                lid, n = FA.leggi_cartella_raw(cart); return self._j({'lotto': lid, 'n': n})
+                lid, n = FA.leggi_cartella_raw(cart); f = FA.log_lotto(cart, lid) if lid else ''
+                return self._j({'lotto': lid, 'n': n, 'registro': os.path.basename(f) if f else ''})
             if p == '/api/rielabora':
                 n, s = FA.rielabora(cart, not d.get('tutte')); return self._j({'n': n, 'secondi': s})
             if p == '/api/impostazioni':

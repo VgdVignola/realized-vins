@@ -174,7 +174,7 @@ def modello_xlsx(cart):
 
 def compila_xlsx(cart, comune):
     """compila il modulo EE per un Comune: una riga per POD (la fattura più recente), righe aggiunte oltre le 41 del modello"""
-    tutti = per_comune(cart).get(comune)
+    t0 = time.time(); tutti = per_comune(cart).get(comune)
     if not tutti: raise ValueError('nessuna fattura letta per ' + comune)
     righe = sorted(tutti.values(), key=lambda v: v['dati']['pod'])
     wb = openpyxl.load_workbook(modello_xlsx(cart)); ws = wb['LUCE'] if 'LUCE' in wb.sheetnames else wb.active
@@ -217,4 +217,143 @@ def compila_xlsx(cart, comune):
     os.makedirs(percorsi(cart)['uscita'], exist_ok=True)
     out = os.path.join(percorsi(cart)['uscita'], f"EE_{re.sub(r'[^A-Za-z0-9]+', '_', comune)}_{time.strftime('%Y%m%d-%H%M%S')}.xlsx")
     wb.save(out)
-    return out, len(righe)
+    log = log_xlsx(cart, comune, righe, out, max(extra, 0), time.time() - t0)
+    return out, len(righe), log
+
+
+SALUTE = {'ok': 'BUONA: nessun errore, nessun dato da controllare', 'attenzione': 'DA CONTROLLARE: ci sono dati stimati, mancanti o doppioni',
+          'errori': 'CON ERRORI: alcune fatture non sono entrate nel modulo'}
+
+
+def _fmt(n, dec=0):
+    if n is None: return '-'
+    return f'{n:,.{dec}f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
+
+
+def log_xlsx(cart, comune, righe, out, extra, durata):
+    """registro dell'estrazione accanto al file xlsx: stato di salute, numeri, errori, criticità, dettaglio per POD"""
+    V = [v for v in voci(cart) if (v['dati'].get('comune') or '') == comune]
+    usate = {v['sha'] for v in righe}
+    vecchie = [v for v in V if v['sha'] not in usate and v['dati'].get('pod')]
+    doppioni = [x for l in lotti(cart) for x in l.get('voci', []) if x.get('esito') == 'doppione' and (indice(cart).get(x['sha'], {}).get('dati', {}).get('comune') == comune)]
+    errori = [v for v in V if v.get('stato') == 'rosso' and v['sha'] not in usate]
+    crit = []
+    for v in righe:
+        d = v['dati']; aperte = [k for k in d.get('verifica', []) if k not in v.get('corretti', [])]
+        if aperte:
+            chiave = {'kw_disp': 'potenza disponibile', 'kwh': 'consumo', 'classe': 'classe', 'pod': 'POD', 'tensione': 'tensione'}
+            fatte = [chiave.get(k, k) for k in v.get('corretti', [])]
+            crit.append((d.get('pod'), [n for n in d.get('note', []) if not any(f.lower() in n.lower() for f in fatte)] or aperte))
+    mancanti = {}
+    for etichetta, k in (('PEC/e-mail del Comune', 'pec'), ('Potenza disponibile', 'kw_disp'), ('Tensione', 'tensione'), ('Consumo annuo', 'kwh'), ('IVA', 'iva'), ('Civico', 'civico')):
+        n = sum(1 for v in righe if v['dati'].get(k) in (None, '') and not (k == 'pec' and v['dati'].get('email')))
+        if n: mancanti[etichetta] = n
+    d0 = righe[0]['dati']
+    if not (d0.get('sede') or d0.get('sede_2')): mancanti['Sede legale del Comune'] = 1
+    salute = 'errori' if errori else 'attenzione' if crit or mancanti else 'ok'
+    date = sorted(v['dati'].get('data_iso') for v in righe if v['dati'].get('data_iso'))
+    forn = {}
+    for v in righe: forn[v['dati'].get('fornitore')] = forn.get(v['dati'].get('fornitore'), 0) + 1
+    L = [f'REGISTRO ESTRAZIONE · modulo EE · Comune di {comune}', '=' * 70,
+         f'Creato il {time.strftime("%d/%m/%Y alle %H:%M:%S")} · compilazione in {durata:.1f} s', f'File: {os.path.basename(out)}', '',
+         f'STATO DI SALUTE: {SALUTE[salute]}', '',
+         'RIEPILOGO',
+         f'  POD nel modulo ............ {len(righe)}' + (f' (aggiunte {extra} righe oltre le 41 del modello)' if extra else ''),
+         f'  Fatture del Comune lette .. {len(V)} (usata la più recente per ogni POD; {len(vecchie)} più vecchie non usate)',
+         f'  Fornitori ................. ' + ', '.join(f'{k} ({n} POD)' for k, n in forn.items()),
+         f'  Date delle fatture usate .. ' + (f'{date[0]} → {date[-1]}' if date else '-'),
+         f'  Consumo annuo totale ...... {_fmt(sum(v["dati"].get("kwh") or 0 for v in righe))} kWh',
+         f'  Potenza impegnata totale .. {_fmt(sum(v["dati"].get("kw_imp") or 0 for v in righe), 1)} kW',
+         f'  Righe verdi / gialle ...... {len(righe) - len(crit)} / {len(crit)}',
+         f'  Correzioni a mano ......... {sum(len(v.get("corretti", [])) for v in righe)}', '']
+    L.append(f'ERRORI ({len(errori)})')
+    L += [f'  - {v.get("nome_originale")}: ' + '; '.join(v.get('note') or ['non letta']) for v in errori] or ['  nessuno']
+    L += ['', f'DOPPIONI SCARTATI ({len(doppioni)})'] + ([f'  - {x.get("nome_originale")}: {"; ".join(x.get("note") or [])}' for x in doppioni] or ['  nessuno'])
+    L += ['', f'CRITICITÀ DA CONTROLLARE ({len(crit)} POD)'] + ([f'  - {p}: ' + '; '.join(n) for p, n in crit] or ['  nessuna'])
+    L += ['', 'DATI CHE MANCANO NEL MODULO'] + ([f'  - {k}: {n} righe' for k, n in mancanti.items()] or ['  nessuno']) + ['  - CIG: non è nelle fatture, va inserito a mano']
+    corr = [(v['dati'].get('pod'), k, v['dati'].get(k)) for v in righe for k in v.get('corretti', [])]
+    L += ['', 'CORREZIONI A MANO'] + ([f'  - {p}: {k} = {x}' for p, k, x in corr] or ['  nessuna'])
+    L += ['', 'FATTURE PIÙ VECCHIE NON USATE'] + ([f'  - {v["dati"].get("pod")}: {v.get("nome_originale")} del {v["dati"].get("data_fattura")}' for v in vecchie] or ['  nessuna'])
+    L += ['', 'DETTAGLIO PER POD', f'  {"POD":15} {"stato":7} {"fornitore":22} {"n. fattura":16} {"data":10} {"kWh anno":>9} {"kW imp":>7} {"classe":14} file in archivio']
+    for v in righe:
+        d = v['dati']; st = 'giallo' if any(k not in v.get('corretti', []) for k in d.get('verifica', [])) else 'verde'
+        L.append(f'  {d.get("pod") or "":15} {st:7} {(d.get("fornitore") or "")[:22]:22} {(d.get("numero_fattura") or "")[:16]:16} {d.get("data_fattura") or "":10} '
+                 f'{_fmt(d.get("kwh")):>9} {_fmt(d.get("kw_imp"), 1):>7} {d.get("classe") or "":14} {v.get("archivio")}')
+    p = out[:-5] + '_registro.txt'
+    with open(p, 'w', encoding='utf-8') as f: f.write('\n'.join(L) + '\n')
+    return p
+
+
+def log_lotto(cart, lid):
+    """registro di un gruppo di fatture caricato: tempi, ritmo, esiti, errori"""
+    l = lotto(cart, lid)
+    if not l: return None
+    V = l.get('voci', []); I = indice(cart)
+    cont = {}
+    for v in V: cont[v.get('stato')] = cont.get(v.get('stato'), 0) + 1
+    es = {}
+    for v in V: es[v.get('esito')] = es.get(v.get('esito'), 0) + 1
+    com = {}
+    for v in V:
+        c = I.get(v['sha'], {}).get('dati', {}).get('comune')
+        if c and v.get('esito') != 'doppione': com[c] = com.get(c, 0) + 1
+    pods = {I.get(v['sha'], {}).get('dati', {}).get('pod') for v in V if v.get('esito') == 'riconosciuta'} - {None}
+    sec = sum(v.get('secondi') or 0 for v in V); n = len(V)
+    gravi = [v for v in V if v.get('stato') == 'rosso' and v.get('esito') != 'doppione']
+    salute = 'errori' if gravi else 'attenzione' if cont.get('giallo') or es.get('doppione') else 'ok'
+    L = [f'REGISTRO CARICAMENTO · gruppo {lid}', '=' * 70, f'Iniziato il {l.get("inizio")} · ultimo file alle {l.get("fine", "-")}' + (f' · {l["nota"]}' if l.get('nota') else ''),
+         f'Durata complessiva {l.get("durata", 0)} s (invio dal browser compreso) · lettura e archiviazione {sec:.1f} s · ritmo {n / max(sec, 0.01):.1f} fatture al secondo', '',
+         f'STATO DI SALUTE: {SALUTE[salute]}', '',
+         f'  Fatture caricate .......... {n}', f'  Lette bene (verdi) ........ {cont.get("verde", 0)}', f'  Da controllare (gialle) ... {cont.get("giallo", 0)}',
+         f'  Errori (rosse) ............ {cont.get("rosso", 0)}  ·  doppioni {es.get("doppione", 0)}, fornitore non riconosciuto {es.get("non riconosciuta", 0)}',
+         f'  POD diversi ............... {len(pods)}', f'  Comuni .................... ' + (', '.join(f'{c} ({k})' for c, k in sorted(com.items())) or '-'), '',
+         'ERRORI'] + ([f'  - {v.get("nome_originale")}: {"; ".join(v.get("note") or [])}' for v in gravi] or ['  nessuno'])
+    L += ['', 'DOPPIONI (non archiviati di nuovo)'] + ([f'  - {v.get("nome_originale")}: {"; ".join(v.get("note") or [])}' for v in V if v.get('esito') == 'doppione'] or ['  nessuno'])
+    L += ['', 'DA CONTROLLARE'] + ([f'  - {v.get("nome_originale")}: {"; ".join(v.get("note") or [])}' for v in V if v.get('stato') == 'giallo'] or ['  niente'])
+    L += ['', 'FILE PER FILE'] + [f'  {v.get("stato") or "":7} {v.get("secondi") or 0:5.2f}s  {v.get("nome_originale")}  →  {v.get("nome_archivio") or v.get("esito")}' for v in V]
+    os.makedirs(percorsi(cart)['uscita'], exist_ok=True)
+    p = os.path.join(percorsi(cart)['uscita'], f'caricamento_{lid}_registro.txt')
+    with open(p, 'w', encoding='utf-8') as f: f.write('\n'.join(L) + '\n')
+    return p
+
+
+def file_uscita(cart):
+    """xlsx e registri creati, dal più recente"""
+    d = percorsi(cart)['uscita']
+    if not os.path.isdir(d): return []
+    R = []
+    for f in os.listdir(d):
+        if not f.endswith(('.xlsx', '_registro.txt')): continue
+        st = os.stat(os.path.join(d, f))
+        R.append({'nome': f, 'tipo': 'xlsx' if f.endswith('.xlsx') else 'registro', 'quando': time.strftime('%d/%m/%Y %H:%M', time.localtime(st.st_mtime)),
+                  'kb': round(st.st_size / 1024), 't': st.st_mtime,
+                  'registro': (f[:-5] + '_registro.txt') if f.endswith('.xlsx') and os.path.exists(os.path.join(d, f[:-5] + '_registro.txt')) else ''})
+    return sorted(R, key=lambda x: -x['t'])
+
+
+def percorso_uscita(cart, nome):
+    d = os.path.realpath(percorsi(cart)['uscita']); p = os.path.realpath(os.path.join(d, os.path.basename(nome or '')))
+    if not p.startswith(d + os.sep) or not os.path.isfile(p): raise ValueError('file non trovato')
+    return p
+
+
+def xlsx_html(p):
+    """il file xlsx come tabelle HTML (un foglio per tabella), con celle gialle e commenti"""
+    import html
+    wb = openpyxl.load_workbook(p); out = []
+    for ws in wb.worksheets:
+        righe = []
+        for r in ws.iter_rows(min_row=1, max_row=ws.max_row, min_col=1, max_col=ws.max_column):
+            if all(c.value in (None, '') for c in r if c.column != 2): continue     # righe vuote del modulo (solo il numero progressivo)
+            celle = []
+            for c in r:
+                v = c.value
+                if isinstance(v, float) and c.number_format.endswith('%'): v = f'{v * 100:g}%'
+                elif isinstance(v, float): v = f'{v:g}'.replace('.', ',')
+                col = c.fill.fgColor.rgb if c.fill and c.fill.fill_type == 'solid' and isinstance(c.fill.fgColor.rgb, str) else ''
+                st = f' style="background:#{col[-6:]}"' if col and col[-6:] not in ('000000', 'FFFFFF') else ''
+                tit = f' title="{html.escape(c.comment.text)}" class=nota' if c.comment else ''
+                celle.append(f'<td{st}{tit}>{html.escape("" if v is None else str(v))}</td>')
+            righe.append(f'<tr><th>{r[0].row}</th>' + ''.join(celle) + '</tr>')
+        out.append(f'<h3>Foglio {html.escape(ws.title)}</h3><div class=sc><table class=x>' + ''.join(righe) + '</table></div>')
+    return ''.join(out)

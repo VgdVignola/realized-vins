@@ -1,11 +1,11 @@
 {
  "fornitore": "Unica SpA",
  "variante": "bolletta mensile 2026",
- "versione": 1,
+ "versione": 2,
  "riconosci": [
   "P\\.IVA:\\s*IT\\s*07881061217"
  ],
- "note": "Il consumo annuo del riquadro tecnico e il totale F1/F2/F3 della tabella storica spesso non coincidono: si usa il primo e si colora di giallo se differiscono oltre il 5%.",
+ "note": "Il riquadro «Consumo Annuo» riporta gli ultimi 12 mesi (es. ottobre-settembre), come Sorgenia ed Enel. La tabella «CONSUMO ANNUO … TOTALE» in fondo invece somma TUTTI i mesi mostrati (di solito 18): non è un consumo annuo. Si usa il riquadro e lo si controlla con la somma F1+F2+F3 degli ultimi 12 mesi della tabella mensile.",
  "campi": {
   "numero_fattura": "Numero fattura:\\s*(\\S+)",
   "data_fattura": "Data emissione:\\s*(\\d{2}/\\d{2}/\\d{4})",
@@ -22,6 +22,6 @@
   "consumo_annuo": "Consumo Annuo:\\s*([\\d\\.]+)\\s*kWh",
   "periodo_consumo_annuo": "Consumo Annuo:\\s*[\\d\\.]+\\s*kWh\\s*(da .+?)(?:\\s{2,}|$)",
   "iva": "Aliquota\\s+(\\d+)%",
-  "consumo_annuo_controllo": "CONSUMO ANNUO\\s+[\\d\\.\\s]+TOTALE\\s+([\\d\\.]+)\\s*kWh"
+  "consumo_mensile": "^\\s*((?:Gennaio|Febbraio|Marzo|Aprile|Maggio|Giugno|Luglio|Agosto|Settembre|Ottobre|Novembre|Dicembre)\\s+\\d{2})\\s+(?:Effettivo|Stimat\\w*|Reale|Rilevat\\w*)\\s+([\\d\\.]+)\\s+([\\d\\.]+)\\s+([\\d\\.]+)"
  }
 }
