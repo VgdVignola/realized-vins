@@ -1,0 +1,50 @@
+{
+ "fornitore": "Sorgenia S.p.A.",
+ "variante": "allegato fattura 2026",
+ "versione": 2,
+ "riconosci": [
+  "Sorgenia",
+  "Partita IVA 12874490159"
+ ],
+ "campi": {
+  "numero_fattura": "N\\. fattura elettronica\\s+(\\S+)",
+  "data_fattura": "Emessa il\\s+(\\d{2}/\\d{2}/\\d{4})",
+  "cliente": "^\\s*(COMUNE DI .+?)\\s*$",
+  "piva_cliente": "^P\\.IVA\\s+(\\d{11})",
+  "sede": "Sede legale\\s+(.+?)\\s*$",
+  "sede_2": "Sede legale.*\\n\\s*(\\d{5}.+?)\\s*$",
+  "pod": "^(IT\\d{3}E\\d{8})\\s",
+  "indirizzo_fornitura": "^IT\\d{3}E\\d{8}\\s{2,}(.+?)\\s{2,}[\\d,]+\\s*kW",
+  "indirizzo_fornitura_2": "^IT\\d{3}E\\d{8}\\s{2,}.+?\\s{2,}[\\d,]+\\s*kW[^\\n]*\\n\\s{20,}(\\S.*?)\\s*$",
+  "potenza_impegnata": "^IT\\d{3}E\\d{8}\\s{2,}.+?\\s{2,}([\\d,]+)\\s*kW",
+  "potenza_disponibile": "^IT\\d{3}E\\d{8}\\s{2,}.+?\\s{2,}[\\d,]+\\s*kW\\s+([\\d,]+)\\s*kW",
+  "tipologia": "TIPOLOGIA CLIENTE\\s+TENSIONE NOMINALE\\s*\\n\\s*\\n?\\s*(.+?)\\s{2,}\\d+\\s*V",
+  "tensione": "TIPOLOGIA CLIENTE\\s+TENSIONE NOMINALE\\s*\\n\\s*\\n?\\s*.+?\\s{2,}(\\d+)\\s*V",
+  "consumo_annuo": "CONSUMO ANNUO\\s+([\\d\\.]+(?:,\\d+)?)\\s*kWh",
+  "periodo_consumo_annuo": "PERIODO CONSUMO ANNUO\\s+(da .+?)\\s*$",
+  "iva": "ALIQUOTA IVA[^\\n]*\\n[^\\n]*?(\\d+)%"
+ },
+ "analisi": {
+  "fasce_annue": "CONSUMO ANNUO\\s+F1\\s+F2\\s+F3\\s+TOTALE[^\\n]*\\n[^\\n]*\\n\\s*([\\d\\.,]+)\\s+([\\d\\.,]+)\\s+([\\d\\.,]+)\\s+[\\d\\.,]+",
+  "potenza_lista": "LIVELLO MASSIMO DI POTENZA PRELEVATA\\s*\\n\\s*kW\\s+([\\d,\\s]+)",
+  "cosfi_lista": "^\\s*\\w{3} - \\d{2}\\s+Effettiv\\w*\\s+.*?\\s(0,\\d{2}|1,00)\\s+(0,\\d{2}|1,00|-)\\s+(0,\\d{2}|1,00|-)",
+  "reattiva_euro": "Di cui energia reattiva prelevata\\s+[\\d,]+\\s+€/kVARh\\s+([\\d\\.,]+)\\s*€",
+  "periodo_fattura": "Periodo di fatturazione\\s+(.+?)(?:\\s{2,}|$)",
+  "prezzo_medio_vendita": "di cui spesa per vendita energia elettrica\\s+([\\d,]+)\\s+€/kWh",
+  "non_pagato": "(risultano fatture non pagate)",
+  "prezzo": {
+   "tipo_prezzo": "TIPOLOGIA PREZZO\\s+(\\S+)",
+   "moltiplicatore": {
+    "valore": 1
+   },
+   "componenti": {
+    "Fee": "Fee \\w{3}-\\d{2}\\s+([\\d,]+)",
+    "Perdite di rete": "Perdite di Rete \\w{3}-\\d{2}\\s+([\\d,]+)",
+    "Corrispettivo capacità": "Corrispettivo capacit\\S+ \\w{3}-\\d{2}\\s+([\\d,]+)",
+    "Dispacciamento": "Dispacciamento \\w{3}-\\d{2}\\s+([\\d,]+)"
+   },
+   "quota_fissa_mese": "vendita (?:di )?energia elettrica\\s+([\\d,]+)\\s*€/mese",
+   "quota_potenza_rete": "kW (?:per|x) \\d+ mes[ei](?: x)?\\s+([\\d,]+)\\s*€/kW"
+  }
+ }
+}

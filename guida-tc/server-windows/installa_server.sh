@@ -7,7 +7,7 @@ R="$HOME/Hermes/Realized - VinS"; G="$R/guida-tc"; K="$G/server-windows"
 echo "== 1. pacchetti di sistema"
 sudo apt update
 sudo apt install -y python3-venv python3-pip python3-dev git rsync lsof curl wget unzip ffmpeg pandoc exiftool fonts-dejavu fonts-liberation \
-  libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libffi-dev libxml2-dev libxslt1-dev build-essential sqlite3 xdg-utils openssh-server
+  libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libffi-dev libxml2-dev libxslt1-dev build-essential sqlite3 xdg-utils openssh-server poppler-utils libreoffice-calc-nogui
 if ! command -v google-chrome-stable >/dev/null; then
   wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && sudo apt install -y /tmp/chrome.deb
 fi
@@ -52,10 +52,10 @@ ENV
 echo "== 7. servizi systemd"
 for f in "$K"/systemd/*; do sed "s#__UTENTE__#$USER#g; s#__G__#$G#g" "$f" | sudo tee "/etc/systemd/system/$(basename "$f")" >/dev/null; done
 sudo systemctl daemon-reload
-sudo systemctl enable --now vins-9903 vins-9904 vins-9905 vins-pianificatore.timer vins-aggiorna.timer
-echo "$USER ALL=(root) NOPASSWD: /usr/bin/systemctl restart vins-9903 vins-9904 vins-9905" | sudo tee /etc/sudoers.d/vins-aggiorna >/dev/null; sudo chmod 440 /etc/sudoers.d/vins-aggiorna
+sudo systemctl enable --now vins-9903 vins-9904 vins-9905 vins-9003 vins-pianificatore.timer vins-aggiorna.timer
+printf "%s\n" "$USER ALL=(root) NOPASSWD: /usr/bin/systemctl restart vins-9903 vins-9904 vins-9905" "$USER ALL=(root) NOPASSWD: /usr/bin/systemctl restart vins-9003" | sudo tee /etc/sudoers.d/vins-aggiorna >/dev/null; sudo chmod 440 /etc/sudoers.d/vins-aggiorna
 echo "   aggiornamento da GitHub ogni 10 minuti acceso (vins-aggiorna.timer) · registro: dati/aggiornamenti-github.log"
 echo "   il giro notturno (vins-notte.timer) NON è acceso: si accende al passaggio definitivo:  sudo systemctl enable --now vins-notte.timer"
 sleep 5
-for p in 9903 9904 9905; do printf "porta $p: "; curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:$p/ || echo "non risponde"; done
+for p in 9903 9904 9905 9003; do printf "porta $p: "; curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:$p/ || echo "non risponde"; done
 echo "Fatto. Dal Mac: http://${IPTS:-<nome-pc>}:9903  ·  log: journalctl -u vins-9903 -f"

@@ -6,7 +6,7 @@ Repository **privato**: solo il **codice** e la struttura delle cartelle. Dati d
 
 | Cartella | Cosa contiene |
 |---|---|
-| `guida-tc/` | il programma: `server.py` (porta 9903 · dashboard, bot Telegram, aggiornamenti), `libreria_dashboard.py` (9904 · libreria atti), `radar_gare_server.py` (9905 · radar gare e scadenze), i lettori degli albi, gli script dei giri |
+| `guida-tc/` | il programma: `server.py` (porta 9903 · dashboard, bot Telegram, aggiornamenti), `libreria_dashboard.py` (9904 · libreria atti), `radar_gare_server.py` (9905 · radar gare e scadenze), `fatture_server.py` (9003 · fatture energia → modulo EE.xlsx per Comune), i lettori degli albi, gli script dei giri |
 | `guida-tc/server-windows/` | kit per il server Windows 11 + WSL2 + Tailscale: guida, `installa_server.sh`, servizi systemd, istruzioni per Claude su Windows (`CLAUDE.md`) |
 | `guida-tc/dati/` | (solo README) dati di lavoro, arrivano con `copia-dal-mac.sh` |
 | `archivio-energia/`, `companybrain/`, `fonti-locali/`, `layout-realized/`, `second-brain-energia/` | (solo README) documenti e fonti, fuori da git |

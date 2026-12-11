@@ -1,0 +1,144 @@
+{
+ "fonte": "GME, Prezzo medio di acquisto per fasce orarie (gme.mercatoelettrico.org/it-it/Home/Pubblicazioni/PrezzoMedioFasce). 2025: valori da riepilogo pubblico, da riconfermare con i PDF GME (lo fa aggiorna_pun_fasce.py sul server).",
+ "unita": "€/kWh",
+ "mesi": {
+  "2026-01": {
+   "F1": 0.15126,
+   "F2": 0.1374,
+   "F3": 0.11829,
+   "fonte": "GME"
+  },
+  "2026-02": {
+   "F1": 0.12228,
+   "F2": 0.11984,
+   "F3": 0.1053,
+   "fonte": "GME"
+  },
+  "2026-03": {
+   "F1": 0.14302,
+   "F2": 0.15391,
+   "F3": 0.13809,
+   "fonte": "GME"
+  },
+  "2026-04": {
+   "F1": 0.11114,
+   "F2": 0.13826,
+   "F3": 0.11663,
+   "fonte": "GME"
+  },
+  "2026-05": {
+   "F1": 0.10717,
+   "F2": 0.13144,
+   "F3": 0.12081,
+   "fonte": "GME"
+  },
+  "2026-06": {
+   "F1": 0.12576,
+   "F2": 0.1517,
+   "F3": 0.12724,
+   "fonte": "GME"
+  },
+  "2026-07": {
+   "F1": 0.1542,
+   "F2": 0.16938,
+   "F3": 0.15226,
+   "fonte": "GME"
+  },
+  "2026-08": {
+   "F1": 0.17452,
+   "F2": 0.20435,
+   "F3": 0.17172,
+   "fonte": "GME"
+  },
+  "2026-09": {
+   "F1": 0.20635,
+   "F2": 0.22758,
+   "F3": 0.19702,
+   "fonte": "GME"
+  },
+  "2026-10": {
+   "F1": 0.23339,
+   "F2": 0.25214,
+   "F3": 0.21588,
+   "fonte": "GME"
+  },
+  "2026-11": {
+   "F1": 0.27427,
+   "F2": 0.25916,
+   "F3": 0.22505,
+   "fonte": "GME"
+  },
+  "2025-01": {
+   "F1": 0.15832,
+   "F2": 0.151614,
+   "F3": 0.128541,
+   "fonte": "riepilogo pubblico (da riconfermare GME)"
+  },
+  "2025-02": {
+   "F1": 0.157641,
+   "F2": 0.158953,
+   "F3": 0.139907,
+   "fonte": "riepilogo pubblico (da riconfermare GME)"
+  },
+  "2025-03": {
+   "F1": 0.121678,
+   "F2": 0.134862,
+   "F3": 0.111653,
+   "fonte": "riepilogo pubblico (da riconfermare GME)"
+  },
+  "2025-04": {
+   "F1": 0.09584,
+   "F2": 0.115078,
+   "F3": 0.09505,
+   "fonte": "riepilogo pubblico (da riconfermare GME)"
+  },
+  "2025-05": {
+   "F1": 0.089088,
+   "F2": 0.110635,
+   "F3": 0.087114,
+   "fonte": "riepilogo pubblico (da riconfermare GME)"
+  },
+  "2025-06": {
+   "F1": 0.113065,
+   "F2": 0.126765,
+   "F3": 0.103631,
+   "fonte": "riepilogo pubblico (da riconfermare GME)"
+  },
+  "2025-07": {
+   "F1": 0.108964,
+   "F2": 0.127104,
+   "F3": 0.108491,
+   "fonte": "riepilogo pubblico (da riconfermare GME)"
+  },
+  "2025-08": {
+   "F1": 0.105582,
+   "F2": 0.117972,
+   "F3": 0.106035,
+   "fonte": "riepilogo pubblico (da riconfermare GME)"
+  },
+  "2025-09": {
+   "F1": 0.109595,
+   "F2": 0.120931,
+   "F3": 0.101877,
+   "fonte": "riepilogo pubblico (da riconfermare GME)"
+  },
+  "2025-10": {
+   "F1": 0.11783,
+   "F2": 0.121661,
+   "F3": 0.099483,
+   "fonte": "riepilogo pubblico (da riconfermare GME)"
+  },
+  "2025-11": {
+   "F1": 0.129591,
+   "F2": 0.124023,
+   "F3": 0.10551,
+   "fonte": "riepilogo pubblico (da riconfermare GME)"
+  },
+  "2025-12": {
+   "F1": 0.130091,
+   "F2": 0.11998,
+   "F3": 0.104521,
+   "fonte": "riepilogo pubblico (da riconfermare GME)"
+  }
+ }
+}
