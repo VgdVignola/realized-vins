@@ -512,6 +512,49 @@ def _calcoli(wb, anom, finestra, G):
     if not n: ws.cell(r, 2, 'Nessuna anomalia trovata.')
 
 
+DESCRIZIONI = {
+    'LUCE': 'Modulo di cambio fornitore: dati del Comune e un POD per riga, letti dalle fatture.',
+    'LEGENDA': 'Valori di riferimento: classi di potenza, PUN per fascia, ore delle fasce. I valori in blu si possono cambiare.',
+    'ATTUALE': 'Fornitore attuale: prezzo ricavato dalle fatture POD per POD e costo della vendita sui 12 mesi.',
+    'ECONENERGIA': "Simulazione con l'offerta di confronto applicata agli stessi consumi, POD per POD.",
+    'MIGLIORIE': 'Verifiche tecniche POD per POD: classe, potenza impegnata e utilizzata, interventi possibili.',
+    'CONFRONTO': 'Confronto tra costo attuale e offerta: differenza in euro e in percentuale. Solo vendita, IVA esclusa, simulazione.',
+    'RELAZIONI': 'Relazione tecnica in parole semplici, POD per POD.',
+    'CALCOLI': 'Spiegazione di come sono fatti i calcoli e da dove vengono i numeri.',
+    'CONTROLLO': 'Controllo: fattura, data, file e modello usati per ogni POD.'}
+
+
+def _xml(t): return str(t).replace('&', '&&')
+
+
+def impagina(wb, comune):
+    """stampa A4 orizzontale, una pagina in larghezza, intestazione e piè di pagina Realized con la descrizione del foglio;
+    sfondi sfumati (dal chiaro allo scuro) sulle celle in percentuale"""
+    from openpyxl.formatting.rule import ColorScaleRule
+    for ws in wb.worksheets:
+        ps = ws.page_setup; ps.orientation = 'landscape'; ps.paperSize = ws.PAPERSIZE_A4
+        ws.sheet_properties.pageSetUpPr.fitToPage = True; ps.fitToWidth = 1; ps.fitToHeight = 0
+        ws.print_options.horizontalCentered = True
+        ws.page_margins.left = ws.page_margins.right = 0.4; ws.page_margins.top = ws.page_margins.bottom = 0.75
+        desc = DESCRIZIONI.get(ws.title, '')
+        ws.oddHeader.left.text = '&B&14Realized&B'; ws.oddHeader.left.color = '1F3A93'
+        ws.oddHeader.center.text = f'&B{ws.title}&B · Comune di ' + _xml(comune)[:120]
+        ws.oddHeader.right.text = '&D'
+        ws.oddFooter.left.text = _xml(desc)[:240]; ws.oddFooter.left.size = 8
+        ws.oddFooter.right.text = 'Pagina &P di &N'
+        if ws.max_row >= 4 and ws.title not in ('LUCE', 'CONTROLLO', 'RELAZIONI', 'CALCOLI'): ws.print_title_rows = '1:4'
+        col = {}
+        for row in ws.iter_rows():
+            for c in row:
+                if c.value is not None and '%' in (c.number_format or '') and not isinstance(c.value, str) or (isinstance(c.value, str) and c.value.startswith('=') and '%' in (c.number_format or '')):
+                    tot = any(str(ws.cell(c.row, k).value or '').upper().startswith('TOTALE') for k in (1, 2, 3))
+                    if not tot: col.setdefault(c.column_letter, []).append(c.row)
+        for L, R in col.items():
+            if len(R) < 2 or ws.title in ('LUCE', 'LEGENDA') or str(ws[f'{L}4'].value or '').strip().upper().startswith('IVA'): continue
+            ws.conditional_formatting.add(f'{L}{min(R)}:{L}{max(R)}', ColorScaleRule(start_type='min', start_color='FFFFFF', mid_type='percentile', mid_value=50,
+                                                                                    mid_color='FFE699', end_type='max', end_color='F4B183'))
+
+
 def interventi(d):
     """interventi di miglioramento prevedibili per un POD e come farli (testi brevi, senza cifre di risparmio)"""
     A = d.get('analisi') or {}; Z = A.get('prezzo') or {}; R = []
