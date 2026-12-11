@@ -59,7 +59,7 @@ PAGINA = r"""<!doctype html><html lang=it><meta charset=utf-8><meta name=viewpor
 <button onclick="arch()">Scarica l'archivio in xlsx</button></div>
 <div id=file class=box style="overflow:auto">nessuno ancora</div>
 <h2>Fatture <small id=conta></small></h2><div style="overflow:auto"><table><thead><tr><th></th><th>Comune</th><th>Fornitore</th><th>POD</th><th>kWh anno</th><th>kW imp.</th><th>kW disp.</th><th>V</th><th>Classe</th><th>IVA %</th>
-<th class=nasc>Via</th><th class=nasc>Civico</th><th>N. fattura</th><th>Data</th><th>Note</th><th></th></tr></thead><tbody id=tb></tbody></table></div>
+<th class=nasc>Via</th><th class=nasc>Civico</th><th>N. fattura</th><th>Data</th><th>Note</th><th>Interventi possibili e come farli</th><th></th></tr></thead><tbody id=tb></tbody></table></div>
 <p class=mut>Le celle bianche e gialle si possono correggere: tocca, scrivi, poi esci dalla cella. Le correzioni restano salvate e finiscono nel modulo EE. In giallo i dati stimati o da controllare, in verde chiaro quelli corretti a mano.</p></main>
 <div id=pn><div style="padding:8px;border-bottom:1px solid #ddd"><b id=pnt></b> <button onclick="document.getElementById('pn').classList.remove('ap')" style="float:right">Chiudi</button></div><iframe id=pnf></iframe></div>
 <script>
@@ -92,7 +92,7 @@ function disegna(){const v=$('vista').value,q=$('q').value.toLowerCase();let R=V
  $('conta').textContent=R.length+' su '+V.length;
  $('tb').innerHTML=R.map(x=>{const d=x.dati,ver=d.verifica||[],cor=x.corretti||[];return `<tr><td><span class="s ${x.stato}" title="${esc(x.esito)}"></span></td>`+
   COL.map(([k,f])=>{const ed=f!==0&&x.esito!='doppione';const cl=cor.includes(k)?'c':ver.includes(k)?'v':'';return `<td class="${cl} ${f===1?'nasc':''}" ${ed?`contenteditable data-s="${x.sha}" data-k="${k}"`:''}>${esc(d[k])}</td>`}).join('')+
-  `<td><small>${esc((x.note||[]).join(' · '))}${x.esito=='doppione'?' (doppione)':''}<br><span class=mut>${esc(x.nome_originale)}</span></small></td><td><button onclick="pdf('${x.sha}','${esc(x.nome_archivio||x.nome_originale).replace(/'/g,'')}')">PDF</button></td></tr>`}).join('')}
+  `<td><small>${esc((x.note||[]).join(' · '))}${x.esito=='doppione'?' (doppione)':''}<br><span class=mut>${esc(x.nome_originale)}</span></small></td><td style="min-width:260px"><small>${(x.interventi||[]).map(t=>'• '+esc(t)).join('<br>')||'<span class=mut>nessuno evidente</span>'}</small></td><td><button onclick="pdf('${x.sha}','${esc(x.nome_archivio||x.nome_originale).replace(/'/g,'')}')">PDF</button></td></tr>`}).join('')}
 document.addEventListener('focusout',async e=>{const t=e.target;if(!t.dataset||!t.dataset.k)return;const x=V.find(v=>v.sha==t.dataset.s);if(!x)return;const nuovo=t.textContent.trim();if(String(x.dati[t.dataset.k]??'')==nuovo)return;
  const r=await J('/api/correggi',{method:'POST',body:JSON.stringify({sha:t.dataset.s,campo:t.dataset.k,valore:nuovo})});if(r.errore){alert(r.errore);return}carica()});
 function pdf(s,n){$('pnt').textContent=n;$('pnf').src='/pdf/'+s;$('pn').classList.add('ap')}
@@ -194,6 +194,7 @@ def stato_pagina(cart):
                                                     'citta', 'cap', 'prov', 'numero_fattura', 'data_fattura', 'verifica')}
         if v.get('corretti'): x['stato'] = 'giallo' if set(v['dati'].get('verifica', [])) - set(v['corretti']) else ('verde' if v.get('stato') != 'rosso' else 'rosso')
         x['lotti'] = per_lotto.get(v['sha'], [])
+        x['interventi'] = FN.interventi(v['dati'])
         out.append(x)
     for l in L:     # i doppioni non sono nell'indice: si mostrano dal lotto
         for v in l.get('voci', []):
