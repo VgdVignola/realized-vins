@@ -13,7 +13,7 @@ Regole per Claude che lavora su questo repository **dal cloud** (claude.ai/code)
 - Quindi: **ciò che entra in main va in produzione entro 10 minuti.**
 
 ## Regole che non si toccano
-1. **Mai su main direttamente**: lavora su un ramo `claude/<argomento>` e apri una pull request. La unisce Vincenzo.
+1. **Mai su main direttamente**: lavora su un ramo `claude/<argomento>` e apri una pull request. **Claude unisce da sé la PR** (decisione di Vincenzo, 11/12/2026), ma solo dopo i controlli di "Prima di aprire la PR" e con la descrizione completa. Dopo il merge scrive a Vincenzo cosa va in produzione e se serve un comando sul server. Non unisce se un controllo fallisce o se la PR contiene un passo che non si può annullare (dati cancellati, messaggi inviati, cambi a chiavi o permessi): in quel caso chiede prima.
 2. **Mai leggere o creare `config.json`**, mai scrivere chiavi, token o password nel codice. Le chiavi si leggono solo da `dati/config.json` sul server.
 3. **Mai dati di clienti o Comuni nel repository** (nomi, telefoni, mail, PEC, importi). Esempi solo inventati.
 4. **I dati si aggiungono, non si sostituiscono**: niente codice che cancella o riscrive archivi esistenti.
