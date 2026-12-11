@@ -8,15 +8,15 @@ import json, mimetypes, os, re, sys, time, urllib.parse
 from http.server import BaseHTTPRequestHandler
 import fatture_estrai as FE, fatture_archivio as FA, fatture_analisi as FN, aggiorna_pun_fasce as PUN
 
-VERSIONE = 'v1.3.0'
+VERSIONE = 'v1.4.0'
 MAX_FILE = 60 * 1024 * 1024
 CAMPI_STANDARD = [('numero_fattura', 'testo'), ('data_fattura', 'data'), ('cliente', 'testo'), ('piva_cliente', 'piva'), ('pec', 'email'), ('sede', 'testo'),
                   ('pod', 'pod'), ('indirizzo_fornitura', 'testo'), ('potenza_impegnata', 'numero'), ('potenza_disponibile', 'numero'), ('tensione', 'numero'),
                   ('tipologia', 'testo'), ('consumo_annuo', 'numero'), ('periodo_consumo_annuo', 'testo'), ('iva', 'numero')]
 
-STILE = r"""<style>body{font:14px -apple-system,Segoe UI,sans-serif;margin:0;background:#f6f7f9;color:#1d2330}header{background:#fff;border-bottom:1px solid #dde1e7;padding:12px 18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-h1{font-size:19px;margin:0}h2{font-size:16px;margin:18px 0 8px}a{color:#1f5fbf}small,.mut{color:#5b6472}main{padding:10px 18px 40px}
-button,select,input{font:inherit;border:1px solid #c5cbd5;background:#fff;color:#1d2330;border-radius:8px;padding:6px 11px;margin:2px}button{cursor:pointer}button.p{background:#1f5fbf;color:#fff;border-color:#1f5fbf}
+STILE = r"""<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Roboto:wght@400;500&display=swap"><style>body{font:14px Roboto,-apple-system,Segoe UI,sans-serif;margin:0;background:#f3f5fb;color:#111827}header{background:#fff;border-bottom:1px solid #dde1e7;padding:12px 18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+h1{font:800 20px Montserrat,sans-serif;margin:0;color:#0b1fd6;text-transform:uppercase;letter-spacing:.5px}h2{font:700 16px Montserrat,sans-serif;margin:20px 0 8px;border-left:4px solid #1730ff;padding-left:10px}a{color:#0b1fd6}small,.mut{color:#5b6472}main{padding:10px 18px 40px}
+button,select,input{font:inherit;border:1px solid #c5cbd5;background:#fff;color:#1d2330;border-radius:8px;padding:6px 11px;margin:2px}button{cursor:pointer}button.p{background:#1e88e5;color:#fff;border-color:#1e88e5;font-weight:600}button.p:hover{background:#1730ff}
 #drop{border:2px dashed #8aa4cf;border-radius:14px;background:#fff;padding:28px;text-align:center;font-size:16px;cursor:pointer}#drop.su{background:#e8f0fd;border-color:#1f5fbf}
 table{border-collapse:collapse;width:100%;background:#fff}td,th{padding:5px 7px;border-bottom:1px solid #e3e6eb;text-align:left;vertical-align:top;font-size:13px}th{background:#eef1f5;position:sticky;top:0;font-weight:600}
 .s{display:inline-block;width:11px;height:11px;border-radius:50%}.verde{background:#2e9d52}.giallo{background:#e0a800}.rosso{background:#d0453b}
@@ -25,10 +25,28 @@ td.v{background:#fff6cc}td[contenteditable]{outline:none}td[contenteditable]:foc
 #pn{position:fixed;top:0;right:0;width:48vw;height:100vh;background:#fff;box-shadow:-4px 0 16px #0003;display:none;flex-direction:column;z-index:9}#pn.ap{display:flex}#pn iframe{flex:1;border:0}
 .avv{background:#fff6cc;border:1px solid #e0c060;border-radius:8px;padding:6px 10px}.ind{color:#5b6472}
 .box{background:#fff;border:1px solid #dde1e7;border-radius:12px;padding:10px 14px;margin:8px 0}pre{white-space:pre;overflow:auto;background:#fbfbfd;border:1px solid #e3e6eb;padding:8px;font-size:12px;max-height:60vh}
-@media(max-width:800px){#pn{width:100vw}.nasc{display:none}}</style>"""
+aside.vs{position:fixed;top:0;left:0;bottom:0;width:240px;background:linear-gradient(180deg,#06138a 0%,#0b1fd6 100%);color:#fff;overflow:auto;z-index:5}
+aside.vs .logo{font:800 26px Montserrat,sans-serif;padding:22px 20px 2px;letter-spacing:1px}aside.vs .sub{font-size:11.5px;color:#c9d3ff;padding:0 20px 16px;text-transform:uppercase;letter-spacing:.4px;border-bottom:1px solid rgba(255,255,255,.14)}
+aside.vs nav{padding:10px}aside.vs a{display:flex;gap:10px;align-items:center;padding:10px 12px;margin:6px 0;border-radius:10px;background:#fff6c7;color:#0b1fd6;font-weight:600;text-decoration:none;font-size:15px}
+aside.vs a:hover{background:#ffeea0}aside.vs a.att{background:#fff;box-shadow:0 0 0 3px #F2E33C}aside.vs a.vins{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.35);font-weight:500}
+aside.vs .ver{position:absolute;bottom:12px;left:20px;font-size:11.5px;color:#c9d3ff}#etich{position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:9;background:#0b1fd6;color:#fff;font:700 12px system-ui;padding:3px 12px;border-radius:0 0 8px 8px}
+.princ{margin-left:240px}header{background:#fff;border-bottom:1px solid #dfe3ee;padding-top:26px!important}
+@media(max-width:800px){#pn{width:100vw}.nasc{display:none}aside.vs{position:static;width:auto;bottom:auto}aside.vs nav{display:flex;flex-wrap:wrap;gap:6px}aside.vs a{margin:0;font-size:13px;padding:7px 10px}aside.vs .ver,aside.vs .sub{display:none}.princ{margin-left:0}}</style>"""
+
+VOCI = [('/', '⚡', 'Fatture e moduli EE'), ('/modelli', '🧩', 'Modelli dei fornitori'), ('/offerte', '⚖', 'Offerte e PUN')]
+
+
+def vins(pagina, attiva):
+    """impagina come VinS: barra blu a sinistra con le voci della 9003 e il ritorno a VinS (9903)"""
+    menu = ''.join(f'<a href="{u}" class="{"att" if u == attiva else ""}"><span>{i}</span><span>{t}</span></a>' for u, i, t in VOCI)
+    barra = (f'<div id=etich>VinS Realized · porta 9003</div><aside class=vs><div class=logo>VinS</div><div class=sub>Fatture energia elettrica</div><nav>{menu}'
+             '<a class=vins id=avins href="#"><span>←</span><span>Torna a VinS</span></a></nav>'
+             f'<div class=ver>{VERSIONE}</div></aside><script>document.getElementById("avins").href=location.protocol+"//"+location.hostname+":9903/"</script><div class=princ>')
+    return pagina.replace('<header>', barra + '<header>', 1) + '</div>'
+
 
 PAGINA = r"""<!doctype html><html lang=it><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Fatture energia · Realized</title>""" + STILE + r"""
-<header><h1>Fatture energia elettrica</h1><a href="/modelli">Modelli dei fornitori</a><a href="/offerte">Offerte e PUN</a><a href="#" onclick="imp();return false">Impostazioni</a><small id=cart></small></header>
+<header><h1>Fatture energia elettrica</h1><a href="#" onclick="imp();return false">Impostazioni</a><small id=cart></small></header>
 <main><div id=drop onclick="document.getElementById('fi').click()">Trascina qui le fatture PDF (anche tante insieme) oppure tocca per sceglierle<input id=fi type=file accept=".pdf,application/pdf" multiple hidden></div>
 <div id=prog class=mut style="margin:8px 2px"></div>
 <div><button onclick="raw()">Leggi la cartella raw</button><button onclick="riel()">Rileggi le non riconosciute con i modelli di adesso</button>
@@ -217,7 +235,7 @@ def testo_fattura(cart, sha):
 
 
 PAGINA_OFFERTE = r"""<!doctype html><html lang=it><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Offerte e PUN · Realized</title>""" + STILE + r"""
-<header><h1>Offerte dei fornitori e PUN</h1><a href="/">Torna alle fatture</a><a href="/modelli">Modelli dei fornitori</a></header>
+<header><h1>Offerte dei fornitori e PUN</h1></header>
 <main>
 <h2>Offerte da proporre</h2>
 <p class=mut>Qui inserisci le offerte dei fornitori (Econenergia o altri). Quando crei il modulo EE di un Comune scegli l'offerta da confrontare: va su tutti i POD,
@@ -276,9 +294,9 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         cart = FE.cartella_fatture(); u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query); p = u.path
         try:
-            if p == '/': return self._s(PAGINA)
+            if p == '/': return self._s(vins(PAGINA, '/'))
             if p == '/modelli':
-                return self._s(PAGINA_MODELLI.replace('__CAMPI__', json.dumps(CAMPI_STANDARD)).replace('__STD__', ''.join(f'<option value="{k}">' for k, _ in CAMPI_STANDARD)))
+                return self._s(vins(PAGINA_MODELLI.replace('__CAMPI__', json.dumps(CAMPI_STANDARD)).replace('__STD__', ''.join(f'<option value="{k}">' for k, _ in CAMPI_STANDARD)), '/modelli'))
             if p == '/api/stato': return self._j(stato_pagina(cart))
             if p == '/api/modelli':
                 I = FA.indice(cart); cont = {}
@@ -292,13 +310,13 @@ class H(BaseHTTPRequestHandler):
                 f = os.path.realpath(os.path.join(cart, v.get('archivio') or v.get('raw')))
                 if not f.startswith(os.path.realpath(cart)): return self._s('no', codice=403)
                 return self._s(open(f, 'rb').read(), 'application/pdf', extra={'Content-Disposition': 'inline; filename="%s"' % urllib.parse.quote(os.path.basename(f))})
-            if p == '/vedi': return self._s(pagina_vedi(cart, (q.get('f') or [''])[0]))
+            if p == '/vedi': return self._s(vins(pagina_vedi(cart, (q.get('f') or [''])[0]), '/'))
             if p == '/scarica':
                 f = FA.percorso_uscita(cart, (q.get('f') or [''])[0])
                 tipo = 'text/plain; charset=utf-8' if f.endswith('.txt') else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
                 return self._s(open(f, 'rb').read(), tipo, extra={'Content-Disposition': "attachment; filename*=UTF-8''" + urllib.parse.quote(os.path.basename(f))})
             if p == '/api/file': return self._j(FA.file_uscita(cart))
-            if p == '/offerte': return self._s(PAGINA_OFFERTE)
+            if p == '/offerte': return self._s(vins(PAGINA_OFFERTE, '/offerte'))
             if p == '/api/offerte':
                 P = FN.pun_fasce(cart)
                 return self._j({'offerte': FA.offerte(cart), 'pun': {k: P[k] for k in sorted(P)[-24:]}})
