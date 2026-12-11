@@ -510,3 +510,31 @@ def _calcoli(wb, anom, finestra, G):
     for pod, A in anom.items():
         for a in A: ws.cell(r, 2, f'POD {pod}: {a}').alignment = ACAPO; r += 1; n += 1
     if not n: ws.cell(r, 2, 'Nessuna anomalia trovata.')
+
+
+def interventi(d):
+    """interventi di miglioramento prevedibili per un POD e come farli (testi brevi, senza cifre di risparmio)"""
+    A = d.get('analisi') or {}; Z = A.get('prezzo') or {}; R = []
+    kw = d.get('kw_imp'); pm = A.get('pmax_12'); cf = A.get('cosfi')
+    if pm is not None and pm > 1 and kw and pm * 1.2 < kw:
+        R.append(f'Taratura potenza: da {fmt(kw, 1)} a circa {fmt(max(0.5, math.ceil(pm * 1.2 * 2) / 2), 1)} kW. Come: richiesta di riduzione al fornitore/distributore dopo aver controllato picchi e avviamenti.')
+    elif pm is not None and pm > 1 and kw and pm > kw:
+        R.append('Aumento potenza: la potenza massima supera quella impegnata. Come: richiesta di aumento per evitare distacchi.')
+    elif pm is None and kw and kw > 6:
+        R.append('Taratura da valutare: chiedere al distributore le curve di carico (potenza massima non in fattura).')
+    if cf is not None and cf < 0.95:
+        R.append(f'Rifasamento: cos φ {fmt(cf, 2)}. Come: banco di condensatori dimensionato da un tecnico (kVAr nel foglio MIGLIORIE).')
+    elif A.get('reattiva_euro'):
+        R.append('Reattiva addebitata: far verificare il rifasamento esistente da un tecnico.')
+    mens = A.get('mensile') or {}; fa = A.get('fasce_annue')
+    ff = [sum(mens[k]['f'][i] for k in sorted(mens)[-12:]) for i in range(3)] if mens else fa
+    if ff and sum(ff):
+        q1 = ff[0] / sum(ff)
+        if q1 > 0.5: R.append('Fasce: consumi soprattutto in F1. Come: spostare pompe, accumuli e ricariche in F2/F3 con timer.')
+        elif Z.get('tipo') == 'MONORARIO' and q1 < 0.35: R.append('Prezzo: pochi consumi in F1 con monorario. Come: passare a un prezzo per fasce.')
+    if (d.get('fase') or '').upper().startswith('TRI') and kw and kw <= 6 and pm is not None and 1 < pm <= 3:
+        R.append('Fase: trifase con poca potenza. Come: verificare con il distributore il passaggio a monofase.')
+    if d.get('kwh') == 0: R.append('Nessun consumo: verificare se il POD serve ancora, altrimenti disattivarlo.')
+    if d.get('iva') is not None and d['iva'] != 22: R.append(f'IVA al {d["iva"]:g}%: verificare il diritto all\'aliquota agevolata.')
+    if A.get('non_pagato'): R.append('Importi non pagati in fattura: verificare con la ragioneria.')
+    return R
