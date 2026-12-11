@@ -7,7 +7,7 @@ Nella cartella fatture (vedi fatture_estrai.cartella_fatture):
   indice.json               una voce per fattura (impronta sha256 -> dati estratti)
   correzioni.json           correzioni fatte a mano dalla dashboard (vincono sui dati estratti)
   lotti/<id>.json           ogni gruppo di fatture caricato, con tempi e risultati
-  uscita/EE_<Comune>_<data>.xlsx   moduli compilati (uno nuovo a ogni download, i vecchi restano)
+  uscita/Comparazione_<Comune>_<gestore>_<data fattura>_pod<N>.xlsx   moduli compilati (uno nuovo a ogni download, i vecchi restano)
 Nulla viene cancellato: i dati si aggiungono."""
 import os, re, shutil, threading, time
 from copy import copy
@@ -173,6 +173,20 @@ def modello_xlsx(cart):
     return p if os.path.isfile(p) else os.path.join(FE.MODELLI_BASE, 'EE.xlsx')
 
 
+def nome_comparazione(cart, comune, righe):
+    """Comparazione_<Comune>_<gestore>_<data fattura più recente aaaa-mm-gg>_pod<N>.xlsx; se esiste già aggiunge _2, _3 (non sovrascrive)"""
+    pulito = lambda t: re.sub(r'[^A-Za-z0-9]+', '-', str(t)).strip('-')
+    gest = []
+    for v in righe:
+        g = pulito(re.sub(r'(?i)\b(s\.?p\.?a|s\.?r\.?l|energia elettrica)\b\.?', '', v['dati'].get('fornitore') or '?'))
+        if g and g not in gest: gest.append(g)
+    date = sorted(v['dati'].get('data_iso') for v in righe if v['dati'].get('data_iso'))
+    base = f"Comparazione_{pulito(comune)}_{'-'.join(gest) or 'gestore'}_{date[-1] if date else time.strftime('%Y-%m-%d')}_pod{len(righe)}"
+    d = percorsi(cart)['uscita']; out = os.path.join(d, base + '.xlsx'); i = 2
+    while os.path.exists(out): out = os.path.join(d, f'{base}_{i}.xlsx'); i += 1
+    return out
+
+
 def compila_xlsx(cart, comune, offerta=None):
     """compila il modulo EE per un Comune: una riga per POD (la fattura più recente), righe aggiunte oltre le 41 del modello"""
     t0 = time.time(); tutti = per_comune(cart).get(comune)
@@ -225,8 +239,10 @@ def compila_xlsx(cart, comune, offerta=None):
     except Exception as e:      # i fogli di analisi non devono bloccare il modulo EE
         anom, finestra = {'-': [f'fogli di analisi non creati: {e}']}, []
     wb.move_sheet('CONTROLLO', offset=len(wb.sheetnames))
+    try: FA.impagina(wb, comune)
+    except Exception: pass      # la stampa non deve bloccare il modulo
     os.makedirs(percorsi(cart)['uscita'], exist_ok=True)
-    out = os.path.join(percorsi(cart)['uscita'], f"EE_{re.sub(r'[^A-Za-z0-9]+', '_', comune)}_{time.strftime('%Y%m%d-%H%M%S')}.xlsx")
+    out = nome_comparazione(cart, comune, righe)
     wb.save(out)
     calc = ricalcola(out)
     log, salute = log_xlsx(cart, comune, righe, out, max(extra, 0), time.time() - t0, anom, finestra, offerta)
