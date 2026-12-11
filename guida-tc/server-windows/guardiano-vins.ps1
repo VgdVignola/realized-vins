@@ -1,7 +1,7 @@
 ﻿# VinS Realized · GUARDIANO di Windows (v2.6.2). Lo avvia l'attività pianificata «VinS WSL sempre acceso» all'accesso (accesso automatico attivo)
 # e resta in esecuzione: ogni minuto controlla che Ubuntu sia acceso e che le porte di VinS siano raggiungibili dalla tailnet.
 #   1. Ubuntu sempre acceso: un «sleep infinity» tiene viva la distribuzione (con vmIdleTimeout=-1 in .wslconfig).
-#   2. Dalla tailnet a Ubuntu: «tailscale serve» TCP su 9903, 9904, 9905 verso 127.0.0.1 (come già 2222 -> 127.0.0.1:2223 per SSH).
+#   2. Dalla tailnet a Ubuntu: «tailscale serve» TCP su 9903, 9904, 9905, 9003 verso 127.0.0.1 (come già 2222 -> 127.0.0.1:2223 per SSH).
 #      Con la rete NAT Windows inoltra 127.0.0.1 a Ubuntu da solo: nessun indirizzo da inseguire, nessuna contesa di porte.
 #      Se una voce manca (es. dopo un aggiornamento di Tailscale) la rimette.
 # Registro: C:\Realized\avvio_vins.log
@@ -11,7 +11,7 @@ New-Item -ItemType Directory -Force -Path (Split-Path $Log) | Out-Null
 function Scrivi($t) { "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $t" | Out-File $Log -Append -Encoding utf8 }
 $TS = (Get-Command tailscale.exe -ErrorAction SilentlyContinue).Source
 if (-not $TS) { $TS = 'C:\Program Files\Tailscale\tailscale.exe' }
-$Porte = 9903, 9904, 9905
+$Porte = 9903, 9904, 9905, 9003     # 9003: fatture energia (fatture_server.py)
 $ultimo = ''
 Scrivi "guardiano avviato ($Distro)"
 while ($true) {

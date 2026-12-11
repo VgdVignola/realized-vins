@@ -1,0 +1,27 @@
+{
+ "fornitore": "Unica SpA",
+ "variante": "bolletta mensile 2026",
+ "versione": 1,
+ "riconosci": [
+  "P\\.IVA:\\s*IT\\s*07881061217"
+ ],
+ "note": "Il consumo annuo del riquadro tecnico e il totale F1/F2/F3 della tabella storica spesso non coincidono: si usa il primo e si colora di giallo se differiscono oltre il 5%.",
+ "campi": {
+  "numero_fattura": "Numero fattura:\\s*(\\S+)",
+  "data_fattura": "Data emissione:\\s*(\\d{2}/\\d{2}/\\d{4})",
+  "cliente": "CLIENTE:\\s*(.+?)(?:\\s{2,}|$)",
+  "piva_cliente": "C\\.F\\. / P\\.IVA:\\s*(\\d{11})",
+  "pec": "PEC:\\s*(\\S+@\\S+)",
+  "email": "EMAIL:\\s*(\\S+@\\S+)",
+  "sede": "INDIRIZZO:\\s*(.+?)(?:\\s{2,}|$)",
+  "pod": "POD\\s+(IT\\d{3}E\\d{8})",
+  "indirizzo_fornitura": "Indirizzo di fornitura\\s+(.+?)(?:\\s{2,}|$)",
+  "potenza_impegnata": "Potenza impegnata\\s+([\\d,\\.]+)\\s*kW",
+  "tensione": "Tensione di alimentazione:\\s*(\\d+)\\s*V",
+  "tipologia": "Tipologia Cliente:\\s*(.+?)(?:\\s{2,}|$)",
+  "consumo_annuo": "Consumo Annuo:\\s*([\\d\\.]+)\\s*kWh",
+  "periodo_consumo_annuo": "Consumo Annuo:\\s*[\\d\\.]+\\s*kWh\\s*(da .+?)(?:\\s{2,}|$)",
+  "iva": "Aliquota\\s+(\\d+)%",
+  "consumo_annuo_controllo": "CONSUMO ANNUO\\s+[\\d\\.\\s]+TOTALE\\s+([\\d\\.]+)\\s*kWh"
+ }
+}

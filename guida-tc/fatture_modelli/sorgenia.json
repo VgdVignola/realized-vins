@@ -1,0 +1,27 @@
+{
+ "fornitore": "Sorgenia S.p.A.",
+ "variante": "allegato fattura 2026",
+ "versione": 1,
+ "riconosci": [
+  "Sorgenia",
+  "Partita IVA 12874490159"
+ ],
+ "campi": {
+  "numero_fattura": "N\\. fattura elettronica\\s+(\\S+)",
+  "data_fattura": "Emessa il\\s+(\\d{2}/\\d{2}/\\d{4})",
+  "cliente": "^\\s*(COMUNE DI .+?)\\s*$",
+  "piva_cliente": "^P\\.IVA\\s+(\\d{11})",
+  "sede": "Sede legale\\s+(.+?)\\s*$",
+  "sede_2": "Sede legale.*\\n\\s*(\\d{5}.+?)\\s*$",
+  "pod": "^(IT\\d{3}E\\d{8})\\s",
+  "indirizzo_fornitura": "^IT\\d{3}E\\d{8}\\s{2,}(.+?)\\s{2,}[\\d,]+\\s*kW",
+  "indirizzo_fornitura_2": "^IT\\d{3}E\\d{8}\\s{2,}.+?\\s{2,}[\\d,]+\\s*kW[^\\n]*\\n\\s{20,}(\\S.*?)\\s*$",
+  "potenza_impegnata": "^IT\\d{3}E\\d{8}\\s{2,}.+?\\s{2,}([\\d,]+)\\s*kW",
+  "potenza_disponibile": "^IT\\d{3}E\\d{8}\\s{2,}.+?\\s{2,}[\\d,]+\\s*kW\\s+([\\d,]+)\\s*kW",
+  "tipologia": "TIPOLOGIA CLIENTE\\s+TENSIONE NOMINALE\\s*\\n\\s*\\n?\\s*(.+?)\\s{2,}\\d+\\s*V",
+  "tensione": "TIPOLOGIA CLIENTE\\s+TENSIONE NOMINALE\\s*\\n\\s*\\n?\\s*.+?\\s{2,}(\\d+)\\s*V",
+  "consumo_annuo": "CONSUMO ANNUO\\s+([\\d\\.]+(?:,\\d+)?)\\s*kWh",
+  "periodo_consumo_annuo": "PERIODO CONSUMO ANNUO\\s+(da .+?)\\s*$",
+  "iva": "ALIQUOTA IVA[^\\n]*\\n[^\\n]*?(\\d+)%"
+ }
+}

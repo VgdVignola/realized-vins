@@ -1,0 +1,28 @@
+{
+ "fornitore": "Optima Italia S.p.A.",
+ "variante": "bolletta mensile 2026",
+ "versione": 1,
+ "riconosci": [
+  "Optima Italia S\\.p\\.A",
+  "07469040633"
+ ],
+ "note": "Non riporta il consumo annuo quando la fornitura è iniziata da meno di 12 mesi: si stima dal consumo da inizio fornitura (cella gialla).",
+ "campi": {
+  "numero_fattura": "N\\. bolletta:\\s*(\\S+?)\\*?\\s",
+  "data_fattura": "Data emissione:\\s*(\\d{2}/\\d{2}/\\d{4})",
+  "cliente": "Banca\\s{2,}(Comune di .+?)\\s*$",
+  "piva_cliente": "P\\.IVA:\\s*(\\d{11})",
+  "cf_cliente": "C\\.F\\.:\\s*(\\d{11})",
+  "sede": "^\\s*IT\\d{2}[A-Z][0-9A-Z]{22}\\s{2,}(\\S.*?)\\s*$",
+  "sede_2": "Mercato riferimento:.*?\\s{2,}(\\d{5}.*?)\\s*$",
+  "pod": "POD\\s+(IT\\d{3}E\\d{8})",
+  "indirizzo_fornitura": "Indirizzo fornitura:\\s+(.+?)\\s{2,}",
+  "potenza_impegnata": "Potenza impegnata:\\s+([\\d,]+)\\s*kW",
+  "tipologia": "Tipologia di cliente\\s+(.+?)\\s*$",
+  "tensione": "Tensione nominale di alimentazione\\s+(\\d+)\\s*V",
+  "consumo_annuo": "Consumo annuo[^\\n]*?kWh\\s*([\\d\\.]+)",
+  "consumo_da_inizio": "Consumo da inizio fornitura \\[kWh\\]\\s+kWh\\s+([\\d\\.]+)",
+  "periodo_consumo_annuo": "Consumo da inizio fornitura \\[kWh\\]\\s+kWh\\s+[\\d\\.]+\\s+(dal .+?)\\s*$",
+  "iva": "IVA \\((\\d+)%\\)"
+ }
+}

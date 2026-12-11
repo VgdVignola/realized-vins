@@ -1,0 +1,251 @@
+"""VinS Realized · Fatture di energia elettrica (porta 9003).
+Trascini un gruppo di fatture PDF nella pagina: ognuna viene riconosciuta (modello del fornitore), letta, rinominata e archiviata
+in Comune/Anno/Fornitore; per ogni Comune si scarica il modulo EE.xlsx compilato (una riga per POD, fattura più recente).
+Pagina /modelli: i modelli dei fornitori (crea, modifica, prova su tutte le fatture, versioni precedenti conservate).
+Uso: python3 fatture_server.py [porta=9003]  ->  http://127.0.0.1:9003   (cartella dati: vedi fatture_estrai.cartella_fatture)"""
+import json, mimetypes, os, re, sys, time, urllib.parse
+from http.server import BaseHTTPRequestHandler
+import fatture_estrai as FE, fatture_archivio as FA
+
+VERSIONE = 'v1.0.0'
+MAX_FILE = 60 * 1024 * 1024
+CAMPI_STANDARD = [('numero_fattura', 'testo'), ('data_fattura', 'data'), ('cliente', 'testo'), ('piva_cliente', 'piva'), ('pec', 'email'), ('sede', 'testo'),
+                  ('pod', 'pod'), ('indirizzo_fornitura', 'testo'), ('potenza_impegnata', 'numero'), ('potenza_disponibile', 'numero'), ('tensione', 'numero'),
+                  ('tipologia', 'testo'), ('consumo_annuo', 'numero'), ('periodo_consumo_annuo', 'testo'), ('iva', 'numero')]
+
+STILE = r"""<style>body{font:14px -apple-system,Segoe UI,sans-serif;margin:0;background:#f6f7f9;color:#1d2330}header{background:#fff;border-bottom:1px solid #dde1e7;padding:12px 18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+h1{font-size:19px;margin:0}h2{font-size:16px;margin:18px 0 8px}a{color:#1f5fbf}small,.mut{color:#5b6472}main{padding:10px 18px 40px}
+button,select,input{font:inherit;border:1px solid #c5cbd5;background:#fff;color:#1d2330;border-radius:8px;padding:6px 11px;margin:2px}button{cursor:pointer}button.p{background:#1f5fbf;color:#fff;border-color:#1f5fbf}
+#drop{border:2px dashed #8aa4cf;border-radius:14px;background:#fff;padding:28px;text-align:center;font-size:16px;cursor:pointer}#drop.su{background:#e8f0fd;border-color:#1f5fbf}
+table{border-collapse:collapse;width:100%;background:#fff}td,th{padding:5px 7px;border-bottom:1px solid #e3e6eb;text-align:left;vertical-align:top;font-size:13px}th{background:#eef1f5;position:sticky;top:0;font-weight:600}
+.s{display:inline-block;width:11px;height:11px;border-radius:50%}.verde{background:#2e9d52}.giallo{background:#e0a800}.rosso{background:#d0453b}
+td.v{background:#fff6cc}td[contenteditable]{outline:none}td[contenteditable]:focus{box-shadow:inset 0 0 0 2px #1f5fbf}td.c{background:#e5f4ea}
+.card{display:inline-block;vertical-align:top;background:#fff;border:1px solid #dde1e7;border-radius:12px;padding:10px 14px;margin:4px;min-width:200px}
+#pn{position:fixed;top:0;right:0;width:48vw;height:100vh;background:#fff;box-shadow:-4px 0 16px #0003;display:none;flex-direction:column;z-index:9}#pn.ap{display:flex}#pn iframe{flex:1;border:0}
+.box{background:#fff;border:1px solid #dde1e7;border-radius:12px;padding:10px 14px;margin:8px 0}pre{white-space:pre;overflow:auto;background:#fbfbfd;border:1px solid #e3e6eb;padding:8px;font-size:12px;max-height:60vh}
+@media(max-width:800px){#pn{width:100vw}.nasc{display:none}}</style>"""
+
+PAGINA = r"""<!doctype html><html lang=it><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Fatture energia · Realized</title>""" + STILE + r"""
+<header><h1>Fatture energia elettrica</h1><a href="/modelli">Modelli dei fornitori</a><a href="#" onclick="imp();return false">Impostazioni</a><small id=cart></small></header>
+<main><div id=drop onclick="document.getElementById('fi').click()">Trascina qui le fatture PDF (anche tante insieme) oppure tocca per sceglierle<input id=fi type=file accept=".pdf,application/pdf" multiple hidden></div>
+<div id=prog class=mut style="margin:8px 2px"></div>
+<div><button onclick="raw()">Leggi la cartella raw</button><button onclick="riel()">Rileggi le non riconosciute con i modelli di adesso</button>
+<select id=vista onchange="disegna()"><option value=lotto>solo l'ultimo gruppo caricato</option><option value=tutte>tutte le fatture</option><option value=problemi>solo gialle e rosse</option></select>
+<input id=q placeholder="cerca Comune, POD, fornitore" oninput="disegna()"></div>
+<div id=imp class=box style="display:none"></div>
+<h2>Moduli EE per Comune</h2><div id=comuni class=mut>nessuna fattura ancora</div>
+<h2>Fatture <small id=conta></small></h2><div style="overflow:auto"><table><thead><tr><th></th><th>Comune</th><th>Fornitore</th><th>POD</th><th>kWh anno</th><th>kW imp.</th><th>kW disp.</th><th>V</th><th>Classe</th><th>IVA %</th>
+<th class=nasc>Via</th><th class=nasc>Civico</th><th>N. fattura</th><th>Data</th><th>Note</th><th></th></tr></thead><tbody id=tb></tbody></table></div>
+<p class=mut>Le celle bianche e gialle si possono correggere: tocca, scrivi, poi esci dalla cella. Le correzioni restano salvate e finiscono nel modulo EE. In giallo i dati stimati o da controllare, in verde chiaro quelli corretti a mano.</p></main>
+<div id=pn><div style="padding:8px;border-bottom:1px solid #ddd"><b id=pnt></b> <button onclick="document.getElementById('pn').classList.remove('ap')" style="float:right">Chiudi</button></div><iframe id=pnf></iframe></div>
+<script>
+let V=[],LOTTO='',ST={};const $=id=>document.getElementById(id);
+const COL=[['comune'],['fornitore',0],['pod'],['kwh'],['kw_imp'],['kw_disp'],['tensione'],['classe'],['iva'],['via',1],['civico',1],['numero_fattura'],['data_fattura']];
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+async function J(u,o){const r=await fetch(u,o);return r.json()}
+async function carica(){const j=await J('/api/stato');V=j.voci;ST=j;if(!LOTTO)LOTTO=(j.lotti[0]||{}).id||'';$('cart').textContent='cartella: '+j.cartella+' · '+j.versione+(j.pdftotext?'':' · ATTENZIONE: manca pdftotext, lettura meno precisa');comuni(j.comuni);disegna()}
+function comuni(C){const k=Object.keys(C).sort();$('comuni').innerHTML=k.length?k.map(c=>`<div class=card><b>${esc(c)}</b><br><span class=mut>${C[c].pod} POD · ${C[c].gialli} da controllare</span><br><button class=p onclick="location='/xlsx?comune='+encodeURIComponent('${esc(c).replace(/'/g,"\\'")}')">Scarica EE.xlsx</button></div>`).join(''):'nessuna fattura ancora'}
+function disegna(){const v=$('vista').value,q=$('q').value.toLowerCase();let R=V;
+ if(v=='lotto')R=R.filter(x=>x.lotti.includes(LOTTO));if(v=='problemi')R=R.filter(x=>x.stato!='verde');
+ if(q)R=R.filter(x=>[x.dati.comune,x.dati.pod,x.dati.fornitore,x.nome_originale].join(' ').toLowerCase().includes(q));
+ R.sort((a,b)=>({rosso:0,giallo:1,verde:2}[a.stato]-{rosso:0,giallo:1,verde:2}[b.stato])||String(a.dati.comune).localeCompare(String(b.dati.comune))||String(a.dati.pod).localeCompare(String(b.dati.pod)));
+ $('conta').textContent=R.length+' su '+V.length;
+ $('tb').innerHTML=R.map(x=>{const d=x.dati,ver=d.verifica||[],cor=x.corretti||[];return `<tr><td><span class="s ${x.stato}" title="${esc(x.esito)}"></span></td>`+
+  COL.map(([k,f])=>{const ed=f!==0&&x.esito!='doppione';const cl=cor.includes(k)?'c':ver.includes(k)?'v':'';return `<td class="${cl} ${f===1?'nasc':''}" ${ed?`contenteditable data-s="${x.sha}" data-k="${k}"`:''}>${esc(d[k])}</td>`}).join('')+
+  `<td><small>${esc((x.note||[]).join(' · '))}${x.esito=='doppione'?' (doppione)':''}<br><span class=mut>${esc(x.nome_originale)}</span></small></td><td><button onclick="pdf('${x.sha}','${esc(x.nome_archivio||x.nome_originale).replace(/'/g,'')}')">PDF</button></td></tr>`}).join('')}
+document.addEventListener('focusout',async e=>{const t=e.target;if(!t.dataset||!t.dataset.k)return;const x=V.find(v=>v.sha==t.dataset.s);if(!x)return;const nuovo=t.textContent.trim();if(String(x.dati[t.dataset.k]??'')==nuovo)return;
+ const r=await J('/api/correggi',{method:'POST',body:JSON.stringify({sha:t.dataset.s,campo:t.dataset.k,valore:nuovo})});if(r.errore){alert(r.errore);return}carica()});
+function pdf(s,n){$('pnt').textContent=n;$('pnf').src='/pdf/'+s;$('pn').classList.add('ap')}
+const dz=$('drop');['dragenter','dragover'].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.add('su')}));['dragleave','drop'].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.remove('su')}));
+dz.addEventListener('drop',ev=>invia([...ev.dataTransfer.files]));$('fi').onchange=e=>invia([...e.target.files]);
+async function invia(F){F=F.filter(f=>/\.pdf$/i.test(f.name)||f.type=='application/pdf');if(!F.length){$('prog').textContent='nessun PDF tra i file scelti';return}
+ const l=await J('/api/lotto/nuovo',{method:'POST',body:'{}'});LOTTO=l.id;$('vista').value='lotto';const t0=Date.now();let n=0,es={};
+ for(const f of F){const r=await J('/api/carica?lotto='+l.id+'&nome='+encodeURIComponent(f.name),{method:'POST',body:f});n++;es[r.stato||'rosso']=(es[r.stato||'rosso']||0)+1;
+  const s=(Date.now()-t0)/1000,rit=s/n;$('prog').textContent=`${n} di ${F.length} · ${rit.toFixed(1)} s a fattura · restano circa ${Math.round(rit*(F.length-n))} s`}
+ const s=(Date.now()-t0)/1000;$('prog').textContent=`Fatto: ${F.length} fatture in ${s.toFixed(1)} s (${(F.length/s).toFixed(1)} al secondo) · verdi ${es.verde||0}, gialle ${es.giallo||0}, rosse ${es.rosso||0}. Fasi: invio e lettura insieme, archiviazione subito dopo ogni file.`;carica()}
+async function raw(){$('prog').textContent='leggo la cartella raw…';const t0=Date.now();const r=await J('/api/leggi-raw',{method:'POST',body:'{}'});if(r.lotto)LOTTO=r.lotto;$('prog').textContent=r.n?`Cartella raw: ${r.n} fatture nuove lette in ${((Date.now()-t0)/1000).toFixed(1)} s`:'Nella cartella raw non ci sono fatture nuove';carica()}
+async function riel(){$('prog').textContent='rileggo…';const r=await J('/api/rielabora',{method:'POST',body:'{}'});$('prog').textContent=`Rilette ${r.n} fatture in ${r.secondi} s`;$('vista').value='tutte';carica()}
+function imp(){const b=$('imp'),i=ST.impostazioni;if(b.style.display=='block'){b.style.display='none';return}b.style.display='block';
+ b.innerHTML=`<b>Regole di calcolo</b><br>Soglia bassa tensione <input id=i1 size=4 value="${i.soglia_kw_bt}"> kW · oltre la soglia, classe <select id=i2><option ${i.oltre_soglia=='BTA 6'?'selected':''}>BTA 6</option><option ${i.oltre_soglia=='MEDIA TENSIONE'?'selected':''}>MEDIA TENSIONE</option></select>
+ · media tensione da <input id=i3 size=5 value="${i.tensione_mt_v}"> V · potenza disponibile mancante = impegnata + <input id=i4 size=3 value="${i.pot_disp_percento}"> %
+ · <label><input id=i5 type=checkbox ${i.stima_consumo_parziale?'checked':''}> stima il consumo annuo se la fornitura ha meno di 12 mesi</label> <button class=p onclick="impSalva()">Salva</button><br><small class=mut>Valgono per le fatture caricate da ora; per le vecchie usa «Rileggi» dalla pagina Modelli.</small>`}
+async function impSalva(){await J('/api/impostazioni',{method:'POST',body:JSON.stringify({soglia_kw_bt:+$('i1').value,oltre_soglia:$('i2').value,tensione_mt_v:+$('i3').value,pot_disp_percento:+$('i4').value,stima_consumo_parziale:$('i5').checked})});$('imp').style.display='none';carica()}
+carica();
+</script>"""
+
+PAGINA_MODELLI = r"""<!doctype html><html lang=it><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Modelli fornitori · Realized</title>""" + STILE + r"""
+<header><h1>Modelli dei fornitori</h1><a href="/">← Fatture</a><small>Un modello dice come riconoscere un fornitore e dove si trova ogni dato nella sua fattura.</small></header>
+<main><div class=box><b>Modelli salvati</b> <button onclick="nuovo()">+ Nuovo modello vuoto</button><div id=lista></div></div>
+<div class=box id=dacl></div>
+<div id=ed class=box style="display:none"><b id=edt></b><br>
+Nome file <input id=mn size=14> Fornitore <input id=mf size=24> Variante <input id=mv size=28 placeholder="es. bolletta bimestrale 2026"><br>
+<b>Come si riconosce</b> <small class=mut>(una frase o regola per riga, devono esserci tutte: meglio la partita IVA del fornitore)</small><br><textarea id=mr rows=2 style="width:100%"></textarea>
+<b>Campi</b> <small class=mut>«dopo» = il testo che in fattura sta subito prima del valore (es. Potenza impegnata). «regola» = espressione regolare per i casi difficili.</small>
+<table><thead><tr><th>Campo</th><th>Modo</th><th>Testo prima del valore / regola</th><th>Tipo di valore</th><th>Risultato della prova</th><th></th></tr></thead><tbody id=mc></tbody></table>
+<button onclick="riga('', 'dopo', '', 'testo')">+ campo</button> Nota <input id=mnote size=60><br>
+<button onclick="prova()">Prova su tutte le fatture di questo fornitore</button><button class=p onclick="salva()">Salva il modello</button><button onclick="riel()">Rileggi le non riconosciute</button><span id=msg class=mut></span>
+<div id=pr></div>
+<div id=txw style="display:none"><b>Testo della fattura</b> <small class=mut>Seleziona con il mouse il testo che sta prima di un valore, scegli il campo e premi «usa».</small>
+<select id=cs></select><button onclick="usaSel()">usa il testo selezionato</button><pre id=tx></pre></div></div></main>
+<script>const $=id=>document.getElementById(id);let M={},CUR=null,SHA='';const STD=__CAMPI__;const TIPI=['testo','numero','data','pod','piva','email'];
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+async function J(u,o){const r=await fetch(u,o);return r.json()}
+async function carica(){const j=await J('/api/modelli');M=j.modelli;$('lista').innerHTML='<table><tr><th>Fornitore</th><th>Variante</th><th>Versione</th><th>Origine</th><th>Fatture lette</th><th></th></tr>'+Object.values(M).map(m=>`<tr><td>${esc(m.fornitore)}</td><td>${esc(m.variante)}</td><td>v${m.versione||1} ${esc(m.salvato||'')}</td><td>${m._origine=='tuo'?'modificato da te':'di base'}</td><td>${j.conteggi[m._nome]||0}</td><td><button onclick="apri('${m._nome}')">Apri</button></td></tr>`).join('')+'</table>';
+ $('dacl').innerHTML='<b>Fatture non riconosciute</b> '+(j.non_riconosciute.length?j.non_riconosciute.map(v=>`<div>${esc(v.nome_originale)} <span class=mut>${esc(v.caricato)}</span> <button onclick="daFattura('${v.sha}')">Crea un modello da questa fattura</button></div>`).join(''):'<span class=mut>nessuna</span>')}
+function riga(k,modo,val,tipo){const tr=document.createElement('tr');tr.innerHTML=`<td><input value="${esc(k)}" size=20 list=std></td><td><select><option ${modo=='dopo'?'selected':''}>dopo</option><option ${modo=='regola'?'selected':''}>regola</option></select></td><td><input value="${esc(val)}" style="width:100%"></td><td><select>${TIPI.map(t=>`<option ${t==tipo?'selected':''}>${t}</option>`).join('')}</select></td><td class=out></td><td><button onclick="this.closest('tr').remove()">✕</button></td>`;$('mc').appendChild(tr);aggCs()}
+function aggCs(){$('cs').innerHTML=[...$('mc').rows].map((r,i)=>`<option value=${i}>${esc(r.cells[0].querySelector('input').value)}</option>`).join('')}
+function mostra(m,titolo){CUR=m;$('ed').style.display='block';$('edt').textContent=titolo;$('mn').value=m._nome||'';$('mf').value=m.fornitore||'';$('mv').value=m.variante||'';$('mr').value=(m.riconosci||[]).join('\n');$('mnote').value=m.note||'';$('mc').innerHTML='';$('pr').innerHTML='';
+ for(const[k,s]of Object.entries(m.campi||{})){if(typeof s=='string')riga(k,'regola',s,'testo');else if(s.regex)riga(k,'regola',s.regex,'testo');else riga(k,'dopo',s.dopo||'',s.tipo||'testo')}
+ $('ed').scrollIntoView()}
+function apri(n){SHA='';$('txw').style.display='none';mostra(JSON.parse(JSON.stringify(M[n])),'Modifica: '+M[n].fornitore)}
+function nuovo(){SHA='';$('txw').style.display='none';mostra({campi:Object.fromEntries(STD.map(([k,t])=>[k,{dopo:'',tipo:t}]))},'Nuovo modello')}
+async function daFattura(s){SHA=s;const j=await J('/api/testo/'+s);nuovo();$('edt').textContent='Nuovo modello da: '+j.nome;$('mr').value=j.suggerimento||'';$('tx').textContent=j.testo;$('txw').style.display='block';aggCs()}
+function usaSel(){const s=String(getSelection()).trim();if(!s){alert('seleziona prima del testo nella fattura');return}const r=$('mc').rows[+$('cs').value];r.cells[1].querySelector('select').value='dopo';r.cells[2].querySelector('input').value=s}
+function leggi(){const campi={};for(const r of $('mc').rows){const k=r.cells[0].querySelector('input').value.trim(),modo=r.cells[1].querySelector('select').value,v=r.cells[2].querySelector('input').value,t=r.cells[3].querySelector('select').value;if(!k||!v.trim())continue;campi[k]=modo=='regola'?v:{dopo:v.trim(),tipo:t}}
+ return{_nome:$('mn').value.trim()||($('mf').value.split(' ')[0]||'nuovo').toLowerCase(),fornitore:$('mf').value.trim(),variante:$('mv').value.trim(),riconosci:$('mr').value.split('\n').map(x=>x.trim()).filter(Boolean),note:$('mnote').value.trim(),versione:(CUR||{}).versione||1,campi}}
+async function prova(){const m=leggi();$('msg').textContent='provo…';const j=await J('/api/modelli/prova',{method:'POST',body:JSON.stringify({modello:m,sha:SHA})});if(j.errore){$('msg').textContent=j.errore;return}
+ $('msg').textContent=`provato su ${j.risultati.length} fatture in ${j.secondi} s`;const K=Object.keys(m.campi);
+ for(const r of $('mc').rows){const k=r.cells[0].querySelector('input').value.trim();const vals=j.risultati.map(x=>x.campi[k]);const ok=vals.filter(v=>v!=null&&v!=='').length;r.cells[4].innerHTML=`<small>${ok}/${vals.length} trovati${vals.length?': '+esc(vals.slice(0,3).join(' · ')):''}</small>`}
+ $('pr').innerHTML=j.risultati.length?'<h3>Risultato per fattura</h3><div style="overflow:auto"><table><tr><th>File</th><th>Stato</th>'+K.map(k=>`<th>${esc(k)}</th>`).join('')+'<th>Note</th></tr>'+j.risultati.map(x=>`<tr><td><small>${esc(x.nome)}</small></td><td><span class="s ${x.stato}"></span></td>`+K.map(k=>`<td class="${x.campi[k]==null?'v':''}">${esc(x.campi[k])}</td>`).join('')+`<td><small>${esc(x.note.join(' · '))}</small></td></tr>`).join('')+'</table></div>':'<p>Nessuna fattura in archivio è riconosciuta da questo modello: controlla le righe di «Come si riconosce».</p>'}
+async function salva(){const m=leggi();if(!m.fornitore||!m.riconosci.length){alert('servono il nome del fornitore e almeno una riga in «Come si riconosce»');return}
+ const j=await J('/api/modelli/salva',{method:'POST',body:JSON.stringify({modello:m})});$('msg').textContent=j.errore||('salvato come '+j.nome+'.json (la versione di prima resta nello storico)');carica()}
+async function riel(){$('msg').textContent='rileggo…';const r=await J('/api/rielabora',{method:'POST',body:JSON.stringify({tutte:confirm('Rileggere TUTTE le fatture con i modelli di adesso? (Annulla = solo quelle non riconosciute)')})});$('msg').textContent=`rilette ${r.n} fatture in ${r.secondi} s`;carica()}
+carica();
+</script><datalist id=std>__STD__</datalist>"""
+
+
+def stato_pagina(cart):
+    V = FA.voci(cart); L = FA.lotti(cart)
+    per_lotto = {}
+    for l in L:
+        for v in l.get('voci', []): per_lotto.setdefault(v['sha'], []).append(l['id'])
+    out = []
+    for v in V:
+        x = {k: v.get(k) for k in ('sha', 'nome_originale', 'nome_archivio', 'stato', 'esito', 'note', 'corretti', 'caricato')}
+        x['dati'] = {k: v['dati'].get(k) for k in ('comune', 'fornitore', 'pod', 'kwh', 'kw_imp', 'kw_disp', 'tensione', 'classe', 'iva', 'via', 'civico', 'toponimo',
+                                                    'citta', 'cap', 'prov', 'numero_fattura', 'data_fattura', 'verifica')}
+        if v.get('corretti'): x['stato'] = 'giallo' if set(v['dati'].get('verifica', [])) - set(v['corretti']) else ('verde' if v.get('stato') != 'rosso' else 'rosso')
+        x['lotti'] = per_lotto.get(v['sha'], [])
+        out.append(x)
+    for l in L:     # i doppioni non sono nell'indice: si mostrano dal lotto
+        for v in l.get('voci', []):
+            if v.get('esito') == 'doppione': out.append(v | {'dati': {}, 'lotti': [l['id']], 'sha': v['sha'] + '-' + l['id']})
+    C = {c: {'pod': len(p), 'gialli': sum(1 for v in p.values() if set(v['dati'].get('verifica', [])) - set(v.get('corretti', [])))} for c, p in FA.per_comune(cart).items()}
+    import shutil
+    return {'voci': out, 'lotti': [{k: l.get(k) for k in ('id', 'inizio', 'durata', 'nota')} for l in L[:30]], 'comuni': C, 'cartella': cart,
+            'impostazioni': FE.impostazioni(cart), 'versione': VERSIONE, 'pdftotext': bool(shutil.which('pdftotext'))}
+
+
+def prova_modello(cart, m, sha=''):
+    """applica un modello (anche non salvato) alle fatture in archivio che riconosce, o a una fattura precisa"""
+    t0 = time.time(); m = dict(m); m['_nome'] = m.get('_nome') or 'prova'
+    for x in m.get('riconosci', []):
+        try: re.compile(x)
+        except re.error as e: return {'errore': f'regola di riconoscimento non valida «{x}»: {e}'}
+    imp = FE.impostazioni(cart); R = []
+    for v in FA.indice(cart).values():
+        if sha and v['sha'] != sha: continue
+        p = os.path.join(cart, v.get('archivio') or v.get('raw') or '')
+        if not os.path.isfile(p): continue
+        t = FE.testo_pdf(p)
+        if not sha and not all(re.search(x, t) for x in m.get('riconosci', [])): continue
+        campi, err = FE.applica_campi(t, m)
+        d = FE.estrai_testo(t, None, imp, modello=m)
+        R.append({'nome': v.get('nome_originale'), 'campi': campi, 'stato': d['stato'], 'note': err + d.get('note', [])})
+        if len(R) >= 200: break
+    return {'risultati': R, 'secondi': round(time.time() - t0, 1)}
+
+
+def testo_fattura(cart, sha):
+    v = FA.indice(cart).get(sha)
+    if not v: return {'errore': 'fattura non trovata'}
+    t = FE.testo_pdf(os.path.join(cart, v.get('archivio') or v.get('raw')))
+    clienti = {x['dati'].get('piva_cliente') for x in FA.indice(cart).values()} | {x['dati'].get('cf_cliente') for x in FA.indice(cart).values()}
+    piva = [p for p in dict.fromkeys(re.findall(r'(?:P\.?\s?IVA|Partita IVA)[^\d]{0,12}(\d{11})', t, re.I)) if p not in clienti]
+    sug = piva[-1] if piva else ''     # P.IVA che non è di un Comune già noto: di solito quella del fornitore, in fondo (dati societari)
+    return {'nome': v.get('nome_originale'), 'testo': t, 'suggerimento': sug}
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+
+    def _s(self, corpo, tipo='text/html; charset=utf-8', codice=200, extra=None):
+        if isinstance(corpo, str): corpo = corpo.encode()
+        self.send_response(codice); self.send_header('Content-Type', tipo); self.send_header('Content-Length', str(len(corpo)))
+        self.send_header('Cache-Control', 'no-store')
+        for k, v in (extra or {}).items(): self.send_header(k, v)
+        self.end_headers(); self.wfile.write(corpo)
+
+    def _j(self, x, codice=200): self._s(json.dumps(x, ensure_ascii=False, default=str), 'application/json; charset=utf-8', codice)
+
+    def _corpo(self):
+        n = int(self.headers.get('Content-Length') or 0)
+        if n > MAX_FILE: raise ValueError('file troppo grande')
+        return self.rfile.read(n) if n else b''
+
+    def do_GET(self):
+        cart = FE.cartella_fatture(); u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query); p = u.path
+        try:
+            if p == '/': return self._s(PAGINA)
+            if p == '/modelli':
+                return self._s(PAGINA_MODELLI.replace('__CAMPI__', json.dumps(CAMPI_STANDARD)).replace('__STD__', ''.join(f'<option value="{k}">' for k, _ in CAMPI_STANDARD)))
+            if p == '/api/stato': return self._j(stato_pagina(cart))
+            if p == '/api/modelli':
+                I = FA.indice(cart); cont = {}
+                for v in I.values(): cont[v['dati'].get('modello')] = cont.get(v['dati'].get('modello'), 0) + 1
+                nr = [{k: v.get(k) for k in ('sha', 'nome_originale', 'caricato')} for v in I.values() if not v['dati'].get('fornitore')]
+                return self._j({'modelli': FE.modelli(cart), 'conteggi': cont, 'non_riconosciute': nr})
+            if p.startswith('/api/testo/'): return self._j(testo_fattura(cart, p.rsplit('/', 1)[1]))
+            if p.startswith('/pdf/'):
+                v = FA.indice(cart).get(p.rsplit('/', 1)[1])
+                if not v: return self._s('non trovata', codice=404)
+                f = os.path.realpath(os.path.join(cart, v.get('archivio') or v.get('raw')))
+                if not f.startswith(os.path.realpath(cart)): return self._s('no', codice=403)
+                return self._s(open(f, 'rb').read(), 'application/pdf', extra={'Content-Disposition': 'inline; filename="%s"' % urllib.parse.quote(os.path.basename(f))})
+            if p == '/xlsx':
+                comune = (q.get('comune') or [''])[0]
+                out, n = FA.compila_xlsx(cart, comune)
+                return self._s(open(out, 'rb').read(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                               extra={'Content-Disposition': "attachment; filename*=UTF-8''" + urllib.parse.quote(os.path.basename(out))})
+            self._s('pagina non trovata', codice=404)
+        except Exception as e:
+            self._j({'errore': str(e)}, 500)
+
+    def do_POST(self):
+        cart = FE.cartella_fatture(); u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query); p = u.path
+        try:
+            corpo = self._corpo()
+            if p == '/api/carica':
+                lid = (q.get('lotto') or [''])[0]
+                if not re.fullmatch(r'[\dA-Za-z-]+', lid): return self._j({'errore': 'lotto non valido'}, 400)
+                if not corpo.startswith(b'%PDF'): return self._j({'stato': 'rosso', 'esito': 'non è un PDF', 'note': ['il file non è un PDF']})
+                v = FA.salva_caricato(cart, lid, (q.get('nome') or ['fattura.pdf'])[0], corpo)
+                return self._j({k: v.get(k) for k in ('sha', 'stato', 'esito', 'note', 'secondi')})
+            d = json.loads(corpo or b'{}')
+            if p == '/api/lotto/nuovo': return self._j({'id': FA.nuovo_lotto(cart, d.get('nota', ''))})
+            if p == '/api/correggi': FA.correggi(cart, d['sha'], d['campo'], d.get('valore')); return self._j({'ok': True})
+            if p == '/api/leggi-raw':
+                lid, n = FA.leggi_cartella_raw(cart); return self._j({'lotto': lid, 'n': n})
+            if p == '/api/rielabora':
+                n, s = FA.rielabora(cart, not d.get('tutte')); return self._j({'n': n, 'secondi': s})
+            if p == '/api/impostazioni':
+                imp = {k: d[k] for k in FE.IMPOSTAZIONI_BASE if k in d}
+                FE.scrivi_json(os.path.join(cart, 'impostazioni.json'), FE.impostazioni(cart) | imp); return self._j({'ok': True})
+            if p == '/api/modelli/prova': return self._j(prova_modello(cart, d.get('modello') or {}, d.get('sha') or ''))
+            if p == '/api/modelli/salva':
+                m = d.get('modello') or {}
+                for x in m.get('riconosci', []): re.compile(x)
+                for k, s in (m.get('campi') or {}).items():
+                    rx = FE.regex_campo(s)
+                    if rx: re.compile(rx)
+                return self._j({'nome': FE.salva_modello(cart, m.get('_nome') or m.get('fornitore', 'nuovo').split()[0], m)})
+            self._j({'errore': 'azione sconosciuta'}, 404)
+        except Exception as e:
+            self._j({'errore': str(e)}, 500)
+
+
+if __name__ == '__main__':
+    porta = int(sys.argv[1]) if len(sys.argv) > 1 else 9003
+    os.makedirs(FE.cartella_fatture(), exist_ok=True)
+    import piattaforma
+    piattaforma.ServerTailnet((piattaforma.BIND, porta), H).serve_forever()     # solo questo computer e la tailnet
