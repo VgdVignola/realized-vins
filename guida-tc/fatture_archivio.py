@@ -401,10 +401,14 @@ def ricalcola(out):
 
 
 # ---------------------------------------------------------------- offerte dei fornitori da proporre
-CAMPI_OFFERTA = ('nome', 'fornitore', 'tipo', 'moltiplicatore', 'alfa', 'componenti', 'quota_fissa', 'valida_dal', 'note')
+CAMPI_OFFERTA = ('nome', 'fornitore', 'tipo', 'moltiplicatore', 'alfa', 'componenti', 'quota_fissa', 'valida_dal', 'note', 'riferimento')
 
 
-def offerte(cart): return FE.leggi_json(os.path.join(cart, 'offerte.json'), {}) or {}
+def offerte(cart):
+    """fornitori di riferimento del repository + offerte salvate (queste vincono, così ogni valore resta modificabile)"""
+    R = {k: dict(v) for k, v in (FE.leggi_json(os.path.join(FE.MODELLI_BASE, 'fornitori_riferimento.json'), {}) or {}).items() if not k.startswith('_')}
+    R.update(FE.leggi_json(os.path.join(cart, 'offerte.json'), {}) or {})
+    return R
 
 
 def salva_offerta(cart, o):
@@ -418,11 +422,12 @@ def salva_offerta(cart, o):
     if o['moltiplicatore'] <= 0: raise ValueError('il moltiplicatore deve essere maggiore di 0 (es. 1 oppure 1,1)')
     o['tipo'] = 'MONORARIO' if str(o.get('tipo') or '').upper().startswith('MONO') else 'FASCE'
     oid = re.sub(r'[^a-z0-9]+', '-', o['nome'].lower()).strip('-')[:40]
+    if o.get('riferimento'): o['riferimento'] = True
     with BLOCCO:
         T = offerte(cart)
-        if oid in T:
+        if oid in T or oid in offerte(cart):
             st = FE.leggi_json(os.path.join(cart, 'offerte_storico.json'), []) or []
-            st.append({**T[oid], 'id': oid, 'sostituita_il': time.strftime('%Y-%m-%d %H:%M:%S')})
+            st.append({**(T.get(oid) or offerte(cart)[oid]), 'id': oid, 'sostituita_il': time.strftime('%Y-%m-%d %H:%M:%S')})
             FE.scrivi_json(os.path.join(cart, 'offerte_storico.json'), st)
         o['aggiornata'] = time.strftime('%Y-%m-%d %H:%M:%S'); T[oid] = o
         FE.scrivi_json(os.path.join(cart, 'offerte.json'), T)

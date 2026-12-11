@@ -1,0 +1,5 @@
+{
+ "_nota": "Fornitori di riferimento per il confronto, già pronti. Si modificano dalla pagina Offerte e PUN della 9003: la versione modificata si salva nella cartella dati e vince su questa.",
+ "econenergia": {"nome": "Econenergia", "fornitore": "Econenergia", "tipo": "FASCE", "moltiplicatore": 1.1, "alfa": 0, "componenti": 0.001, "quota_fissa": 20, "valida_dal": "2026-12", "riferimento": true,
+  "note": "PUN × 1,1 + spread 0,001 €/kWh + 20 €/mese per POD (indicazioni di Vincenzo 11/12/2026). Dispacciamento, capacità e altre voci addebitate a parte vanno aggiunte nelle componenti."}
+}
