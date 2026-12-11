@@ -1,7 +1,7 @@
 {
  "fornitore": "Optima Italia S.p.A.",
  "variante": "bolletta mensile 2026",
- "versione": 1,
+ "versione": 2,
  "riconosci": [
   "Optima Italia S\\.p\\.A",
   "07469040633"
@@ -24,5 +24,29 @@
   "consumo_da_inizio": "Consumo da inizio fornitura \\[kWh\\]\\s+kWh\\s+([\\d\\.]+)",
   "periodo_consumo_annuo": "Consumo da inizio fornitura \\[kWh\\]\\s+kWh\\s+[\\d\\.]+\\s+(dal .+?)\\s*$",
   "iva": "IVA \\((\\d+)%\\)"
+ },
+ "analisi": {
+  "mensile": "^\\s*(?P<mese>[a-z]+/\\d{4})\\s+(?P<tipo>reale|stimat\\w*)\\s+(?P<f1>[\\d\\.,]+)\\s+(?P<f2>[\\d\\.,]+)\\s+(?P<f3>[\\d\\.,]+)\\s*$",
+  "potenza_mensile": "^\\s*(?P<mese>[a-z]+/\\d{4})\\s+(?:reale|stimat\\w*)\\s+(?P<pmax>[\\d,]+)\\s*$",
+  "reattiva_euro": "Energia Reattiva\\s+[\\d,]+ €/kVarh\\s+€ ([\\d\\.,]+)",
+  "reattiva_immessa_kvarh": "Energia Reattiva Immessa\\s+kVArh\\s+([\\d\\.,]+)",
+  "periodo_fattura": "Periodi competenze:\\s*(\\w+\\.? \\d{4})",
+  "prezzo_medio_vendita": "di cui spesa per vendita energia elettrica\\s+([\\d,]+)\\s*€/kWh",
+  "non_pagato": "non pagate per\\s*\\n?.*?un importo di €\\s*([\\d\\.,]+)",
+  "prezzo": {
+   "tipo_prezzo": "Tipologia di prezzo\\s+(\\S+)",
+   "moltiplicatore": {
+    "regex": "λ\\s*=\\s*(\\d+(?:,\\d+)?)",
+    "percento": true
+   },
+   "componenti": {
+    "Spread": "Spread= ([\\d,]+)",
+    "Perdite di rete": "perdite di rete= ([\\d,]+)",
+    "Commercializzazione variabile": "commercializzazione variabile=\\s*([\\d,]+)",
+    "Dispacciamento": "Oneri di dispacciamento= ([\\d,]+)"
+   },
+   "quota_fissa_mese": "vendita (?:di )?energia elettrica\\s+([\\d,]+)\\s*€/mese",
+   "quota_potenza_rete": "kW (?:per|x) \\d+ mes[ei](?: x)?\\s+([\\d,]+)\\s*€/kW"
+  }
  }
 }

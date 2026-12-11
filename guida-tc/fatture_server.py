@@ -2,12 +2,13 @@
 Trascini un gruppo di fatture PDF nella pagina: ognuna viene riconosciuta (modello del fornitore), letta, rinominata e archiviata
 in Comune/Anno/Fornitore; per ogni Comune si scarica il modulo EE.xlsx compilato (una riga per POD, fattura più recente).
 Pagina /modelli: i modelli dei fornitori (crea, modifica, prova su tutte le fatture, versioni precedenti conservate).
+Pagina /offerte: le offerte dei fornitori da proporre (es. Econenergia) e il PUN mensile per fascia.
 Uso: python3 fatture_server.py [porta=9003]  ->  http://127.0.0.1:9003   (cartella dati: vedi fatture_estrai.cartella_fatture)"""
 import json, mimetypes, os, re, sys, time, urllib.parse
 from http.server import BaseHTTPRequestHandler
-import fatture_estrai as FE, fatture_archivio as FA
+import fatture_estrai as FE, fatture_archivio as FA, fatture_analisi as FN, aggiorna_pun_fasce as PUN
 
-VERSIONE = 'v1.1.0'
+VERSIONE = 'v1.2.0'
 MAX_FILE = 60 * 1024 * 1024
 CAMPI_STANDARD = [('numero_fattura', 'testo'), ('data_fattura', 'data'), ('cliente', 'testo'), ('piva_cliente', 'piva'), ('pec', 'email'), ('sede', 'testo'),
                   ('pod', 'pod'), ('indirizzo_fornitura', 'testo'), ('potenza_impegnata', 'numero'), ('potenza_disponibile', 'numero'), ('tensione', 'numero'),
@@ -22,11 +23,12 @@ table{border-collapse:collapse;width:100%;background:#fff}td,th{padding:5px 7px;
 td.v{background:#fff6cc}td[contenteditable]{outline:none}td[contenteditable]:focus{box-shadow:inset 0 0 0 2px #1f5fbf}td.c{background:#e5f4ea}
 .card{display:inline-block;vertical-align:top;background:#fff;border:1px solid #dde1e7;border-radius:12px;padding:10px 14px;margin:4px;min-width:200px}
 #pn{position:fixed;top:0;right:0;width:48vw;height:100vh;background:#fff;box-shadow:-4px 0 16px #0003;display:none;flex-direction:column;z-index:9}#pn.ap{display:flex}#pn iframe{flex:1;border:0}
+.avv{background:#fff6cc;border:1px solid #e0c060;border-radius:8px;padding:6px 10px}.ind{color:#5b6472}
 .box{background:#fff;border:1px solid #dde1e7;border-radius:12px;padding:10px 14px;margin:8px 0}pre{white-space:pre;overflow:auto;background:#fbfbfd;border:1px solid #e3e6eb;padding:8px;font-size:12px;max-height:60vh}
 @media(max-width:800px){#pn{width:100vw}.nasc{display:none}}</style>"""
 
 PAGINA = r"""<!doctype html><html lang=it><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Fatture energia · Realized</title>""" + STILE + r"""
-<header><h1>Fatture energia elettrica</h1><a href="/modelli">Modelli dei fornitori</a><a href="#" onclick="imp();return false">Impostazioni</a><small id=cart></small></header>
+<header><h1>Fatture energia elettrica</h1><a href="/modelli">Modelli dei fornitori</a><a href="/offerte">Offerte e PUN</a><a href="#" onclick="imp();return false">Impostazioni</a><small id=cart></small></header>
 <main><div id=drop onclick="document.getElementById('fi').click()">Trascina qui le fatture PDF (anche tante insieme) oppure tocca per sceglierle<input id=fi type=file accept=".pdf,application/pdf" multiple hidden></div>
 <div id=prog class=mut style="margin:8px 2px"></div>
 <div><button onclick="raw()">Leggi la cartella raw</button><button onclick="riel()">Rileggi le non riconosciute con i modelli di adesso</button>
@@ -45,11 +47,12 @@ const COL=[['comune'],['fornitore',0],['pod'],['kwh'],['kw_imp'],['kw_disp'],['t
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 async function J(u,o){const r=await fetch(u,o);return r.json()}
 async function carica(){const j=await J('/api/stato');V=j.voci;ST=j;if(!LOTTO)LOTTO=(j.lotti[0]||{}).id||'';$('cart').textContent='cartella: '+j.cartella+' · '+j.versione+(j.pdftotext?'':' · ATTENZIONE: manca pdftotext, lettura meno precisa');comuni(j.comuni);file(j.file);disegna()}
-async function crea(c){$('prog').textContent='creo il modulo EE di '+c+'…';const r=await J('/api/crea',{method:'POST',body:JSON.stringify({comune:c})});if(r.errore){$('prog').textContent=r.errore;return}location.href='/vedi?f='+encodeURIComponent(r.file)}
+async function crea(c,i){const o=$('of'+i)?$('of'+i).value:'';$('prog').textContent='creo il modulo EE di '+c+' (con analisi e confronto)…';const r=await J('/api/crea',{method:'POST',body:JSON.stringify({comune:c,offerta:o})});if(r.errore){$('prog').textContent=r.errore;return}location.href='/vedi?f='+encodeURIComponent(r.file)}
 function file(F){const x=F.filter(f=>f.tipo=='xlsx'),c=F.filter(f=>f.tipo=='registro'&&f.nome.startsWith('caricamento_'));
  $('file').innerHTML=(x.length?'<table><tr><th>Modulo EE</th><th>Creato</th><th></th></tr>'+x.slice(0,40).map(f=>`<tr><td>${esc(f.nome)}</td><td>${f.quando}</td><td><a href="/vedi?f=${encodeURIComponent(f.nome)}">Apri</a> · <a href="/scarica?f=${encodeURIComponent(f.nome)}">Scarica</a>${f.registro?` · <a href="/vedi?f=${encodeURIComponent(f.registro)}">Registro</a>`:''}</td></tr>`).join('')+'</table>':'<span class=mut>nessun modulo EE ancora</span>')+
  (c.length?'<p><b>Registri dei caricamenti</b><br>'+c.slice(0,15).map(f=>`<a href="/vedi?f=${encodeURIComponent(f.nome)}">${esc(f.nome.replace('caricamento_','').replace('_registro.txt',''))}</a>`).join(' · ')+'</p>':'')}
-function comuni(C){const k=Object.keys(C).sort();$('comuni').innerHTML=k.length?k.map(c=>`<div class=card><b>${esc(c)}</b><br><span class=mut>${C[c].pod} POD · ${C[c].gialli} da controllare</span><br><button class=p onclick="crea('${esc(c).replace(/'/g,"\\'")}')">Crea e apri EE.xlsx</button></div>`).join(''):'nessuna fattura ancora'}
+function comuni(C){const k=Object.keys(C).sort(),O=ST.offerte||{};const op='<option value="">confronto: nessuna offerta (copia attuale)</option>'+Object.entries(O).map(([i,o])=>`<option value="${esc(i)}">confronto: ${esc(o.nome)}</option>`).join('');
+ $('comuni').innerHTML=k.length?k.map((c,i)=>`<div class=card><b>${esc(c)}</b><br><span class=mut>${C[c].pod} POD · ${C[c].gialli} da controllare</span><br><select id=of${i} style="max-width:260px">${op}</select><br><button class=p onclick="crea('${esc(c).replace(/'/g,"\\'")}',${i})">Crea e apri EE.xlsx</button></div>`).join(''):'nessuna fattura ancora'}
 function disegna(){const v=$('vista').value,q=$('q').value.toLowerCase();let R=V;
  if(v=='lotto')R=R.filter(x=>x.lotti.includes(LOTTO));if(v=='problemi')R=R.filter(x=>x.stato!='verde');
  if(q)R=R.filter(x=>[x.dati.comune,x.dati.pod,x.dati.fornitore,x.nome_originale].join(' ').toLowerCase().includes(q));
@@ -121,7 +124,7 @@ carica();
 
 
 PAGINA_VEDI = r"""<!doctype html><html lang=it><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>__T__ · Realized</title>""" + STILE + r"""
-<style>table.x td,table.x th{border:1px solid #dde1e7;white-space:nowrap;font-size:12px}table.x th{background:#eef1f5;color:#5b6472}.sc{overflow:auto;max-height:75vh;background:#fff}td.nota{position:relative}td.nota::after{content:'';position:absolute;top:0;right:0;border:5px solid transparent;border-top-color:#d0453b;border-right-color:#d0453b}
+<style>table.x td,table.x th{border:1px solid #dde1e7;white-space:nowrap;font-size:12px}table.x th{background:#eef1f5;color:#5b6472}table.x td.lungo{white-space:normal;min-width:520px;max-width:900px}.sc{overflow:auto;max-height:75vh;background:#fff}td.nota{position:relative}td.nota::after{content:'';position:absolute;top:0;right:0;border:5px solid transparent;border-top-color:#d0453b;border-right-color:#d0453b}
 pre.reg{white-space:pre-wrap;max-height:none;font-size:13px;background:#fff}</style>
 <header><h1>__T__</h1><a href="/">← Fatture</a>__AZ__</header><main>__C__</main>"""
 
@@ -166,7 +169,7 @@ def stato_pagina(cart):
     C = {c: {'pod': len(p), 'gialli': sum(1 for v in p.values() if set(v['dati'].get('verifica', [])) - set(v.get('corretti', [])))} for c, p in FA.per_comune(cart).items()}
     import shutil
     return {'voci': out, 'lotti': [{k: l.get(k) for k in ('id', 'inizio', 'durata', 'nota')} for l in L[:30]], 'comuni': C, 'cartella': cart,
-            'impostazioni': FE.impostazioni(cart), 'versione': VERSIONE, 'file': FA.file_uscita(cart), 'pdftotext': bool(shutil.which('pdftotext'))}
+            'impostazioni': FE.impostazioni(cart), 'versione': VERSIONE, 'offerte': FA.offerte(cart), 'file': FA.file_uscita(cart), 'pdftotext': bool(shutil.which('pdftotext'))}
 
 
 def prova_modello(cart, m, sha=''):
@@ -197,6 +200,46 @@ def testo_fattura(cart, sha):
     piva = [p for p in dict.fromkeys(re.findall(r'(?:P\.?\s?IVA|Partita IVA)[^\d]{0,12}(\d{11})', t, re.I)) if p not in clienti]
     sug = piva[-1] if piva else ''     # P.IVA che non è di un Comune già noto: di solito quella del fornitore, in fondo (dati societari)
     return {'nome': v.get('nome_originale'), 'testo': t, 'suggerimento': sug}
+
+
+PAGINA_OFFERTE = r"""<!doctype html><html lang=it><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Offerte e PUN · Realized</title>""" + STILE + r"""
+<header><h1>Offerte dei fornitori e PUN</h1><a href="/">Torna alle fatture</a><a href="/modelli">Modelli dei fornitori</a></header>
+<main>
+<h2>Offerte da proporre</h2>
+<p class=mut>Qui inserisci le offerte dei fornitori (Econenergia o altri). Quando crei il modulo EE di un Comune scegli l'offerta da confrontare: va su tutti i POD,
+e nel foglio ECONENERGIA puoi cambiarla per un singolo POD. Il fornitore attuale invece si legge POD per POD dalla sua fattura, anche se lo stesso fornitore ha offerte diverse nello stesso Comune.
+Prezzo = (PUN + alfa) × moltiplicatore + componenti €/kWh, più la quota fissa €/mese. Solo la vendita, IVA esclusa.</p>
+<div id=lista class=box>nessuna offerta</div>
+<div class=box><b id=tit>Nuova offerta</b><br>
+<input id=o_nome placeholder="Nome offerta (es. Econenergia PA 2027)" size=34> <input id=o_fornitore placeholder="Fornitore" size=18>
+<select id=o_tipo><option>FASCE</option><option>MONORARIO</option></select><br>
+<label>Moltiplicatore PUN <input id=o_molt value="1" size=6></label> <small class=mut>(1 = PUN puro; 1,1 = PUN + 10% di perdite)</small><br>
+<label>Alfa €/kWh <input id=o_alfa value="0" size=8></label> <small class=mut>(sommato al PUN prima del moltiplicatore)</small><br>
+<label>Componenti €/kWh <input id=o_comp value="0" size=8></label> <small class=mut>(spread + dispacciamento + altre voci per kWh, sommate)</small><br>
+<label>Quota fissa €/mese <input id=o_qf value="0" size=8></label> <label>Valida dal <input id=o_dal placeholder="2027-01" size=8></label><br>
+<input id=o_note placeholder="Note (condizioni, durata, chi l'ha proposta)" size=70><br>
+<button class=p onclick="salva()">Salva offerta</button> <button onclick="nuova()">Svuota</button> <span id=msg class=mut></span></div>
+<h2>PUN mensile per fascia</h2>
+<p class=mut>Valori del GME (Prezzo medio di acquisto per fasce orarie). Servono a simulare i 12 mesi. Se un mese manca, il foglio usa l'ultimo disponibile e lo colora di giallo.</p>
+<div class=box><button onclick="gme()">Aggiorna dal sito del GME</button> <span id=gm class=mut></span><br>
+oppure a mano: <input id=p_m placeholder="2026-12" size=8> F1 <input id=p_1 size=7 placeholder="€/MWh"> F2 <input id=p_2 size=7> F3 <input id=p_3 size=7> <button onclick="pun()">Aggiungi mese</button> <span id=pm class=mut></span></div>
+<div id=tpun class=box></div>
+</main><script>
+const $=id=>document.getElementById(id);let O={};
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+async function J(u,o){const r=await fetch(u,o);return r.json()}
+const n=x=>x==null?'':String(x).replace('.',',');
+async function carica(){const j=await J('/api/offerte');O=j.offerte;const k=Object.keys(O);
+ $('lista').innerHTML=k.length?'<table><tr><th>Offerta</th><th>Fornitore</th><th>Tipo</th><th>Molt.</th><th>Alfa</th><th>Componenti</th><th>Quota fissa</th><th>Dal</th><th>Note</th><th></th></tr>'+k.map(i=>{const o=O[i];return `<tr><td>${esc(o.nome)}</td><td>${esc(o.fornitore)}</td><td>${o.tipo}</td><td>${n(o.moltiplicatore)}</td><td>${n(o.alfa)}</td><td>${n(o.componenti)}</td><td>${n(o.quota_fissa)}</td><td>${esc(o.valida_dal)}</td><td>${esc(o.note)}</td><td><button onclick="apri('${i}')">Modifica</button></td></tr>`}).join('')+'</table>':'<span class=mut>nessuna offerta: inseriscine una qui sotto</span>';
+ $('tpun').innerHTML='<table><tr><th>Mese</th><th>F1 €/kWh</th><th>F2 €/kWh</th><th>F3 €/kWh</th><th>Fonte</th></tr>'+Object.keys(j.pun).reverse().map(m=>{const p=j.pun[m];return `<tr><td>${m}</td><td>${n(p.F1)}</td><td>${n(p.F2)}</td><td>${n(p.F3)}</td><td>${esc(p.fonte||'')}</td></tr>`}).join('')+'</table>'}
+function apri(i){const o=O[i];$('tit').textContent='Modifica: '+o.nome+' (la versione di prima resta nello storico)';$('o_nome').value=o.nome;$('o_fornitore').value=o.fornitore||'';$('o_tipo').value=o.tipo;
+ $('o_molt').value=n(o.moltiplicatore);$('o_alfa').value=n(o.alfa);$('o_comp').value=n(o.componenti);$('o_qf').value=n(o.quota_fissa);$('o_dal').value=o.valida_dal||'';$('o_note').value=o.note||'';scrollTo(0,$('tit').offsetTop-20)}
+function nuova(){$('tit').textContent='Nuova offerta';['o_nome','o_fornitore','o_dal','o_note'].forEach(x=>$(x).value='');$('o_molt').value='1';$('o_alfa').value='0';$('o_comp').value='0';$('o_qf').value='0'}
+async function salva(){const r=await J('/api/offerte/salva',{method:'POST',body:JSON.stringify({nome:$('o_nome').value,fornitore:$('o_fornitore').value,tipo:$('o_tipo').value,moltiplicatore:$('o_molt').value,alfa:$('o_alfa').value,componenti:$('o_comp').value,quota_fissa:$('o_qf').value,valida_dal:$('o_dal').value,note:$('o_note').value})});
+ $('msg').textContent=r.errore||'offerta salvata';carica()}
+async function pun(){const r=await J('/api/pun/salva',{method:'POST',body:JSON.stringify({mese:$('p_m').value,F1:$('p_1').value,F2:$('p_2').value,F3:$('p_3').value})});$('pm').textContent=r.errore||'mese aggiunto';carica()}
+async function gme(){$('gm').textContent='leggo il sito del GME…';const r=await J('/api/pun/gme',{method:'POST',body:'{}'});$('gm').textContent=r.errore||(`mesi aggiunti: ${r.nuovi.join(', ')||'nessuno'} in ${r.secondi} s`+(r.errori.length?' · '+r.errori.join(' · '):''));carica()}
+carica()</script>"""
 
 
 class H(BaseHTTPRequestHandler):
@@ -241,6 +284,10 @@ class H(BaseHTTPRequestHandler):
                 tipo = 'text/plain; charset=utf-8' if f.endswith('.txt') else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
                 return self._s(open(f, 'rb').read(), tipo, extra={'Content-Disposition': "attachment; filename*=UTF-8''" + urllib.parse.quote(os.path.basename(f))})
             if p == '/api/file': return self._j(FA.file_uscita(cart))
+            if p == '/offerte': return self._s(PAGINA_OFFERTE)
+            if p == '/api/offerte':
+                P = FN.pun_fasce(cart)
+                return self._j({'offerte': FA.offerte(cart), 'pun': {k: P[k] for k in sorted(P)[-24:]}})
             self._s('pagina non trovata', codice=404)
         except ValueError as e:
             self._s(str(e), 'text/plain; charset=utf-8', 404)
@@ -259,7 +306,8 @@ class H(BaseHTTPRequestHandler):
                 return self._j({k: v.get(k) for k in ('sha', 'stato', 'esito', 'note', 'secondi')})
             d = json.loads(corpo or b'{}')
             if p == '/api/crea':
-                out, n, log = FA.compila_xlsx(cart, d.get('comune') or '')
+                o = FA.offerte(cart).get(d.get('offerta') or '') if d.get('offerta') else None
+                out, n, log = FA.compila_xlsx(cart, d.get('comune') or '', o)
                 return self._j({'file': os.path.basename(out), 'registro': os.path.basename(log), 'pod': n})
             m = re.fullmatch(r'/api/lotto/([\dA-Za-z-]+)/chiudi', p)
             if m:
@@ -274,6 +322,11 @@ class H(BaseHTTPRequestHandler):
             if p == '/api/impostazioni':
                 imp = {k: d[k] for k in FE.IMPOSTAZIONI_BASE if k in d}
                 FE.scrivi_json(os.path.join(cart, 'impostazioni.json'), FE.impostazioni(cart) | imp); return self._j({'ok': True})
+            if p == '/api/offerte/salva': return self._j({'id': FA.salva_offerta(cart, d)})
+            if p == '/api/pun/salva':
+                PUN.aggiungi_a_mano(cart, d.get('mese'), d.get('F1'), d.get('F2'), d.get('F3')); return self._j({'ok': True})
+            if p == '/api/pun/gme':
+                t0 = time.time(); n, e = PUN.aggiorna(cart); return self._j({'nuovi': n, 'errori': e, 'secondi': round(time.time() - t0, 1)})
             if p == '/api/modelli/prova': return self._j(prova_modello(cart, d.get('modello') or {}, d.get('sha') or ''))
             if p == '/api/modelli/salva':
                 m = d.get('modello') or {}

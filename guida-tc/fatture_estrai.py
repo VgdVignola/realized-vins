@@ -18,7 +18,6 @@ TOPONIMI = r"VIA|VIALE|PIAZZA|PIAZZALE|CORSO|CONTRADA|C\.DA|LOCALITA'?|LOCALITÀ
 TIPI = {'numero': r'([\d\.]*\d(?:,\d+)?)', 'data': r'(\d{2}/\d{2}/\d{4})', 'pod': r'(IT\d{3}E\d{8})', 'piva': r'(\d{11})',
         'email': r'(\S+@\S+)', 'testo': r'(.+?)(?:\s{2,}|$)'}
 IMPOSTAZIONI_BASE = {'soglia_kw_bt': 30, 'oltre_soglia': 'BTA 6', 'tensione_mt_v': 1000, 'pot_disp_percento': 10, 'stima_consumo_parziale': True}
-CAMPI_SPECIALI = ('consumo_mensile',)   # regola con 4 gruppi (mese, F1, F2, F3): si sommano gli ultimi 12 mesi
 CAMPI_CORREGGIBILI = ('comune', 'pod', 'kwh', 'kw_imp', 'kw_disp', 'tensione', 'fase', 'classe', 'iva', 'toponimo', 'via', 'civico', 'citta', 'cap', 'prov',
                       'numero_fattura', 'data_fattura', 'piva_cliente', 'pec')
 
@@ -112,7 +111,7 @@ def impronta(pdf):
 
 def num(s):
     if s is None: return None
-    s = str(s).strip().replace(' ', '')
+    s = str(s).strip().replace(' ', '').strip('.,;:')
     if ',' in s: s = s.replace('.', '').replace(',', '.')
     elif re.fullmatch(r'\d{1,3}(\.\d{3})+', s): s = s.replace('.', '')
     try: return float(s)
@@ -160,7 +159,6 @@ def nome_comune(cliente):
 def applica_campi(t, m):
     d, err = {}, []
     for k, spec in m['campi'].items():
-        if k in CAMPI_SPECIALI: continue
         rx = regex_campo(spec)
         if not rx: continue
         try: g = re.search(rx, t, re.M)
@@ -200,20 +198,20 @@ def estrai_testo(t, M, imp, modello=None):
                 d['kwh'] = num(d['consumo_da_inizio']) * 12 / mesi; ver.add('kwh')
                 note.append(f"consumo annuo stimato: {d['consumo_da_inizio']} kWh in {mesi} mesi riportati a 12")
     if d['kwh'] is not None: d['kwh'] = int(round(d['kwh']))
-    rx = regex_campo(m['campi'].get('consumo_mensile'))
-    if rx:     # tabella mese per mese: somma F1+F2+F3 degli ultimi 12 mesi (i più recenti, senza ripetizioni)
-        mesi = {}
-        try:
-            for g in re.finditer(rx, t, re.M):
-                if g.group(1) not in mesi and len(mesi) < 12: mesi[' '.join(g.group(1).split())] = [num(g.group(i)) or 0 for i in (2, 3, 4)]
-        except (re.error, IndexError) as e: note.append(f'consumo_mensile: regola non valida ({e})')
-        if len(mesi) == 12:
-            d['f1'], d['f2'], d['f3'] = (int(round(sum(v[i] for v in mesi.values()))) for i in range(3))
-            d['kwh_12_mesi'] = d['f1'] + d['f2'] + d['f3']
-            if d['kwh'] is None: d['kwh'] = d['kwh_12_mesi']; note.append('consumo annuo = somma degli ultimi 12 mesi della tabella mensile')
-            elif abs(d['kwh_12_mesi'] - d['kwh']) / max(d['kwh_12_mesi'], d['kwh'], 1) > 0.05:
-                ver.add('kwh'); note.append(f"consumo annuo {d['kwh']} kWh diverso dalla somma degli ultimi 12 mesi ({d['kwh_12_mesi']} kWh)")
-        elif mesi: note.append(f'tabella mensile con solo {len(mesi)} mesi: controllo del consumo annuo non possibile')
+    d['analisi'] = A = estrai_analisi(t, m)
+    note += A.pop('_errori', [])
+    mens = A.get('mensile') or {}
+    if mens:     # tabella mese per mese: somma F1+F2+F3 degli ultimi 12 mesi
+        ult = sorted(mens)[-12:]
+        tot = int(round(sum(sum(mens[k]['f'][:3]) for k in ult)))
+        if len(ult) == 12:
+            d['kwh_12_mesi'] = tot
+            if d['kwh'] is None: d['kwh'] = tot; note.append('consumo annuo = somma degli ultimi 12 mesi della tabella mensile')
+            elif abs(tot - d['kwh']) / max(tot, d['kwh'], 1) > 0.05:
+                ver.add('kwh'); note.append(f"consumo annuo {d['kwh']} kWh diverso dalla somma degli ultimi 12 mesi ({tot} kWh)")
+        elif d['kwh'] is None and imp['stima_consumo_parziale']:
+            d['kwh'] = int(round(tot * 12 / len(ult))); ver.add('kwh')
+            note.append(f'consumo annuo stimato: {tot} kWh in {len(ult)} mesi riportati a 12')
     k2 = num(d.get('consumo_annuo_controllo'))
     if k2 and d['kwh'] and abs(k2 - d['kwh']) / max(k2, d['kwh']) > 0.05:
         ver.add('kwh'); note.append(f"due consumi annui diversi in fattura: {d['kwh']} e {int(k2)} kWh (usato il primo)")
@@ -234,6 +232,109 @@ def estrai_testo(t, M, imp, modello=None):
     d['note'], d['verifica'] = note, sorted(ver)
     d['stato'] = 'rosso' if not d.get('pod') or not d['comune'] else 'giallo' if ver else 'verde'
     return d
+
+
+MESI_IT = {'gen': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'mag': 5, 'giu': 6, 'lug': 7, 'ago': 8, 'set': 9, 'ott': 10, 'nov': 11, 'dic': 12}
+
+
+def mese_iso(s):
+    """'Settembre 26', 'ottobre/2026', 'Ott. 2026', 'GIU. 2026', 'apr-26', 'Aprile 2026' -> '2026-09' (None se non si capisce)"""
+    g = re.search(r'([A-Za-zÀ-ú]{3})[A-Za-zÀ-ú]*\.?\s*[-/ ]\s*(\d{4}|\d{2})\b', str(s or ''))
+    if not g or g.group(1).lower() not in MESI_IT: return None
+    a = int(g.group(2)); a = a + 2000 if a < 100 else a
+    return f'{a}-{MESI_IT[g.group(1).lower()]:02d}'
+
+
+def _trova(rx, t, tutti=False):
+    """valore (o lista di valori) di una regola: stringa, {'regex':..}, {'valore':..}"""
+    if isinstance(rx, dict) and 'valore' in rx: return rx['valore']
+    r = rx.get('regex') if isinstance(rx, dict) else rx
+    if not r: return None
+    if tutti: return [g.group(1) for g in re.finditer(r, t, re.M)]
+    g = re.search(r, t, re.M)
+    return g.group(1) if g else None
+
+
+def estrai_analisi(t, m):
+    """dati per il foglio delle migliorie e la simulazione: consumi e potenze mese per mese, reattiva, parametri del prezzo"""
+    a = m.get('analisi') or {}; R = {'_errori': []}
+    try:
+        if a.get('mensile'):
+            M = {}
+            for g in re.finditer(a['mensile'], t, re.M):
+                k = mese_iso(g.group('mese'))
+                if not k or k in M: continue
+                gd = g.groupdict()
+                M[k] = {'f': [num(gd.get(x)) or 0 for x in ('f1', 'f2', 'f3')], 'r': [num(gd.get(x)) or 0 for x in ('r1', 'r2', 'r3')] if gd.get('r1') is not None else None,
+                        'pmax': num(gd.get('pmax')), 'stimato': bool(re.match(r'stim', gd.get('tipo') or '', re.I))}
+            R['mensile'] = M
+        if a.get('potenza_mensile'):
+            P = {}
+            for g in re.finditer(a['potenza_mensile'], t, re.M):
+                k = mese_iso(g.group('mese'))
+                if k and k not in P: P[k] = num(g.group('pmax'))
+            R['pmax_mensile'] = P
+        pm = [v['pmax'] for k, v in sorted((R.get('mensile') or {}).items())[-12:] if v.get('pmax') is not None]
+        pm += list((R.get('pmax_mensile') or {}).values())[:12]
+        if a.get('potenza_lista'):
+            x = _trova(a['potenza_lista'], t)
+            if x: pm += [num(v) for v in re.findall(r'\d+(?:,\d+)?', x)][-12:]
+        if pm:
+            R['pmax_12'] = max(pm); R['pmax_n'] = len(pm)
+            if max(pm) <= 1: R['_errori'].append('potenza massima prelevata ≤ 1 kW (arrotondata in fattura): non utile per la taratura')
+        if a.get('fasce_annue'):
+            g = re.search(a['fasce_annue'], t, re.M)
+            if g: R['fasce_annue'] = [num(g.group(i)) for i in (1, 2, 3)]
+        if a.get('cosfi_lista'):
+            v = [num(x) for g in re.finditer(a['cosfi_lista'], t, re.M) for x in g.groups() if x and x != '-']
+            v = [x for x in v if x and 0 < x <= 1]
+            if v: R['cosfi'] = round(sum(v) / len(v), 3)
+        for k in ('reattiva_euro', 'reattiva_immessa_kvarh', 'reattiva_periodo_kvarh', 'kwh_periodo', 'prezzo_medio_vendita'):
+            if a.get(k): R[k] = num(_trova(a[k], t))
+        if a.get('periodo_fattura'):
+            p = _trova(a['periodo_fattura'], t) or ''
+            R['mesi_fattura'] = sorted({x for x in (mese_iso(y) for y in re.split(r'\s*[-/]\s*(?=[A-Za-z])', p)) if x})
+            R['periodo_fattura'] = p
+        if a.get('non_pagato'):
+            x = _trova(a['non_pagato'], t)
+            if x: R['non_pagato'] = num(x) if re.search(r'\d', x) else x
+        if R.get('reattiva_periodo_kvarh') is not None and R.get('kwh_periodo'):
+            R['cosfi'] = round(R['kwh_periodo'] / ((R['kwh_periodo'] ** 2 + R['reattiva_periodo_kvarh'] ** 2) ** 0.5), 3)
+        mens = R.get('mensile') or {}
+        if 'cosfi' not in R and mens and all(v.get('r') for v in mens.values()):
+            ult = sorted(mens)[-12:]; P_ = sum(sum(mens[k]['f']) for k in ult); Q_ = sum(sum(mens[k]['r']) for k in ult)
+            if P_: R['cosfi'] = round(P_ / ((P_ ** 2 + Q_ ** 2) ** 0.5), 3); R['reattiva_12_kvarh'] = Q_
+        pz = a.get('prezzo') or {}
+        if pz:
+            Z = {'componenti': {}}
+            tp = _trova(pz.get('tipo_prezzo'), t) or ''
+            Z['tipo'] = 'MONORARIO' if re.search(r'monorar|F0', tp, re.I) else 'FASCE'
+            Z['tipo_letto'] = tp
+            mo = pz.get('moltiplicatore') or {'valore': 1}
+            v = num(_trova(mo, t)) if not isinstance(_trova(mo, t), (int, float)) else _trova(mo, t)
+            if v is not None:
+                if isinstance(mo, dict) and mo.get('percento'): v = 1 + v / 100
+                elif isinstance(mo, dict) and mo.get('piu_uno'): v = 1 + v
+            Z['moltiplicatore'] = v
+            al = pz.get('alfa')
+            Z['alfa'] = (num(_trova(al, t)) or 0) if al else 0
+            for nome, rx in (pz.get('componenti') or {}).items():
+                if isinstance(rx, dict) and rx.get('somma_blocco'):
+                    b = _trova(rx, t); Z['componenti'][nome] = round(sum(num(x) for x in re.findall(r'(?<![\d,])\d+,\d{6}(?!\d)', b or '')), 6) if b else None
+                else:
+                    # più mesi in fattura: vale l'ultimo valore (quello in corso); se i valori sono molto diversi si segnala
+                    vs = [num(x) for x in _trova(rx, t, tutti=True) or [] if num(x) is not None]
+                    Z['componenti'][nome] = vs[-1] if vs else None
+                    if len(vs) > 1 and min(vs) > 0 and max(vs) / min(vs) > 5:
+                        R['_errori'].append(f"{nome}: valori molto diversi tra i mesi della fattura ({', '.join(str(x) for x in vs)}), usato l'ultimo ({vs[-1]})")
+            Z['quota_fissa_mese'] = num(_trova(pz.get('quota_fissa_mese'), t))
+            Z['quota_potenza_rete'] = num(_trova(pz.get('quota_potenza_rete'), t))
+            R['prezzo'] = Z
+            manc = [k for k, x in Z['componenti'].items() if x is None] + [k for k in ('moltiplicatore', 'quota_fissa_mese') if Z.get(k) is None]
+            if manc: R['_errori'].append('parametri del prezzo non trovati: ' + ', '.join(manc))
+    except (re.error, IndexError, KeyError) as e:
+        R['_errori'].append(f'regola di analisi non valida ({e})')
+    return R
 
 
 def nome_archivio(d):

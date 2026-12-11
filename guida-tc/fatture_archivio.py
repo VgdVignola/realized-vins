@@ -15,6 +15,7 @@ import openpyxl
 from openpyxl.comments import Comment
 from openpyxl.styles import PatternFill
 import fatture_estrai as FE
+import fatture_analisi as FA
 
 GIALLO = PatternFill('solid', fgColor='FFF2A8')
 BLOCCO = threading.Lock()
@@ -172,7 +173,7 @@ def modello_xlsx(cart):
     return p if os.path.isfile(p) else os.path.join(FE.MODELLI_BASE, 'EE.xlsx')
 
 
-def compila_xlsx(cart, comune):
+def compila_xlsx(cart, comune, offerta=None):
     """compila il modulo EE per un Comune: una riga per POD (la fattura più recente), righe aggiunte oltre le 41 del modello"""
     t0 = time.time(); tutti = per_comune(cart).get(comune)
     if not tutti: raise ValueError('nessuna fattura letta per ' + comune)
@@ -214,10 +215,21 @@ def compila_xlsx(cart, comune):
         c.append([d.get('pod'), d.get('fornitore'), d.get('numero_fattura'), d.get('data_fattura'), d.get('periodo_consumo_annuo'), v.get('nome_originale'),
                   v.get('archivio'), f"{d.get('modello')} v{d.get('modello_versione')}", ', '.join(v.get('corretti', [])), '; '.join(d.get('note') or [])])
     for k, w in zip('ABCDEFGHIJ', (17, 22, 16, 12, 30, 40, 60, 14, 18, 70)): c.column_dimensions[k].width = w
+    for v in righe:     # fatture lette prima dell'analisi: si rilegge il PDF archiviato
+        pdf = os.path.join(cart, v.get('archivio') or '')
+        if 'analisi' not in v['dati'] and v.get('archivio') and os.path.isfile(pdf):
+            m = FE.modelli(cart).get(v['dati'].get('modello'))
+            if m: v['dati']['analisi'] = FE.estrai_analisi(FE.testo_pdf(pdf), m)
+    try:
+        anom, finestra = FA.aggiungi_fogli(wb, comune, righe, cart, offerta)
+    except Exception as e:      # i fogli di analisi non devono bloccare il modulo EE
+        anom, finestra = {'-': [f'fogli di analisi non creati: {e}']}, []
+    wb.move_sheet('CONTROLLO', offset=len(wb.sheetnames))
     os.makedirs(percorsi(cart)['uscita'], exist_ok=True)
     out = os.path.join(percorsi(cart)['uscita'], f"EE_{re.sub(r'[^A-Za-z0-9]+', '_', comune)}_{time.strftime('%Y%m%d-%H%M%S')}.xlsx")
     wb.save(out)
-    log = log_xlsx(cart, comune, righe, out, max(extra, 0), time.time() - t0)
+    ricalcola(out)
+    log = log_xlsx(cart, comune, righe, out, max(extra, 0), time.time() - t0, anom, finestra, offerta)
     return out, len(righe), log
 
 
@@ -230,7 +242,7 @@ def _fmt(n, dec=0):
     return f'{n:,.{dec}f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
 
 
-def log_xlsx(cart, comune, righe, out, extra, durata):
+def log_xlsx(cart, comune, righe, out, extra, durata, anom=None, finestra=None, offerta=None):
     """registro dell'estrazione accanto al file xlsx: stato di salute, numeri, errori, criticità, dettaglio per POD"""
     V = [v for v in voci(cart) if (v['dati'].get('comune') or '') == comune]
     usate = {v['sha'] for v in righe}
@@ -273,6 +285,12 @@ def log_xlsx(cart, comune, righe, out, extra, durata):
     L += ['', 'DATI CHE MANCANO NEL MODULO'] + ([f'  - {k}: {n} righe' for k, n in mancanti.items()] or ['  nessuno']) + ['  - CIG: non è nelle fatture, va inserito a mano']
     corr = [(v['dati'].get('pod'), k, v['dati'].get(k)) for v in righe for k in v.get('corretti', [])]
     L += ['', 'CORREZIONI A MANO'] + ([f'  - {p}: {k} = {x}' for p, k, x in corr] or ['  nessuna'])
+    na = sum(len(a) for a in (anom or {}).values())
+    L += ['', f'FOGLI DI ANALISI (LEGENDA, MIGLIORIE, ATTUALE, ECONENERGIA, CONFRONTO, RELAZIONI, CALCOLI)',
+          f'  Periodo simulato .......... ' + (f'{finestra[0]} → {finestra[-1]} (12 mesi)' if finestra else 'non creato'),
+          f'  Offerta confrontata ....... ' + ((offerta or {}).get('nome') or 'nessuna: ECONENERGIA è copia del fornitore attuale'),
+          f'  Mesi di consumo stimati ... ' + str(sum(1 for v in righe for m in FA.mesi_pod(v['dati'], finestra or []).values() if m[2])) + f' su {len(righe) * len(finestra or [])}',
+          f'  Anomalie .................. {na}'] + [f'  - {p}: {a}' for p, A in (anom or {}).items() for a in A]
     L += ['', 'FATTURE PIÙ VECCHIE NON USATE'] + ([f'  - {v["dati"].get("pod")}: {v.get("nome_originale")} del {v["dati"].get("data_fattura")}' for v in vecchie] or ['  nessuna'])
     L += ['', 'DETTAGLIO PER POD', f'  {"POD":15} {"stato":7} {"fornitore":22} {"n. fattura":16} {"data":10} {"kWh anno":>9} {"kW imp":>7} {"classe":14} file in archivio']
     for v in righe:
@@ -317,6 +335,51 @@ def log_lotto(cart, lid):
     return p
 
 
+def ricalcola(out):
+    """copia con i valori delle formule calcolati da LibreOffice (serve solo alla pagina /vedi; il file da scaricare resta quello con le formule)"""
+    so = shutil.which('soffice') or shutil.which('libreoffice')
+    if not so: return None
+    d = os.path.join(os.path.dirname(out), '.calcolati'); os.makedirs(d, exist_ok=True)
+    try:
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as prof:
+            subprocess.run([so, f'-env:UserInstallation=file://{prof}', '--headless', '--calc', '--convert-to', 'xlsx', '--outdir', d, out],
+                           capture_output=True, timeout=180)
+        p = os.path.join(d, os.path.basename(out))
+        return p if os.path.isfile(p) else None
+    except Exception:
+        return None
+
+
+# ---------------------------------------------------------------- offerte dei fornitori da proporre
+CAMPI_OFFERTA = ('nome', 'fornitore', 'tipo', 'moltiplicatore', 'alfa', 'componenti', 'quota_fissa', 'valida_dal', 'note')
+
+
+def offerte(cart): return FE.leggi_json(os.path.join(cart, 'offerte.json'), {}) or {}
+
+
+def salva_offerta(cart, o):
+    """aggiunge o aggiorna un'offerta; la versione precedente resta in offerte_storico.json (i dati si aggiungono)"""
+    o = {k: o.get(k) for k in CAMPI_OFFERTA}
+    if not (o.get('nome') or '').strip(): raise ValueError('manca il nome dell\'offerta')
+    for k in ('moltiplicatore', 'alfa', 'componenti', 'quota_fissa'):
+        x = o.get(k); x = FE.num(x) if isinstance(x, str) else x
+        if x is None and k != 'alfa' and k != 'quota_fissa': raise ValueError(f'valore non valido: {k}')
+        o[k] = x or 0
+    if o['moltiplicatore'] <= 0: raise ValueError('il moltiplicatore deve essere maggiore di 0 (es. 1 oppure 1,1)')
+    o['tipo'] = 'MONORARIO' if str(o.get('tipo') or '').upper().startswith('MONO') else 'FASCE'
+    oid = re.sub(r'[^a-z0-9]+', '-', o['nome'].lower()).strip('-')[:40]
+    with BLOCCO:
+        T = offerte(cart)
+        if oid in T:
+            st = FE.leggi_json(os.path.join(cart, 'offerte_storico.json'), []) or []
+            st.append({**T[oid], 'id': oid, 'sostituita_il': time.strftime('%Y-%m-%d %H:%M:%S')})
+            FE.scrivi_json(os.path.join(cart, 'offerte_storico.json'), st)
+        o['aggiornata'] = time.strftime('%Y-%m-%d %H:%M:%S'); T[oid] = o
+        FE.scrivi_json(os.path.join(cart, 'offerte.json'), T)
+    return oid
+
+
 def file_uscita(cart):
     """xlsx e registri creati, dal più recente"""
     d = percorsi(cart)['uscita']
@@ -340,20 +403,27 @@ def percorso_uscita(cart, nome):
 def xlsx_html(p):
     """il file xlsx come tabelle HTML (un foglio per tabella), con celle gialle e commenti"""
     import html
-    wb = openpyxl.load_workbook(p); out = []
-    for ws in wb.worksheets:
+    calc = os.path.join(os.path.dirname(p), '.calcolati', os.path.basename(p))
+    ok = os.path.isfile(calc) and os.path.getmtime(calc) >= os.path.getmtime(p) - 5
+    wb = openpyxl.load_workbook(calc if ok else p, data_only=ok); out = []
+    out.append('<p class=ind>Fogli: ' + ' · '.join(f'<a href="#f{i}">{html.escape(w.title)}</a>' for i, w in enumerate(wb.worksheets)) + '</p>')
+    if not ok: out.append('<p class=avv>LibreOffice non è installato sul server: qui si vedono le formule, non i risultati. Scarica il file e aprilo con Excel.</p>')
+    out.append('<p class=ind>I grafici si vedono aprendo il file con Excel.</p>')
+    for i, ws in enumerate(wb.worksheets):
         righe = []
         for r in ws.iter_rows(min_row=1, max_row=ws.max_row, min_col=1, max_col=ws.max_column):
-            if all(c.value in (None, '') for c in r if c.column != 2): continue     # righe vuote del modulo (solo il numero progressivo)
+            if ws.title == 'LUCE' and all(c.value in (None, '') for c in r if c.column != 2): continue     # righe vuote del modulo (solo il numero progressivo)
+            if all(c.value in (None, '') for c in r): continue
             celle = []
             for c in r:
                 v = c.value
-                if isinstance(v, float) and c.number_format.endswith('%'): v = f'{v * 100:g}%'
-                elif isinstance(v, float): v = f'{v:g}'.replace('.', ',')
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and c.number_format.endswith('%'): v = f'{v * 100:.1f}%'.replace('.', ',')
+                elif isinstance(v, float): v = (f'{v:,.2f}' if abs(v) >= 100 else f'{v:.6g}').replace(',', 'X').replace('.', ',').replace('X', '.')
                 col = c.fill.fgColor.rgb if c.fill and c.fill.fill_type == 'solid' and isinstance(c.fill.fgColor.rgb, str) else ''
                 st = f' style="background:#{col[-6:]}"' if col and col[-6:] not in ('000000', 'FFFFFF') else ''
                 tit = f' title="{html.escape(c.comment.text)}" class=nota' if c.comment else ''
-                celle.append(f'<td{st}{tit}>{html.escape("" if v is None else str(v))}</td>')
+                lg = ' class=lungo' if isinstance(v, str) and len(v) > 90 and not tit else ''
+                celle.append(f'<td{st}{tit}{lg}>{html.escape("" if v is None else str(v))}</td>')
             righe.append(f'<tr><th>{r[0].row}</th>' + ''.join(celle) + '</tr>')
-        out.append(f'<h3>Foglio {html.escape(ws.title)}</h3><div class=sc><table class=x>' + ''.join(righe) + '</table></div>')
+        out.append(f'<h3 id="f{i}">Foglio {html.escape(ws.title)}</h3><div class=sc><table class=x>' + ''.join(righe) + '</table></div>')
     return ''.join(out)

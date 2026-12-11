@@ -7,7 +7,7 @@ R="$HOME/Hermes/Realized - VinS"; G="$R/guida-tc"; K="$G/server-windows"
 echo "== 1. pacchetti di sistema"
 sudo apt update
 sudo apt install -y python3-venv python3-pip python3-dev git rsync lsof curl wget unzip ffmpeg pandoc exiftool fonts-dejavu fonts-liberation \
-  libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libffi-dev libxml2-dev libxslt1-dev build-essential sqlite3 xdg-utils openssh-server poppler-utils
+  libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libffi-dev libxml2-dev libxslt1-dev build-essential sqlite3 xdg-utils openssh-server poppler-utils libreoffice-calc-nogui
 if ! command -v google-chrome-stable >/dev/null; then
   wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && sudo apt install -y /tmp/chrome.deb
 fi

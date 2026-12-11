@@ -1,12 +1,14 @@
 #!/bin/bash
 # SUL SERVER (Ubuntu/WSL), UNA VOLTA SOLA: attiva la porta 9003 (fatture energia, fatture_server.py).
 #   bash ~/Hermes/"Realized - VinS"/guida-tc/server-windows/attiva_9003.sh
-# Cosa fa: installa pdftotext (poppler-utils), crea il servizio vins-9003, permette all'aggiornamento automatico di riavviarlo
+# Cosa fa: installa pdftotext (poppler-utils) e LibreOffice Calc, crea il servizio vins-9003, permette all'aggiornamento automatico di riavviarlo
 # (file a parte /etc/sudoers.d/vins-9003, quello esistente non si tocca), apre la 9003 alla tailnet con tailscale serve di Windows
 # e copia il guardiano aggiornato in C:\Realized. Si può rilanciare senza danni.
 set -u
 G="$HOME/Hermes/Realized - VinS/guida-tc"; K="$G/server-windows"
 echo "1. pdftotext"; sudo apt-get install -y -qq poppler-utils >/dev/null && echo "   ok: $(pdftotext -v 2>&1 | head -1)"
+echo "1b. LibreOffice Calc senza grafica (calcola le formule per vedere l'xlsx nella pagina; ~300 MB, una volta sola)"
+(sudo apt-get install -y -qq libreoffice-calc-nogui >/dev/null 2>&1 || sudo apt-get install -y -qq libreoffice-calc >/dev/null) && echo "   ok: $(soffice --version 2>/dev/null | head -1)" || echo "   NON installato: la pagina mostrerà le formule, il file xlsx funziona lo stesso"
 echo "2. servizio vins-9003"
 sed "s#__UTENTE__#$USER#g; s#__G__#$G#g" "$K/systemd/vins-9003.service" | sudo tee /etc/systemd/system/vins-9003.service >/dev/null
 echo "$USER ALL=(root) NOPASSWD: /usr/bin/systemctl restart vins-9003" | sudo tee /etc/sudoers.d/vins-9003 >/dev/null; sudo chmod 440 /etc/sudoers.d/vins-9003
