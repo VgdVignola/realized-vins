@@ -228,9 +228,58 @@ def compila_xlsx(cart, comune, offerta=None):
     os.makedirs(percorsi(cart)['uscita'], exist_ok=True)
     out = os.path.join(percorsi(cart)['uscita'], f"EE_{re.sub(r'[^A-Za-z0-9]+', '_', comune)}_{time.strftime('%Y%m%d-%H%M%S')}.xlsx")
     wb.save(out)
-    ricalcola(out)
-    log = log_xlsx(cart, comune, righe, out, max(extra, 0), time.time() - t0, anom, finestra, offerta)
+    calc = ricalcola(out)
+    log, salute = log_xlsx(cart, comune, righe, out, max(extra, 0), time.time() - t0, anom, finestra, offerta)
+    registra_attivita(cart, comune, righe, out, log, salute, anom, finestra, offerta, calc, time.time() - t0)
     return out, len(righe), log
+
+
+# ---------------------------------------------------------------- archivio delle attività (un elemento per ogni modulo EE creato)
+def attivita(cart): return FE.leggi_json(os.path.join(cart, 'attivita.json'), []) or []
+
+
+def registra_attivita(cart, comune, righe, out, log, salute, anom, finestra, offerta, calc, durata):
+    """aggiunge una riga all'archivio delle attività (non cancella né riscrive le precedenti)"""
+    tot = {}
+    if calc:        # totali del foglio CONFRONTO, calcolati da LibreOffice
+        try:
+            ws = openpyxl.load_workbook(calc, data_only=True, read_only=True)['CONFRONTO']
+            for r in ws.iter_rows(min_row=5, max_row=5 + len(righe) + 2, min_col=2, max_col=12, values_only=True):
+                if r[0] == 'TOTALE': tot = {'kwh_12': r[2], 'costo_attuale': r[3], 'costo_offerta': r[4], 'differenza': r[5], 'differenza_iva': r[10]}
+        except Exception:
+            pass
+    D = [v['dati'] for v in righe]; forn = {}
+    for d in D: forn[d.get('fornitore') or '?'] = forn.get(d.get('fornitore') or '?', 0) + 1
+    date = sorted(d.get('data_iso') for d in D if d.get('data_iso'))
+    e = {'quando': time.strftime('%Y-%m-%d %H:%M:%S'), 'comune': comune, 'file': os.path.basename(out), 'registro': os.path.basename(log),
+         'pod': len(righe), 'fornitori': ', '.join(f'{k} ({n})' for k, n in forn.items()),
+         'fatture_dal': date[0] if date else '', 'fatture_al': date[-1] if date else '',
+         'periodo': f'{finestra[0]} → {finestra[-1]}' if finestra else '', 'kwh_anno': round(sum(d.get('kwh') or 0 for d in D)),
+         'kw_impegnati': round(sum(d.get('kw_imp') or 0 for d in D), 1), 'offerta': (offerta or {}).get('nome') or '',
+         'salute': salute, 'anomalie': sum(len(a) for a in (anom or {}).values()), 'secondi': round(durata, 1),
+         'non_pagato': any((d.get('analisi') or {}).get('non_pagato') for d in D)} | {k: (round(v, 2) if isinstance(v, (int, float)) else v) for k, v in tot.items()}
+    with BLOCCO:
+        A = attivita(cart); A.append(e); FE.scrivi_json(os.path.join(cart, 'attivita.json'), A)
+    return e
+
+
+def attivita_xlsx(cart):
+    """l'archivio delle attività in un file xlsx (uscita/archivio_attivita_<data>.xlsx)"""
+    from openpyxl.styles import Font
+    A = sorted(attivita(cart), key=lambda x: x['quando'], reverse=True)
+    wb = openpyxl.Workbook(); ws = wb.active; ws.title = 'ATTIVITA'
+    col = [('quando', 'Creato il'), ('comune', 'Comune'), ('pod', 'POD'), ('fornitori', 'Fornitori'), ('fatture_dal', 'Fatture dal'), ('fatture_al', 'Fatture al'),
+           ('periodo', 'Periodo simulato'), ('kwh_anno', 'kWh anno'), ('kw_impegnati', 'kW impegnati'), ('offerta', 'Offerta confrontata'),
+           ('costo_attuale', 'Costo vendita attuale 12 mesi €'), ('costo_offerta', 'Costo vendita offerta 12 mesi €'), ('differenza', 'Differenza € (simulazione)'),
+           ('salute', 'Stato'), ('anomalie', 'Anomalie'), ('non_pagato', 'Importi non pagati'), ('file', 'File xlsx'), ('registro', 'Registro')]
+    ws.append([t for _, t in col])
+    for c in ws[1]: c.font = Font(bold=True)
+    for e in A: ws.append([('sì' if e.get(k) else '') if k == 'non_pagato' else e.get(k) for k, _ in col])
+    for i, w in enumerate((17, 20, 6, 30, 11, 11, 18, 10, 10, 26, 14, 14, 14, 11, 9, 9, 40, 44)): ws.column_dimensions[openpyxl.utils.get_column_letter(i + 1)].width = w
+    ws.freeze_panes = 'C2'
+    os.makedirs(percorsi(cart)['uscita'], exist_ok=True)
+    out = os.path.join(percorsi(cart)['uscita'], f"archivio_attivita_{time.strftime('%Y%m%d-%H%M%S')}.xlsx")
+    wb.save(out); return out
 
 
 SALUTE = {'ok': 'BUONA: nessun errore, nessun dato da controllare', 'attenzione': 'DA CONTROLLARE: ci sono dati stimati, mancanti o doppioni',
@@ -299,7 +348,7 @@ def log_xlsx(cart, comune, righe, out, extra, durata, anom=None, finestra=None, 
                  f'{_fmt(d.get("kwh")):>9} {_fmt(d.get("kw_imp"), 1):>7} {d.get("classe") or "":14} {v.get("archivio")}')
     p = out[:-5] + '_registro.txt'
     with open(p, 'w', encoding='utf-8') as f: f.write('\n'.join(L) + '\n')
-    return p
+    return p, salute
 
 
 def log_lotto(cart, lid):
@@ -386,7 +435,7 @@ def file_uscita(cart):
     if not os.path.isdir(d): return []
     R = []
     for f in os.listdir(d):
-        if not f.endswith(('.xlsx', '_registro.txt')): continue
+        if not f.endswith(('.xlsx', '_registro.txt')) or f.startswith('archivio_attivita_'): continue
         st = os.stat(os.path.join(d, f))
         R.append({'nome': f, 'tipo': 'xlsx' if f.endswith('.xlsx') else 'registro', 'quando': time.strftime('%d/%m/%Y %H:%M', time.localtime(st.st_mtime)),
                   'kb': round(st.st_size / 1024), 't': st.st_mtime,
