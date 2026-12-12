@@ -1,48 +1,49 @@
 {
- "fornitore": "Enel Energia S.p.A.",
- "variante": "bolletta sintetica bimestrale 2026",
- "versione": 2,
- "riconosci": [
-  "Enel Energia S\\.p\\.A\\.",
-  "15844561009"
- ],
- "campi": {
-  "numero_fattura": "fattura elettronica n\\.\\s*(\\d+)",
-  "data_fattura": "fattura elettronica n\\.\\s*\\d+\\s+del\\s+(\\d{2}/\\d{2}/\\d{4})",
-  "cliente": "Gentile\\s+(.+?),",
-  "piva_cliente": "Codice Fiscale\\s+Partita IVA\\s+N° Cliente\\s*\\n\\s*\\d+\\s+(\\d{11})",
-  "pec": "^\\s*(\\S+@\\S+)\\s{2,}",
-  "pod": "^\\s*(IT\\d{3}E\\d{8})\\s{2,}[\\d,]+\\s*kW",
-  "indirizzo_fornitura": "^\\s*IT\\d{3}E\\d{8}\\s{2,}[\\d,]+\\s*kW\\s{2,}(.+?)\\s*$",
-  "potenza_impegnata": "^\\s*IT\\d{3}E\\d{8}\\s{2,}([\\d,]+)\\s*kW",
-  "potenza_disponibile": "Potenza disponibile:\\s*([\\d,]+)\\s*kW",
-  "tipologia": "Tipologia cliente:\\s*(.+?)\\s{2,}",
-  "tensione": "Tensione di fornitura:\\s*(\\d+)\\s*V",
-  "consumo_annuo": "Tot\\. consumo\\s*\\n.*?([\\d\\.]+)\\s*kWh\\s*$",
-  "periodo_consumo_annuo": "Consumo annuo \\((dal .+?)\\)",
-  "iva": "IVA Scissione Pagamenti\\s+(\\d+)%"
- },
- "analisi": {
-  "fasce_annue": "F1\\s+F2\\s+F3\\s+Tot\\. consumo\\s*\\n\\s*([\\d\\.]+) kWh\\s+([\\d\\.]+) kWh\\s+([\\d\\.]+) kWh",
-  "reattiva_periodo_kvarh": "Consumo rilevato reattiva[\\s\\S]{0,500}?\\d+ kVarh\\s+\\d+ kVarh\\s+\\d+ kVarh\\s+([\\d\\.]+) kVarh",
-  "kwh_periodo": "Consumo fatturato \\(dal[\\s\\S]{0,400}?[\\d\\.]+ kWh\\s+[\\d\\.]+ kWh\\s+[\\d\\.]+ kWh\\s+([\\d\\.]+) kWh",
-  "periodo_fattura": "Periodo (\\w{3}\\. \\d{4} - \\w{3}\\. \\d{4})",
-  "prezzo_medio_vendita": "vendita di energia elettrica\\s+([\\d,]+)\\s*€/kWh",
-  "prezzo": {
-   "tipo_prezzo": "Tipologia prezzo:\\s*(\\S+)",
-   "moltiplicatore": {
-    "regex": "Perdite = ([\\d,]+)",
-    "piu_uno": true
-   },
-   "alfa": {
-    "regex": "Alfa = ([\\d,]+)"
-   },
-   "componenti": {
-    "Dispacciamento (media dei mesi)": "Dispacciamento = ([\\d,]+)",
-    "Sbilanciamento (media dei mesi)": "Sbilanciamento = ([\\d,]+)"
-   },
-   "quota_fissa_mese": "vendita (?:di )?energia elettrica\\s+([\\d,]+)\\s*€/mese",
-   "quota_potenza_rete": "kW (?:per|x) \\d+ mes[ei](?: x)?\\s+([\\d,]+)\\s*€/kW"
+  "fornitore": "Enel Energia S.p.A.",
+  "variante": "bolletta sintetica bimestrale 2026",
+  "versione": 3,
+  "riconosci": [
+    "Enel Energia S\\.p\\.A\\.",
+    "15844561009"
+  ],
+  "campi": {
+    "numero_fattura": "fattura elettronica n\\.\\s*(\\d+)",
+    "data_fattura": "fattura elettronica n\\.\\s*\\d+\\s+del\\s+(\\d{2}/\\d{2}/\\d{4})",
+    "cliente": "Gentile\\s+(.+?),",
+    "piva_cliente": "Codice Fiscale\\s+Partita IVA\\s+N° Cliente\\s*\\n\\s*\\d+\\s+(\\d{11})",
+    "pec": "^\\s*(\\S+@\\S+)\\s{2,}",
+    "pod": "^\\s*(IT\\d{3}E\\d{8})\\s{2,}[\\d,]+\\s*kW",
+    "indirizzo_fornitura": "^\\s*IT\\d{3}E\\d{8}\\s{2,}[\\d,]+\\s*kW\\s{2,}(.+?)\\s*$",
+    "potenza_impegnata": "^\\s*IT\\d{3}E\\d{8}\\s{2,}([\\d,]+)\\s*kW",
+    "potenza_disponibile": "Potenza disponibile:\\s*([\\d,]+)\\s*kW",
+    "tipologia": "Tipologia cliente:\\s*(.+?)\\s{2,}",
+    "tensione": "Tensione di fornitura:\\s*(\\d+)\\s*V",
+    "consumo_annuo": "Tot\\. consumo\\s*\\n.*?([\\d\\.]+)\\s*kWh\\s*$",
+    "periodo_consumo_annuo": "Consumo annuo \\((dal .+?)\\)",
+    "iva": "IVA Scissione Pagamenti\\s+(\\d+)%"
+  },
+  "analisi": {
+    "fasce_annue": "F1\\s+F2\\s+F3\\s+Tot\\. consumo\\s*\\n\\s*([\\d\\.]+) kWh\\s+([\\d\\.]+) kWh\\s+([\\d\\.]+) kWh",
+    "reattiva_periodo_kvarh": "Consumo rilevato reattiva[\\s\\S]{0,500}?\\d+ kVarh\\s+\\d+ kVarh\\s+\\d+ kVarh\\s+([\\d\\.]+) kVarh",
+    "kwh_periodo": "Consumo fatturato \\(dal[\\s\\S]{0,400}?[\\d\\.]+ kWh\\s+[\\d\\.]+ kWh\\s+[\\d\\.]+ kWh\\s+([\\d\\.]+) kWh",
+    "periodo_fattura": "Periodo (\\w{3}\\. \\d{4} - \\w{3}\\. \\d{4})",
+    "prezzo_medio_vendita": "vendita di energia elettrica\\s+([\\d,]+)\\s*€/kWh",
+    "prezzo": {
+      "tipo_prezzo": "Tipologia prezzo:\\s*(\\S+)",
+      "moltiplicatore": {
+        "regex": "Perdite = ([\\d,]+)",
+        "piu_uno": true
+      },
+      "alfa": {
+        "regex": "Alfa = ([\\d,]+)"
+      },
+      "componenti": {
+        "Dispacciamento (media dei mesi)": "Dispacciamento = ([\\d,]+)",
+        "Sbilanciamento (media dei mesi)": "Sbilanciamento = ([\\d,]+)"
+      },
+      "quota_fissa_mese": "vendita (?:di )?energia elettrica\\s+([\\d,]+)\\s*€/mese",
+      "quota_potenza_rete": "kW (?:per|x) \\d+ mes[ei](?: x)?\\s+([\\d,]+)\\s*€/kW"
+    },
+    "iva_importi": "IVA Scissione Pagamenti \\d+% su imponibile di euro (?P<imp>[\\d\\.]+,\\d{2})\\s+(?P<iva>[\\d\\.]+,\\d{2})"
   }
- }
 }

@@ -231,7 +231,7 @@ def compila_xlsx(cart, comune, offerta=None):
     for k, w in zip('ABCDEFGHIJ', (17, 22, 16, 12, 30, 40, 60, 14, 18, 70)): c.column_dimensions[k].width = w
     for v in righe:     # fatture lette prima dell'analisi: si rilegge il PDF archiviato
         pdf = os.path.join(cart, v.get('archivio') or '')
-        if 'analisi' not in v['dati'] and v.get('archivio') and os.path.isfile(pdf):
+        if ('analisi' not in v['dati'] or 'iva_euro' not in v['dati']['analisi']) and v.get('archivio') and os.path.isfile(pdf):
             m = FE.modelli(cart).get(v['dati'].get('modello'))
             if m: v['dati']['analisi'] = FE.estrai_analisi(FE.testo_pdf(pdf), m)
     try:
@@ -248,7 +248,9 @@ def compila_xlsx(cart, comune, offerta=None):
     if calc:     # report PDF per il Comune, accanto all'xlsx (serve il file calcolato da LibreOffice)
         try:
             import fatture_report
-            fatture_report.crea_report(calc, comune, out[:-5] + '.pdf', righe, offerta, anom)
+            imp = FE.impostazioni(cart); ivp = imp.get('iva_attesa_pod') or {}
+            fatture_report.crea_report(calc, comune, out[:-5] + '.pdf', righe, offerta, anom,
+                                       {v['dati']['pod']: float(ivp.get(v['dati']['pod'], imp.get('iva_attesa', 22))) for v in righe})
         except Exception as e:
             print('report PDF non creato:', e)
     log, salute = log_xlsx(cart, comune, righe, out, max(extra, 0), time.time() - t0, anom, finestra, offerta)

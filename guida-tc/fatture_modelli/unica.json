@@ -1,45 +1,46 @@
 {
- "fornitore": "Unica SpA",
- "variante": "bolletta mensile 2026",
- "versione": 3,
- "riconosci": [
-  "P\\.IVA:\\s*IT\\s*07881061217"
- ],
- "note": "Il riquadro «Consumo Annuo» riporta gli ultimi 12 mesi (es. ottobre-settembre), come Sorgenia ed Enel. La tabella «CONSUMO ANNUO … TOTALE» in fondo invece somma TUTTI i mesi mostrati (di solito 18): non è un consumo annuo. Si usa il riquadro e lo si controlla con la somma F1+F2+F3 degli ultimi 12 mesi della tabella mensile.",
- "campi": {
-  "numero_fattura": "Numero fattura:\\s*(\\S+)",
-  "data_fattura": "Data emissione:\\s*(\\d{2}/\\d{2}/\\d{4})",
-  "cliente": "CLIENTE:\\s*(.+?)(?:\\s{2,}|$)",
-  "piva_cliente": "C\\.F\\. / P\\.IVA:\\s*(\\d{11})",
-  "pec": "PEC:\\s*(\\S+@\\S+)",
-  "email": "EMAIL:\\s*(\\S+@\\S+)",
-  "sede": "INDIRIZZO:\\s*(.+?)(?:\\s{2,}|$)",
-  "pod": "POD\\s+(IT\\d{3}E\\d{8})",
-  "indirizzo_fornitura": "Indirizzo di fornitura\\s+(.+?)(?:\\s{2,}|$)",
-  "potenza_impegnata": "Potenza impegnata\\s+([\\d,\\.]+)\\s*kW",
-  "tensione": "Tensione di alimentazione:\\s*(\\d+)\\s*V",
-  "tipologia": "Tipologia Cliente:\\s*(.+?)(?:\\s{2,}|$)",
-  "consumo_annuo": "Consumo Annuo:\\s*([\\d\\.]+)\\s*kWh",
-  "periodo_consumo_annuo": "Consumo Annuo:\\s*[\\d\\.]+\\s*kWh\\s*(da .+?)(?:\\s{2,}|$)",
-  "iva": "Aliquota\\s+(\\d+)%"
- },
- "analisi": {
-  "mensile": "^\\s*(?P<mese>(?:Gennaio|Febbraio|Marzo|Aprile|Maggio|Giugno|Luglio|Agosto|Settembre|Ottobre|Novembre|Dicembre)\\s+\\d{2})\\s+(?P<tipo>Effettivo|Stimat\\w*)\\s+(?P<f1>[\\d\\.]+(?:,\\d+)?)\\s+(?P<f2>[\\d\\.]+(?:,\\d+)?)\\s+(?P<f3>[\\d\\.]+(?:,\\d+)?)\\s+(?P<r1>[\\d\\.]+(?:,\\d+)?)\\s+(?P<r2>[\\d\\.]+(?:,\\d+)?)\\s+(?P<r3>[\\d\\.]+(?:,\\d+)?)\\s+(?P<pmax>[\\d\\.]+(?:,\\d+)?)",
-  "periodo_fattura": "Periodo oggetto di fatturazione:\\s*(\\w+ \\d{4})",
-  "prezzo_medio_vendita": "di cui spesa per vendita energia elettrica\\s+([\\d,]+)\\s*€/kWh",
-  "prezzo": {
-   "tipo_prezzo": "Tipologia di prezzo:\\s*(.+?)(?:\\s{2,}|$)",
-   "moltiplicatore": {
-    "regex": "PUN\\*\\((\\d+,\\d+)\\)"
-   },
-   "componenti": {
-    "spread, dispacciamento, capacità e altri (somma della formula)": {
-     "regex": "Valori assunti[^:\\n]*naturale:\\s*PUN\\*\\([\\d,]+\\)([\\s\\S]{0,900}?)Indice di riferimento",
-     "somma_blocco": true
-    }
-   },
-   "quota_fissa_mese": "vendita (?:di )?energia elettrica\\s+([\\d,]+)\\s*€/mese",
-   "quota_potenza_rete": "kW (?:per|x) \\d+ mes[ei](?: x)?\\s+([\\d,]+)\\s*€/kW"
+  "fornitore": "Unica SpA",
+  "variante": "bolletta mensile 2026",
+  "versione": 4,
+  "riconosci": [
+    "P\\.IVA:\\s*IT\\s*07881061217"
+  ],
+  "note": "Il riquadro «Consumo Annuo» riporta gli ultimi 12 mesi (es. ottobre-settembre), come Sorgenia ed Enel. La tabella «CONSUMO ANNUO … TOTALE» in fondo invece somma TUTTI i mesi mostrati (di solito 18): non è un consumo annuo. Si usa il riquadro e lo si controlla con la somma F1+F2+F3 degli ultimi 12 mesi della tabella mensile.",
+  "campi": {
+    "numero_fattura": "Numero fattura:\\s*(\\S+)",
+    "data_fattura": "Data emissione:\\s*(\\d{2}/\\d{2}/\\d{4})",
+    "cliente": "CLIENTE:\\s*(.+?)(?:\\s{2,}|$)",
+    "piva_cliente": "C\\.F\\. / P\\.IVA:\\s*(\\d{11})",
+    "pec": "PEC:\\s*(\\S+@\\S+)",
+    "email": "EMAIL:\\s*(\\S+@\\S+)",
+    "sede": "INDIRIZZO:\\s*(.+?)(?:\\s{2,}|$)",
+    "pod": "POD\\s+(IT\\d{3}E\\d{8})",
+    "indirizzo_fornitura": "Indirizzo di fornitura\\s+(.+?)(?:\\s{2,}|$)",
+    "potenza_impegnata": "Potenza impegnata\\s+([\\d,\\.]+)\\s*kW",
+    "tensione": "Tensione di alimentazione:\\s*(\\d+)\\s*V",
+    "tipologia": "Tipologia Cliente:\\s*(.+?)(?:\\s{2,}|$)",
+    "consumo_annuo": "Consumo Annuo:\\s*([\\d\\.]+)\\s*kWh",
+    "periodo_consumo_annuo": "Consumo Annuo:\\s*[\\d\\.]+\\s*kWh\\s*(da .+?)(?:\\s{2,}|$)",
+    "iva": "Aliquota\\s+(\\d+)%"
+  },
+  "analisi": {
+    "mensile": "^\\s*(?P<mese>(?:Gennaio|Febbraio|Marzo|Aprile|Maggio|Giugno|Luglio|Agosto|Settembre|Ottobre|Novembre|Dicembre)\\s+\\d{2})\\s+(?P<tipo>Effettivo|Stimat\\w*)\\s+(?P<f1>[\\d\\.]+(?:,\\d+)?)\\s+(?P<f2>[\\d\\.]+(?:,\\d+)?)\\s+(?P<f3>[\\d\\.]+(?:,\\d+)?)\\s+(?P<r1>[\\d\\.]+(?:,\\d+)?)\\s+(?P<r2>[\\d\\.]+(?:,\\d+)?)\\s+(?P<r3>[\\d\\.]+(?:,\\d+)?)\\s+(?P<pmax>[\\d\\.]+(?:,\\d+)?)",
+    "periodo_fattura": "Periodo oggetto di fatturazione:\\s*(\\w+ \\d{4})",
+    "prezzo_medio_vendita": "di cui spesa per vendita energia elettrica\\s+([\\d,]+)\\s*€/kWh",
+    "prezzo": {
+      "tipo_prezzo": "Tipologia di prezzo:\\s*(.+?)(?:\\s{2,}|$)",
+      "moltiplicatore": {
+        "regex": "PUN\\*\\((\\d+,\\d+)\\)"
+      },
+      "componenti": {
+        "spread, dispacciamento, capacità e altri (somma della formula)": {
+          "regex": "Valori assunti[^:\\n]*naturale:\\s*PUN\\*\\([\\d,]+\\)([\\s\\S]{0,900}?)Indice di riferimento",
+          "somma_blocco": true
+        }
+      },
+      "quota_fissa_mese": "vendita (?:di )?energia elettrica\\s+([\\d,]+)\\s*€/mese",
+      "quota_potenza_rete": "kW (?:per|x) \\d+ mes[ei](?: x)?\\s+([\\d,]+)\\s*€/kW"
+    },
+    "iva_importi": "^\\s*Aliquota\\s+\\d+%.*?\\s(?P<imp>[\\d\\.]+,\\d{2})\\s+[\\d\\.]+,\\d{2}\\s+(?P<iva>[\\d\\.]+,\\d{2})\\s+[\\d,]+%"
   }
- }
 }
