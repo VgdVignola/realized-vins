@@ -32,7 +32,7 @@ def j(n, d=None):
     except Exception: return d
 
 
-CONF = os.path.join(D, 'aggiorna-gruppo-config.json'); MAX_PARALLELI = 20; BASE_PARALLELI = 20
+CONF = os.path.join(D, 'aggiorna-gruppo-config.json'); MAX_PARALLELI = 32; BASE_PARALLELI = 20   # v2.11.0: massimo 32 (regime notte del server)
 RIPRESA = os.path.join(D, 'aggiorna-gruppo-ripresa.json')
 def conf(**k):
     """v1.99.0: impostazioni lette a ogni Comune: paralleli, pausa (si attende), ferma (i Comuni non partiti vanno in ripresa)"""
@@ -67,6 +67,11 @@ def host_albo(P, ipa):
 def limiti_host():   # dalla dashboard: massimo di Comuni insieme sullo stesso sito (es. 403 da servizipubblicaamministrazione.it)
     try: return {k.lower(): int(v) for k, v in json.load(open(os.path.join(D, 'pianificazione-aggiornamenti.json'))).get('limitiHost', {}).items()}
     except Exception: return {}
+
+
+def limite_host_base():   # v2.11.0: per ogni altro sito al massimo N Comuni insieme (piattaforme condivise: Halley, Urbi…)
+    try: return int(json.load(open(os.path.join(D, 'pianificazione-aggiornamenti.json'))).get('limiteHostBase', 5))
+    except Exception: return 5
 
 
 def scegli(args):
@@ -320,7 +325,7 @@ if __name__ == '__main__':
             if k.get('ferma'):
                 with L: saltati.append(c['ipa'])
                 return None
-            h = host_albo(P, c['ipa']); lim = limiti_host().get(h)
+            h = host_albo(P, c['ipa']); lim = limiti_host().get(h) or (limite_host_base() if h else None)
             with L:
                 if not k.get('pausa') and attivi[0] < (1 if integrale else paralleli()) and (not lim or per_host.get(h, 0) < lim):
                     attivi[0] += 1; per_host[h] = per_host.get(h, 0) + 1; break

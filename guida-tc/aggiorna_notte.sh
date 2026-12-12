@@ -43,7 +43,13 @@ esegui(){ k="$1"; lim="$2"; shift 2; fatto_oggi "$k" && return 0; pulisci_temp
   avvisa "notte $k" "Passo «$k» del giro notturno: $nota."; }
 while pgrep -f "_lavoro-anac-locale/sposta.sh" >/dev/null; do sleep 60; done   # aspetta lo spostamento dei file ANAC sul Mac
 passo _ avvio ""
-F=$(ls -d "$QUI"/../fonti-ufficiali/20[0-9][0-9]-[0-9][0-9]-[0-9][0-9] 2>/dev/null | tail -1)   # v1.94.0: cartella fonti più recente (Indice PA aggiornato dal giro quindicinale)
+# v2.11.0: cartella fonti più recente CHE CONTIENE enti.csv; se non ce n'è nessuna (o la più recente ha più di 20 giorni) l'Indice PA si riscarica
+# da indicepa.gov.it (stesso passo del giro quindicinale): niente più file da copiare a mano dal Mac
+cerca_F(){ ls -d "$QUI"/../fonti-ufficiali/20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]/enti.csv 2>/dev/null | tail -1 | xargs -r -d '\n' dirname; }
+F=$(cerca_F)
+if [ -z "$F" ] || [ -n "$(find "$F/enti.csv" -mtime +20 2>/dev/null)" ]; then echo "enti.csv assente o vecchio: riscarico l'Indice PA"
+  timeout -k 1m 15m python3 -c 'import giro_fonti as G; print(G.p_ipa())' || avvisa "notte indice PA" "Non sono riuscito a riscaricare l'Indice PA (enti.csv) da indicepa.gov.it: il passo fonti userà l'ultimo disponibile."
+  F=$(cerca_F); fi   # v1.94.0: cartella fonti più recente (Indice PA aggiornato dal giro quindicinale)
 esegui fonti   4h bash scarica_fonti.sh "$C" "$F"                                   # SIOPE + ANAC (ultimi 3 mesi) + divisione Nord/isole
 esegui madri   2h python3 cig_madri.py "$C" 2014 "$(date +%Y)"                         # solo i mesi nuovi
 esegui energia 4h bash -c 'python3 analisi_energia.py "$0" && for P in PZ,MT CB,IS CS,CZ,RC,KR,VV BA,BT,BR,FG,LE,TA RM,LT,FR,VT,RI,AQ,TE,PE,CH PG,TR,PU,AN,MC,AP,FM MS,LU,PT,FI,LI,PI,AR,SI,GR,PO PC,PR,RE,MO,BO,FE,RA,FC,RN TO,VC,NO,CN,AT,AL,BI,VB AO VA,CO,SO,MI,BG,BS,PV,CR,MN,LC,LO,MB BZ,TN VR,VI,BL,TV,VE,PD,RO UD,GO,TS,PN IM,SV,GE,SP TP,PA,ME,AG,CL,EN,CT,RG,SR SS,OT,NU,OR,OG,VS,CA,CI; do ENERGIA_PROV=$P python3 analisi_energia.py "$0" || exit 1; done' "$C"
