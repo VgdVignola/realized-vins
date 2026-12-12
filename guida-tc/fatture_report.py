@@ -207,6 +207,73 @@ def linee(R, y, serie, mesi, mx, alto=170, etich=None):
     return y - alto - 34
 
 
+COLORI = {'verde': (0xA9, 0xDF, 0xBF), 'rosso': (0xF5, 0xB7, 0xB1), 'giallo': (0xFC, 0xE4, 0x9C), 'blu': (0xAE, 0xD6, 0xF1)}
+
+
+def sfuma(t, tono):
+    """colore di fondo dal bianco (t=0) al tono pieno ma sempre chiaro (t=1): il testo resta scuro e leggibile"""
+    t = max(0.0, min(1.0, t or 0)); r, g, b = COLORI[tono]
+    f = lambda a: int(255 + (a - 255) * (0.15 + 0.85 * t))
+    return HexColor('#%02X%02X%02X' % (f(r), f(g), f(b)))
+
+
+def _righe(c, testo, font, size, larg):
+    """divide il testo in righe che stanno nella larghezza"""
+    out = []
+    for parte in str(testo).split('\n'):
+        riga = ''
+        for p in parte.split(' '):
+            if c.stringWidth((riga + ' ' + p).strip(), font, size) > larg and riga: out.append(riga); riga = p
+            else: riga = (riga + ' ' + p).strip()
+        out.append(riga)
+    return out
+
+
+def _larg(colonne):
+    libera = W - 2 * M - sum(w for _, w in colonne if w)
+    return [w or libera for _, w in colonne]
+
+
+def altezze(c, colonne, righe, size=8.5):
+    """altezza di ogni riga (per allineare le righe della pagina di sinistra con quelle di destra)"""
+    L = _larg(colonne)
+    return [max(len(_righe(c, t, 'Helvetica', size, w - 6)[:4]) for (t, _), w in zip(r, L)) * (size + 2) + 8 for r in righe]
+
+
+def tabella(R, y, colonne, righe, size=8.5, hs=None):
+    """tabella vera: intestazione blu, righe alterne, bordi, celle colorate (sfumature). Ritorna la y sotto la tabella."""
+    c = R.c; larg = _larg(colonne); xs = [M + sum(larg[:k]) for k in range(len(larg))]
+    h0 = 26; c.setFillColor(BLU); c.rect(M, y - h0, W - 2 * M, h0, stroke=0, fill=1)
+    c.setFillColor(white); c.setFont('Helvetica-Bold', 8)
+    for (t, _), x, w in zip(colonne, xs, larg):
+        for j, r in enumerate(_righe(c, t, 'Helvetica-Bold', 8, w - 6)[:2]): c.drawString(x + 3, y - 10 - j * 9, r)
+    y -= h0
+    for n, riga in enumerate(righe):
+        testi = [_righe(c, t, 'Helvetica-Bold' if k == 1 else 'Helvetica', size, w - 6)[:4] for k, ((t, _), w) in enumerate(zip(riga, larg))]
+        h = hs[n] if hs else max(len(t) for t in testi) * (size + 2) + 8
+        if y - h < 60: break
+        c.setFillColor(HexColor('#F7F9FC') if n % 2 else white); c.rect(M, y - h, W - 2 * M, h, stroke=0, fill=1)
+        for (t, fondo), x, w, tt in zip(riga, xs, larg, testi):
+            if fondo is not None: c.setFillColor(fondo); c.rect(x, y - h, w, h, stroke=0, fill=1)
+            c.setFillColor(SCURO)
+            for j, r in enumerate(tt):
+                c.setFont('Helvetica-Bold' if x == xs[1] and j == 0 else 'Helvetica', size); c.drawString(x + 3, y - 11 - j * (size + 2), r)
+        c.setStrokeColor(LINEA); c.setLineWidth(0.5); c.rect(M, y - h, W - 2 * M, h, stroke=1, fill=0)
+        for x in xs[1:]: c.line(x, y, x, y - h)
+        y -= h
+    return y
+
+
+def legenda(R, y):
+    """striscia con le sfumature usate"""
+    c = R.c; c.setFont('Helvetica', 8)
+    for k, (tono, t) in enumerate((('verde', 'a favore'), ('rosso', 'di più / caro'), ('blu', 'sistemando'), ('giallo', 'da controllare'))):
+        x = M + k * 125
+        for j in range(5): c.setFillColor(sfuma(j / 4, tono)); c.rect(x + j * 9, y - 9, 9, 9, stroke=0, fill=1)
+        c.setFillColor(SCURO); c.drawString(x + 50, y - 8, t)
+    return y - 20
+
+
 def riga_tabella(R, y, cols, testi, size=9.5):
     """una riga di tabella con testo a capo; ritorna la y sotto la riga"""
     fondo = min(R.testo(x, y, [t], size, col, font, interl=1.3, larg=w - 8) for (x, w), (t, col, font) in zip(cols, testi))
@@ -265,33 +332,39 @@ def crea_report(calc, comune, out, righe=None, offerta=None, anom=None):
         R.testo(M + 10, y - 22, ['ATTENZIONE: prezzi dell\'offerta da confermare. Tutti i numeri sono una stima.'], 11, SCURO, 'Helvetica-Bold')
     c.setFillColor(GRIGIO); c.setFont('Helvetica', 9); c.drawString(M, 60, f'Preparato da Realized il {dt.date.today().strftime("%d/%m/%Y")}')
 
-    # 2-3 (e seguenti) · i contatori a confronto: 6 per coppia di pagine
-    SX = [(M, 150), (M + 150, 70), (M + 220, 70), (M + 290, W - 2 * M - 290)]
-    DX = [(M, 110), (M + 110, 70), (M + 180, 75), (M + 255, W - 2 * M - 255)]
-    gruppi = [pod[i:i + 6] for i in range(0, len(pod), 6)] or [[]]
+    # 2-3 (e seguenti) · i contatori a confronto in tabella: fino a 12 per coppia di pagine
+    pkm = max([p['pk_att'] or 0 for p in pod] + [0.001])
+    righe_sx, righe_dx = [], []
+    for i, p in enumerate(pod, 1):
+        mi = MI.get(p['pod'], {}); gg = guadagno(mi); d = p['diff'] or 0
+        cr = list(anom.get(p['pod']) or [])
+        if mi.get('kw_imp') and (mi.get('pmax') or 0) > 1 and mi['pmax'] * 1.2 < mi['kw_imp']:
+            cr.insert(0, f'usa {num(mi["pmax"])} kW su {num(mi["kw_imp"])} impegnati')
+        iv = [x.split(' Come:')[0].split(':')[0] for x in (FN.interventi(dati[p['pod']]) if FN and p['pod'] in dati else [])]
+        righe_sx.append([(str(i), None), (f'{p["pod"]}\n{ind.get(p["pod"]) or (p["forn"] or "")}', None), (num(p['kwh']), None),
+                         (euro(p['att']), None), (euro(p['pk_att'], 3), sfuma((p['pk_att'] or 0) / pkm, 'rosso')),
+                         ('; '.join(cr[:2]) + (f' (+{len(cr) - 2})' if len(cr) > 2 else '') if cr else 'nessuna', sfuma(min(len(cr), 3) / 3, 'giallo') if cr else None)])
+        righe_dx.append([(str(i), None), (euro(p['off']), None), (euro(d), sfuma(abs(d) / (max(abs(x['diff'] or 0) for x in pod) or 1), 'verde' if d >= 0 else 'rosso')),
+                         (f'{(p["perc"] or 0) * 100:.0f}%', sfuma(min(abs(p['perc'] or 0) / 0.5, 1), 'verde' if d >= 0 else 'rosso')),
+                         (euro(p['pk_off'], 3), None),
+                         (euro(gg) if gg > 0 else '-', sfuma(min(gg / 1500, 1), 'blu') if gg > 0 else None),
+                         ('; '.join(iv[:2]) if iv else 'non serve intervenire', None if iv else sfuma(0.25, 'verde'))])
+    SX = [('N.', 22), ('Contatore (POD)', 150), ('kWh anno', 55), ('Spesa oggi', 62), ('€/kWh oggi', 58), ('Cosa abbiamo notato', None)]
+    DX = [('N.', 22), ('Spesa stimata', 62), ('Differenza €', 62), ('Diff. %', 42), ('€/kWh offerta', 58), ('Sistemando il contatore', 66), ('Interventi da fare (o no)', None)]
+    PER = 12
+    gruppi = [list(range(i, min(i + PER, len(pod)))) for i in range(0, len(pod), PER)] or [[]]
     for g, grp in enumerate(gruppi):
         tit = 'I contatori' + (f' ({g + 1} di {len(gruppi)})' if len(gruppi) > 1 else '')
         R.pagina('sx', tit)
-        y = R.testo(M, H - 140, ['Quanto spende oggi ogni contatore e cosa abbiamo notato nelle bollette.'], 11, GRIGIO)
-        y = riga_tabella(R, y, SX, [(t, BLU, 'Helvetica-Bold') for t in ('Contatore', 'kWh anno', 'Spesa oggi', 'Cosa abbiamo notato')])
-        for i, p in enumerate(grp, g * 6 + 1):
-            mi = MI.get(p['pod'], {})
-            cr = list(anom.get(p['pod']) or [])
-            if mi.get('kw_imp') is not None: cr.insert(0, f'potenza impegnata {num(mi["kw_imp"])} kW, massima usata {"-" if mi.get("pmax") is None else num(mi["pmax"])} kW')
-            y = riga_tabella(R, y, SX, [(f'{i}. {ind.get(p["pod"]) or ""} {p["pod"]}'.strip(), SCURO, 'Helvetica-Bold'),
-                                        (num(p['kwh']), SCURO, 'Helvetica'), (euro(p['att']), ROSSO, 'Helvetica-Bold'),
-                                        ('• ' + '\n'.join(cr[:4]).replace('\n', '  • ') if cr else 'nessun problema trovato', SCURO, 'Helvetica')])
+        R.testo(M, H - 136, ['Quanto spende oggi ogni contatore. Più la casella €/kWh è rossa, più quel contatore paga caro ogni kWh. '
+                             'Giallo = c\'è qualcosa da controllare.'], 10, GRIGIO); y = H - 172
+        hs = [max(a, b) for a, b in zip(altezze(c, SX, [righe_sx[k] for k in grp]), altezze(c, DX, [righe_dx[k] for k in grp]))]
+        tabella(R, y, SX, [righe_sx[k] for k in grp], hs=hs)
         R.pagina('dx', tit)
-        y = R.testo(M, H - 140, ['Quanto spenderebbe ogni contatore con l\'offerta e cosa conviene fare. «Non serve intervenire» vuol dire: lasciare com\'è.'], 11, GRIGIO)
-        y = riga_tabella(R, y, DX, [(t, BLU, 'Helvetica-Bold') for t in ('Contatore', 'Spesa stimata', 'Differenza', 'Interventi: da fare o da non fare')])
-        for i, p in enumerate(grp, g * 6 + 1):
-            mi = MI.get(p['pod'], {}); gg = guadagno(mi); d = p['diff'] or 0
-            iv = (FN.interventi(dati[p['pod']]) if FN and p['pod'] in dati else [])
-            iv = [x.split(' Come:')[0] for x in iv]
-            if gg > 0: iv.append(f'minore spesa stimata sistemando il contatore: {euro(gg)} l\'anno')
-            y = riga_tabella(R, y, DX, [(f'{i}. {p["pod"]}', SCURO, 'Helvetica-Bold'), (euro(p['off']), VERDE, 'Helvetica-Bold'),
-                                        (f'{euro(abs(d))} {"in meno" if d >= 0 else "in più"}', VERDE if d >= 0 else ROSSO, 'Helvetica'),
-                                        ('• ' + '  • '.join(iv[:4]) if iv else 'Non serve intervenire.', SCURO, 'Helvetica')])
+        y = R.testo(M, H - 136, ['Stessi contatori, stessa riga, con l\'offerta. Verde più scuro = differenza più grande a favore del Comune; '
+                                 'rosso = si spenderebbe di più. Blu = minore spesa stimata sistemando il contatore.'], 10, GRIGIO); y = H - 172
+        y = tabella(R, y, DX, [righe_dx[k] for k in grp], hs=hs)
+        legenda(R, y - 6)
 
     # situazione complessiva: oggi | con l'offerta
     mx = max([m['att'] or 0 for m in mesi] + [m['off'] or 0 for m in mesi] + [1])
