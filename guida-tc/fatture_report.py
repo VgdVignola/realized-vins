@@ -173,6 +173,31 @@ def leggi_pun(calc):
     return P
 
 
+def leggi_attuale(calc, pod):
+    """parametri medi del fornitore di oggi (foglio ATTUALE), pesati sui kWh di ogni POD: per ricalcolarne il prezzo con il PUN di ogni mese"""
+    try: ws = openpyxl.load_workbook(calc, data_only=True, read_only=True)['ATTUALE']
+    except Exception: return {}
+    kw = {p['pod']: p['kwh'] or 0 for p in pod}; S = {'molt': 0, 'alfa': 0, 'comp': 0}; tot = 0
+    for r in ws.iter_rows(min_row=5, max_row=ws.max_row, min_col=2, max_col=7, values_only=True):
+        if not r[0]: break       # fine della prima tabella (sotto ci sono i mesi)
+        if r[0] in kw and all(isinstance(x, (int, float)) for x in r[3:6]):
+            w = kw.pop(r[0]) or 1; tot += w
+            for k, x in zip(('molt', 'alfa', 'comp'), r[3:6]): S[k] += x * w
+    return {k: v / tot for k, v in S.items()} if tot else {}
+
+
+def prezzo(P, par):
+    """prezzo energia €/kWh con un PUN: (PUN + alfa) × moltiplicatore + componenti"""
+    return (P + (par.get('alfa') or 0)) * (par.get('molt') or 1) + (par.get('comp') or 0)
+
+
+def soglia_pun(att, off):
+    """PUN al quale i due prezzi si equivalgono (None se le due rette sono parallele)"""
+    ma, mo = att.get('molt') or 1, off.get('molt') or 1
+    if abs(ma - mo) < 1e-9: return None
+    return ((off.get('comp') or 0) + (off.get('alfa') or 0) * mo - (att.get('comp') or 0) - (att.get('alfa') or 0) * ma) / (ma - mo)
+
+
 def leggi_offerta(calc):
     """parametri dell'offerta (riga 5 del foglio di confronto, il secondo foglio fornitore)"""
     try:
@@ -290,7 +315,7 @@ def crea_report(calc, comune, out, righe=None, offerta=None, anom=None):
     nome_off, pod, tot, mesi = leggi(calc)
     nome_off = (offerta or {}).get('nome') or nome_off
     prova = not (offerta or {}).get('confermata')
-    MI = leggi_migliorie(calc); PUN = leggi_pun(calc); OF = leggi_offerta(calc); anom = anom or {}
+    MI = leggi_migliorie(calc); PUN = leggi_pun(calc); OF = leggi_offerta(calc); AT = leggi_attuale(calc, pod); anom = anom or {}
     try:
         import fatture_analisi as FN
     except Exception:
@@ -327,14 +352,14 @@ def crea_report(calc, comune, out, righe=None, offerta=None, anom=None):
     y = R.testo(M, y, ['Tre parole per leggere: POD è il codice del contatore (ogni edificio ne ha uno). kWh misura la corrente usata. '
                        'Costo della vendita è la parte della bolletta che cambia con il fornitore: tasse, trasporto e oneri sono uguali per tutti '
                        'e qui non li contiamo.'], 11, GRIGIO)
-    # avviso in copertina se il PUN più recente supera la soglia sotto la quale l'offerta costa meno
-    if PUN and OF:
-        ult = max(PUN); soglia0 = ((tot['att'] or 0) / (tot['kwh'] or 1) - (OF.get('comp') or 0)) / (OF.get('molt') or 1) - (OF.get('alfa') or 0)
-        if PUN[ult][3] > soglia0:
+    # avviso in copertina se, con il PUN più recente, l'offerta costerebbe più del fornitore di oggi (stesso PUN per tutti e due)
+    if PUN and OF and AT:
+        ult = max(PUN); pa, po = prezzo(PUN[ult][3], AT), prezzo(PUN[ult][3], OF)
+        if po > pa:
             c.setFillColor(ROSA); c.rect(M, y - 52, W - 2 * M, 52, stroke=0, fill=1)
-            y = R.testo(M + 10, y - 18, [f'IMPORTANTE: la differenza qui sopra vale per i 12 mesi esaminati. Il PUN di {mese(ult)} '
-                                         f'({euro(PUN[ult][3], 3)} al kWh) è sopra la soglia di {euro(soglia0, 3)}: con i prezzi di oggi l\'offerta '
-                                         'potrebbe costare di più. Vedi la pagina «Dove conviene l\'offerta».'], 10.5, SCURO, 'Helvetica-Bold') - 10
+            y = R.testo(M + 10, y - 18, [f'IMPORTANTE: con il PUN di {mese(ult)} il prezzo dell\'energia sarebbe {euro(po, 3)} al kWh con l\'offerta '
+                                         f'e {euro(pa, 3)} con il fornitore di oggi: l\'offerta costerebbe di più. Vedi «Dove conviene l\'offerta».'],
+                        10.5, SCURO, 'Helvetica-Bold') - 10
     if prova:
         c.setFillColor(HexColor('#FFF4CE')); c.rect(M, y - 34, W - 2 * M, 34, stroke=0, fill=1)
         R.testo(M + 10, y - 22, ['ATTENZIONE: prezzi dell\'offerta da confermare. Tutti i numeri sono una stima.'], 11, SCURO, 'Helvetica-Bold')
@@ -406,17 +431,33 @@ def crea_report(calc, comune, out, righe=None, offerta=None, anom=None):
         molt, alfa, comp = OF.get('molt', 1) or 1, OF.get('alfa', 0) or 0, OF.get('comp', 0) or 0
         y = R.testo(M, H - 140, [f'Con {nome_off} il prezzo è: (PUN + {euro(alfa, 3)}) × {str(molt).replace(".", ",")} + {euro(comp, 3)} al kWh'
                                  + (f', più {euro(OF.get("qf"))} al mese per contatore.' if OF.get('qf') else '.')], 11.5)
-        off_m = [(PUN[k][3] + alfa) * molt + comp for k in km]
-        mxo = max(off_m + [pk_att]) * 1.15
-        y = linee(R, y - 30, [(f'{nome_off} (stima)', off_m, VERDE), ('Oggi, prezzo medio', [pk_att] * len(km), ROSSO)], km, mxo)
-        soglia = (pk_att - comp) / molt - alfa
+        off_m = [prezzo(PUN[k][3], OF or {'molt': molt, 'alfa': alfa, 'comp': comp}) for k in km]
+        serie = [(f'{nome_off} (stima)', off_m, VERDE)]
+        if AT:
+            att_m = [prezzo(PUN[k][3], AT) for k in km]
+            serie.append((f'{", ".join(forn) or "fornitore di oggi"}, stesso PUN', att_m, ROSSO))
+        else:
+            att_m = None; serie.append(('prezzo pagato oggi (media 12 mesi)', [pk_att] * len(km), ROSSO))
+        mxo = max(off_m + (att_m or [pk_att])) * 1.15
+        y = linee(R, y - 30, serie, km, mxo)
+        y = R.testo(M, y, ['Le due linee usano lo stesso PUN mese per mese: la distanza fra le due è la differenza di prezzo per ogni kWh '
+                           '(solo energia, senza la quota fissa mensile).'], 10, GRIGIO)
         mesi_ok = [m for m in mesi if (m['att'] or 0) > (m['off'] or 0)]
-        y = R.testo(M, y, [
-            f'L\'offerta costa meno di oggi finché il PUN resta sotto circa {euro(soglia, 3)} al kWh (stima sul prezzo medio di oggi).',
-            f'Negli ultimi 12 mesi l\'offerta sarebbe costata meno in {len(mesi_ok)} mesi su {len(mesi)}.',
-            f'Il PUN più recente ({mese(km[-1])}) è {euro(PUN[km[-1]][3], 3)}: ' + ('sotto la soglia.' if PUN[km[-1]][3] < soglia else 'SOPRA la soglia. Attenzione però: se anche il contratto di oggi segue il PUN, '
-             'anche il suo prezzo è salito; il confronto va rifatto con le bollette più recenti.'),
-            'Conviene di più ai contatori che pagano oggi molto più della media al kWh e a quelli che consumano di notte e nei festivi (F3).'], 11.5)
+        righe_t = [f'Negli ultimi 12 mesi l\'offerta sarebbe costata meno in {len(mesi_ok)} mesi su {len(mesi)}.']
+        if AT:
+            pa, po = att_m[-1], off_m[-1]
+            righe_t.append(f'Con il PUN di {mese(km[-1])} ({euro(PUN[km[-1]][3], 3)}): oggi {euro(pa, 3)} al kWh, con l\'offerta {euro(po, 3)} '
+                           + ('(costa meno).' if po < pa else '(costa di più).'))
+            sg = soglia_pun(AT, OF or {})
+            if sg is None: righe_t.append('I due prezzi salgono e scendono insieme con il PUN: la differenza al kWh resta circa la stessa con qualunque PUN.')
+            elif sg > 0:
+                piu = (AT.get('molt') or 1) > (OF.get('molt') or 1)
+                righe_t.append(f'I due prezzi si equivalgono quando il PUN è circa {euro(sg, 3)}: ' +
+                               (f'sopra questo valore l\'offerta conviene di più.' if piu else f'sotto questo valore l\'offerta conviene, sopra no.'))
+        else:
+            righe_t.append('Parametri del fornitore di oggi non letti: la linea rossa è il prezzo medio pagato negli ultimi 12 mesi, non segue il PUN.')
+        righe_t.append('Conviene di più ai contatori che oggi pagano molto più della media al kWh e a quelli che consumano di notte e nei festivi (F3).')
+        y = R.testo(M, y, righe_t, 11.5)
         top = sorted([p for p in pod if p['pk_att'] and p['pk_off']], key=lambda p: -((p['pk_att'] or 0) - (p['pk_off'] or 0)))[:3]
         if top:
             R.testo(M, y, ['Dove la differenza al kWh è più grande: ' + '; '.join(f'{p["pod"]} ({euro(p["pk_att"], 3)} → {euro(p["pk_off"], 3)})' for p in top) + '.'], 10.5, GRIGIO)
