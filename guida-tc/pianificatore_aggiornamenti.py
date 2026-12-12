@@ -4,7 +4,8 @@ Coda in corso:  dati/coda-aggiornamenti.json · Azioni: dati/log-aggiornamenti/a
 
 Uso:
   python3 pianificatore_aggiornamenti.py avvia [Regione …]   coda delle regioni (senza nomi: quelle spuntate), una alla volta
-  python3 pianificatore_aggiornamenti.py tick                avviato da launchd ogni 15 min: avvio programmato e fasce orarie
+  python3 pianificatore_aggiornamenti.py tick                ogni 15 min: regime giorno/notte, giro continuo, avvio programmato e fasce orarie
+  python3 pianificatore_aggiornamenti.py regime              mostra regime, Comuni insieme e risorse del server
   python3 pianificatore_aggiornamenti.py rileggi <gruppo>    rilegge solo i Comuni di un gruppo di errori e corregge i report
 """
 import os, sys, json, re, glob, time, hashlib, datetime, subprocess
@@ -19,7 +20,17 @@ BASE = {'regioni': REGIONI, 'ordine': REGIONI, 'paralleli': 20,
         'completo': {'attivo': False, 'giorni': [7], 'ora': '08:00'},
         'fasce': {'attiva': False, 'da': '20:00', 'a': '07:30', 'weekend': True},
         'limitiHost': {'www.servizipubblicaamministrazione.it': 3}, 'pausaHost': {'www.servizipubblicaamministrazione.it': 8},
-        'giri': {'notte': True, 'settimanale': True, 'quindicinale': True}}
+        'giri': {'notte': True, 'settimanale': True, 'quindicinale': True},
+        # v2.11.0: due regimi. Di giorno meno Comuni insieme, di notte (19:00-07:00, e tutto il weekend se weekendNotte) di più.
+        # Il limite vero non è la RAM del server ma i siti dei Comuni: limiteHostBase = massimo di Comuni insieme sullo stesso sito
+        # (piattaforme condivise come Halley o Urbi ospitano centinaia di albi), oltre ai limiti per sito di limitiHost.
+        'regimi': {'attivo': True, 'giorno': {'paralleli': 8}, 'notte': {'paralleli': 24, 'da': '19:00', 'a': '07:00'}, 'weekendNotte': True},
+        'limiteHostBase': 5,
+        # v2.11.0: giro continuo: appena il server è libero rilegge le regioni lette da più di ogniOre (gli albi cambiano ogni giorno, non ogni ora)
+        'continuo': {'attivo': True, 'ogniOre': 24},
+        # v2.11.0: freno automatico: con carico della CPU sopra carico×core o meno di ramLiberaGB di RAM libera, Comuni insieme dimezzati
+        'freno': {'carico': 1.5, 'ramLiberaGB': 3}}
+ULTIMI = os.path.join(D, 'ultimo-giro-regioni.json'); RISORSE = os.path.join(LOGD, 'risorse.jsonl')
 ora = lambda: datetime.datetime.now().isoformat(timespec='seconds')
 
 
@@ -74,11 +85,12 @@ def avvia(regioni, motivo='a mano'):
         while attivo() or riletture(): time.sleep(20)   # aspetta un giro in corso; le riletture degli errori passano avanti
         if gconf().get('ferma'): q['fermata'] = ora(); break
         q['corrente'] = r; q['inizioCorrente'] = ora(); scrivi(CODA, q)
-        x = subprocess.run([PY, 'aggiorna_gruppo_comuni.py', '--regione', r, '--paralleli', str(conf()['paralleli'])], cwd=QUI, capture_output=True, text=True)
+        x = subprocess.run([PY, 'aggiorna_gruppo_comuni.py', '--regione', r, '--paralleli', str(paralleli_regime(conf())[0])], cwd=QUI, capture_output=True, text=True)
         rep = re.search(r'report: (\S.*?) · esito (\w+)', x.stdout or '')
         q = j(CODA, q); q['fatte'].append({'regione': r, 'inizio': q.get('inizioCorrente'), 'fine': ora(), 'rc': x.returncode,
                                            'report': rep.group(1) if rep else '', 'esito': rep.group(2) if rep else ('fermato' if x.returncode == 3 else 'errore')})
         q['corrente'] = None; scrivi(CODA, q); azione(f'fine {r}: ' + (q['fatte'][-1]['esito']))
+        if x.returncode != 3: U = j(ULTIMI, {}) or {}; U[r] = {'fine': ora(), 'esito': q['fatte'][-1]['esito']}; scrivi(ULTIMI, U)
         if x.returncode == 3: q['fermata'] = ora(); break
     q = j(CODA, q); q.update(in_corso=False, fine=ora()); scrivi(CODA, q); azione('fine coda')
 
@@ -91,8 +103,63 @@ def in_fascia(c, adesso=None):
     return (f['da'] <= hm or hm < f['a']) if f['da'] > f['a'] else (f['da'] <= hm < f['a'])
 
 
+def notte(c, adesso=None):
+    r = c.get('regimi') or {}; a = adesso or datetime.datetime.now(); n = r.get('notte') or {}
+    if r.get('weekendNotte') and a.isoweekday() >= 6: return True
+    da, fino, hm = n.get('da', '19:00'), n.get('a', '07:00'), a.strftime('%H:%M')
+    return (da <= hm or hm < fino) if da > fino else (da <= hm < fino)
+
+
+def risorse():
+    """carico medio della CPU (5 minuti), numero di core e RAM disponibile in GB (Linux; altrove None)"""
+    try: carico = os.getloadavg()[1]
+    except Exception: carico = None
+    ram = None
+    try:
+        for r in open('/proc/meminfo'):
+            if r.startswith('MemAvailable:'): ram = round(int(r.split()[1]) / 1048576, 1)
+    except Exception: pass
+    return carico, os.cpu_count() or 1, ram
+
+
+def paralleli_regime(c, adesso=None):
+    """(Comuni insieme, motivo) secondo il regime giorno/notte e il freno automatico"""
+    r = c.get('regimi') or {}
+    if not r.get('attivo'): return int(c.get('paralleli', 20)), 'regimi spenti'
+    nt = notte(c, adesso); n = int((r.get('notte' if nt else 'giorno') or {}).get('paralleli', 24 if nt else 8)); motivo = 'notte' if nt else 'giorno'
+    f = c.get('freno') or {}; carico, core, ram = risorse()
+    if carico is not None and carico > f.get('carico', 1.5) * core: n = max(1, n // 2); motivo += f' · freno: carico {carico:.1f} su {core} core'
+    elif ram is not None and ram < f.get('ramLiberaGB', 3): n = max(1, n // 2); motivo += f' · freno: {ram} GB di RAM libera'
+    return n, motivo
+
+
+def applica_regime(c):
+    """a ogni tick: porta i Comuni insieme al valore del regime. Se qualcuno li ha cambiati a mano (9905), si rispetta
+    la scelta fino al prossimo cambio di regime."""
+    n, motivo = paralleli_regime(c); g = gconf(); reg = motivo.split(' ·')[0]
+    attuale = g.get('paralleli'); messo = g.get('regimeParalleli')
+    if messo is not None and attuale != messo and g.get('regime') == reg: return   # cambiato a mano: resta fino al cambio di regime
+    if attuale != n or g.get('regime') != reg:
+        gconf(paralleli=n, regimeParalleli=n, regime=reg); azione(f'Comuni insieme: {n} ({motivo})')
+
+
+def continuo(c):
+    """giro continuo: se nessun giro è in corso, avvia la coda delle regioni lette da più di ogniOre (le più vecchie prima)"""
+    k = c.get('continuo') or {}
+    if not k.get('attivo') or coda_attiva() or attivo() or riletture() or gconf().get('ferma') or not in_fascia(c): return
+    U = j(ULTIMI, {}) or {}; lim = (datetime.datetime.now() - datetime.timedelta(hours=k.get('ogniOre', 24))).isoformat(timespec='seconds')
+    vecchie = sorted((r for r in c['regioni'] if (U.get(r) or {}).get('fine', '') < lim), key=lambda r: (U.get(r) or {}).get('fine', ''))
+    if vecchie:
+        subprocess.Popen([PY, __file__, 'avvia', '--motivo', 'continuo'] + vecchie, cwd=QUI, start_new_session=True,
+                         stdout=open(os.path.join(LOGD, 'pianificatore.log'), 'a'), stderr=subprocess.STDOUT)
+
+
 def tick():
     c = conf(); a = datetime.datetime.now(); g = gconf()
+    os.makedirs(LOGD, exist_ok=True)
+    carico, core, ram = risorse()   # v2.11.0: misura delle risorse ogni 15 minuti (per regolare i regimi sui dati veri)
+    with open(RISORSE, 'a') as f: f.write(json.dumps({'quando': ora(), 'carico5': carico, 'core': core, 'ramLiberaGB': ram, 'giro': attivo(), 'paralleli': g.get('paralleli'), 'notte': notte(c)}) + '\n')
+    applica_regime(c)
     # fasce orarie: fuori fascia il giro va in pausa (solo se l'ha messa il pianificatore)
     if c['fasce'].get('attiva') and attivo():
         if not in_fascia(c) and not g.get('pausa'): gconf(pausa=True, pausaDa='fascia'); azione('pausa: fuori fascia oraria')
@@ -110,6 +177,8 @@ def tick():
         if (j(CODA, {}) or {}).get('inizio', '')[:10] != a.date().isoformat() and not coda_attiva() and not attivo():
             subprocess.Popen([PY, __file__, 'avvia', '--motivo', 'programmato'] + c['regioni'], cwd=QUI, start_new_session=True,
                              stdout=open(os.path.join(LOGD, 'pianificatore.log'), 'a'), stderr=subprocess.STDOUT)
+            return
+    continuo(c)
 
 
 # ───────────────────────── errori raggruppati per causa ─────────────────────────
@@ -236,6 +305,10 @@ if __name__ == '__main__':
         if '--motivo' in a: i = a.index('--motivo'); mot = a[i + 1]; a = a[:i] + a[i + 2:]
         avvia(a[1:] or conf()['regioni'], mot)
     elif a[0] == 'tick': tick()
+    elif a[0] == 'regime':
+        c = conf(); n, m = paralleli_regime(c); carico, core, ram = risorse(); U = j(ULTIMI, {}) or {}
+        print(f'regime: {m} · Comuni insieme: {n} · per sito al massimo {c.get("limiteHostBase")} · carico {carico} su {core} core · RAM libera {ram} GB')
+        for r in c['regioni']: print(f'  {r}: ultimo giro {(U.get(r) or {}).get("fine", "mai")} {(U.get(r) or {}).get("esito", "")}')
     elif a[0] == 'rileggi':   # rileggi <gruppo> [paralleli] [--regioni A,B] [--giri x,y]
         opz = lambda f: a[a.index(f) + 1].split(',') if f in a else None
         rileggi(a[1], int(a[2]) if len(a) > 2 and a[2].isdigit() else 3, opz('--regioni'), opz('--giri'))
