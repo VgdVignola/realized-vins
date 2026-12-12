@@ -10,7 +10,7 @@ import json, os, shutil, datetime
 
 QUI = os.path.dirname(os.path.abspath(__file__)); DATI = os.path.join(QUI, 'dati')
 PILOTA = os.path.join(DATI, 'pilota-fornitori')
-ICLOUD = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized/comuni')
+ICLOUD = os.path.expanduser(os.environ.get('VINS_REALIZED', '~/Library/Mobile Documents/com~apple~CloudDocs/Realized') + '/comuni')
 REGIONE_DI_PROV = {'NA': 'Campania', 'SA': 'Campania', 'CE': 'Campania', 'AV': 'Campania', 'BN': 'Campania'}
 
 

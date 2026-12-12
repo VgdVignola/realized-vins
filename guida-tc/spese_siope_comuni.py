@@ -6,7 +6,7 @@ Uso: python3 spese_siope_comuni.py"""
 import csv, io, json, os, sys, zipfile, glob, datetime, collections
 csv.field_size_limit(10**9)
 QUI = os.path.dirname(os.path.abspath(__file__)); DATI = os.path.join(QUI, 'dati')
-SD = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized/fonti/siope')
+SD = os.path.expanduser(os.environ.get('VINS_REALIZED', '~/Library/Mobile Documents/com~apple~CloudDocs/Realized') + '/fonti/siope')
 ANNI = [str(datetime.date.today().year - 2), str(datetime.date.today().year - 1), str(datetime.date.today().year)]
 R = json.load(open(os.path.join(DATI, 'rubrica-comuni.json')))['comuni']; CF = {c['cf'].zfill(11): c['ipa'] for c in R}
 GRUPPI = {'1.01': 'Personale', '1.02': 'Imposte e tasse a carico dell’ente', '1.03': 'Acquisto di beni e servizi', '1.04': 'Trasferimenti correnti', '1.05': 'Trasferimenti di tributi', '1.07': 'Interessi passivi',

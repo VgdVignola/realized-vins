@@ -10,7 +10,7 @@ Uso: python3 aggiorna_comuni.py [--regione campania|Campania] [--schede] [--tutt
 import json, os, sys, glob, datetime
 import archivio_atti as AA
 QUI = os.path.dirname(os.path.abspath(__file__)); D = os.path.join(QUI, 'dati')
-C = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized')
+C = os.path.expanduser(os.environ.get('VINS_REALIZED', '~/Library/Mobile Documents/com~apple~CloudDocs/Realized'))
 MESE = datetime.date.today().strftime('%Y-%m')
 
 

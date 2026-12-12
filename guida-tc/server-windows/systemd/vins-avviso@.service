@@ -1,0 +1,9 @@
+[Unit]
+Description=VinS Realized · avviso sul telefono quando il servizio %i si ferma con un errore
+
+[Service]
+Type=oneshot
+User=__UTENTE__
+WorkingDirectory=__G__
+EnvironmentFile=/home/__UTENTE__/vins.env
+ExecStart=/home/__UTENTE__/vins-venv/bin/python avviso_giri.py unit %i

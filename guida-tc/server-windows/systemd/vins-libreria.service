@@ -1,4 +1,5 @@
 [Unit]
+OnFailure=vins-avviso@%n.service
 Description=VinS Realized · libreria atti: scarico dei PDF dagli albi (si aggiunge, non sostituisce)
 After=network-online.target
 

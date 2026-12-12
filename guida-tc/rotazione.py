@@ -5,7 +5,7 @@ Gli errori vanno nel registro (registro_errori.py) con il comando per riprovare.
 import json, os, sys, time, datetime, subprocess
 import registro_errori as RE
 QUI = os.path.dirname(os.path.abspath(__file__)); F = os.path.join(QUI, 'dati', 'rotazione.json')
-C = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized')
+C = os.path.expanduser(os.environ.get('VINS_REALIZED', '~/Library/Mobile Documents/com~apple~CloudDocs/Realized'))
 ORDINE = [('campania', 'Campania'), ('basilicata', 'Basilicata'), ('molise', 'Molise'), ('calabria', 'Calabria'), ('puglia', 'Puglia'), ('lazio', 'Lazio'), ('abruzzo', 'Abruzzo'),
           ('sicilia', 'Sicilia'), ('sardegna', 'Sardegna'), ('umbria', 'Umbria'), ('marche', 'Marche'), ('toscana', 'Toscana'), ('emilia', 'Emilia-Romagna'), ('liguria', 'Liguria'),
           ('piemonte', 'Piemonte'), ('valledaosta', 'Valle d’Aosta'), ('lombardia', 'Lombardia'), ('trentino', 'Trentino-Alto Adige'), ('veneto', 'Veneto'), ('friuli', 'Friuli-Venezia Giulia')]

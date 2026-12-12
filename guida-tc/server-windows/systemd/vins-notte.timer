@@ -1,9 +1,11 @@
 [Unit]
-Description=VinS Realized aggiornamento notturno alle 2:30
+Description=VinS Realized aggiornamento notturno alle 2:30 e dopo ogni accensione
 
 [Timer]
 OnCalendar=*-*-* 02:30:00
 Persistent=true
+# v2.9.0: anche 15 minuti dopo ogni accensione, per riprendere un giro interrotto da un riavvio (i passi già fatti oggi si saltano)
+OnBootSec=15min
 
 [Install]
 WantedBy=timers.target

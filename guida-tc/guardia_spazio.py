@@ -5,7 +5,7 @@ Avviato da launchd ogni 30 minuti. Nessun modello di linguaggio."""
 import os, shutil, time, datetime, json
 import registro_errori as RE
 QUI = os.path.dirname(os.path.abspath(__file__)); RADICE = os.path.dirname(QUI)
-DEST = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized/archivio-mac')
+DEST = os.path.expanduser(os.environ.get('VINS_REALIZED', '~/Library/Mobile Documents/com~apple~CloudDocs/Realized') + '/archivio-mac')
 SOGLIA, OBIETTIVO, MIN, SEMPRE = 12 * 2**30, 14 * 2**30, 25 * 2**20, 50 * 2**20   # sotto 12 GB: file > 25 MB; sempre: file > 50 MB
 ESCLUSI = [os.path.join(RADICE, 'fonti-locali', 'anac'), os.path.join(RADICE, 'archivio-energia', 'energia.sqlite')]
 def libero(): return shutil.disk_usage(os.path.expanduser('~')).free

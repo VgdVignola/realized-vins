@@ -3,7 +3,7 @@ Sul server Windows (Ubuntu in WSL2) = C:\\Realized\\library  →  /mnt/c/Realize
 Sul Mac resta la cartella iCloud Realized/libreria-atti. Si può forzare con la variabile VINS_LIBRERIA."""
 import os
 
-ICLOUD_MAC = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized/libreria-atti')
+ICLOUD_MAC = os.path.expanduser(os.environ.get('VINS_REALIZED', '~/Library/Mobile Documents/com~apple~CloudDocs/Realized') + '/libreria-atti')
 WINDOWS = '/mnt/c/Realized/library'
 
 

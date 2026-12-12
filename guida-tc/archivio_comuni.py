@@ -13,7 +13,7 @@ Rifacibile quando vuoi: sostituisce i file dello stesso mese e sposta in 99_Stor
 import json, os, re, sys, shutil, glob, subprocess, datetime, tempfile, html as H
 QUI = os.path.dirname(os.path.abspath(__file__)); DATI = os.path.join(QUI, 'dati'); OGGI = datetime.date.today().isoformat(); MESE = OGGI[:7]
 REGIONE = os.environ.get('REGIONE', 'campania').lower(); NOME_REG = {'emilia': 'Emilia-Romagna', 'piemonte': 'Piemonte', 'valledaosta': 'Valle d’Aosta', 'lombardia': 'Lombardia', 'trentino': 'Trentino-Alto Adige', 'veneto': 'Veneto', 'friuli': 'Friuli-Venezia Giulia', 'liguria': 'Liguria', 'sicilia': 'Sicilia', 'sardegna': 'Sardegna'}.get(REGIONE, REGIONE.capitalize())
-BASE = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized')
+BASE = os.path.expanduser(os.environ.get('VINS_REALIZED', '~/Library/Mobile Documents/com~apple~CloudDocs/Realized'))
 if '--base' in sys.argv: BASE = sys.argv[sys.argv.index('--base') + 1]
 CHROME = __import__('piattaforma').CHROME
 SOLO = sys.argv[sys.argv.index('--solo') + 1] if '--solo' in sys.argv else ''
