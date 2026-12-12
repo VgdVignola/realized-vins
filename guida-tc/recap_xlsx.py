@@ -14,7 +14,7 @@ def _pulisci(self, value):          # i testi presi dai siti possono contenere c
     return _cs(self, ILLEGAL_CHARACTERS_RE.sub('', value) if isinstance(value, str) else value)
 Cell.check_string = _pulisci
 QUI = os.path.dirname(os.path.abspath(__file__)); DATI = os.path.join(QUI, 'dati'); sys.path.insert(0, QUI)
-OGGI = datetime.date.today(); ICLOUD = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized')
+OGGI = datetime.date.today(); ICLOUD = os.path.expanduser(os.environ.get('VINS_REALIZED', '~/Library/Mobile Documents/com~apple~CloudDocs/Realized'))
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ICLOUD, 'recap')
 j = lambda n, d: json.load(open(os.path.join(DATI, n))) if os.path.exists(os.path.join(DATI, n)) else d
 import mappa_realized as MP, registro_date as RD, canale_acquisto as CA

@@ -6,7 +6,7 @@ set -u
 QUI="$(cd "$(dirname "$0")" && pwd)"; cd "$QUI"
 # avvio automatico (launchd ogni lunedì 7:00): procede solo il primo lunedì del mese
 if [ "${1:-}" = "--auto" ] && [ "$(date +%d)" -gt 7 ]; then exit 0; fi
-C="${REALIZED_PESANTE:-$HOME/Library/Mobile Documents/com~apple~CloudDocs/Realized}"; OGGI=$(date +%F); LOG="$C/log/$OGGI-aggiornamento.log"
+C="${REALIZED_PESANTE:-${VINS_REALIZED:-$HOME/Library/Mobile Documents/com~apple~CloudDocs/Realized}}"; OGGI=$(date +%F); LOG="$C/log/$OGGI-aggiornamento.log"
 if [ ! -d "$C" ]; then echo '{"errore":"cartella iCloud Realized non trovata"}' > dati/realized-aggiornamento-errore.json; osascript -e 'display notification "Cartella iCloud Drive/Realized non trovata: aggiornamento non eseguito" with title "VinS Realized"' 2>/dev/null; exit 1; fi
 mkdir -p "$C/log" "$C/storico/$OGGI" "$C/fonti/ipa/$OGGI" "$C/fonti/ammcom/$OGGI" "$C/fonti/istat"
 exec >> "$LOG" 2>&1; echo "=== $(date) aggiornamento"

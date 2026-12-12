@@ -13989,9 +13989,29 @@ def _dr_scheduler():
                             if chiave == 'mattina': _dr_oggi(ch); _dr_revisione(ch)
                             else: _tg_testo(ch, fn())
                         st[chiave] = oggi; scrivi_json(f, st)
+                _avvisi_giri(b, st, f)
         except Exception as e:
             print('[diario-scheduler]', e)
         time.sleep(60)
+
+
+def _avvisi_giri(b, st, f):
+    """v2.9.0: avvisi dei giri automatici (avviso_giri.py li aggiunge a dati/avvisi-giri.jsonl): manda le righe nuove alle chat VgdV.
+    Il file si legge dal punto in cui si era arrivati (st['avvisiPos']); al primo avvio si parte dalla fine, senza rimandare il passato."""
+    p_ = os.path.join(DATI, 'avvisi-giri.jsonl')
+    if not os.path.exists(p_): return
+    dim = os.path.getsize(p_); pos = st.get('avvisiPos')
+    if pos is None or pos > dim: st['avvisiPos'] = dim; scrivi_json(f, st); return
+    if pos == dim: return
+    with open(p_, 'rb') as fh: fh.seek(pos); nuovo = fh.read(dim - pos)
+    fine_ = nuovo.rfind(b'\n') + 1                 # solo righe complete: una riga a metà si legge al giro dopo
+    if not fine_: return
+    nuovo = nuovo[:fine_]; dim = pos + fine_
+    for r_ in nuovo.decode('utf-8', 'replace').splitlines():
+        try: x_ = json.loads(r_)
+        except Exception: continue
+        for ch in b['chatVgdV']: _tg_testo(ch, '⚠️ Giri automatici · %s\n%s' % (x_.get('titolo', ''), x_.get('testo', '')))
+    st['avvisiPos'] = dim; scrivi_json(f, st)
 
 def _vgdv_gestisci(chat, m):
     import importlib, vgdv_agente as VG; importlib.reload(VG)

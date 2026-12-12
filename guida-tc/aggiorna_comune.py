@@ -12,7 +12,7 @@ Con --completo si rifà anche OpenCUP (zip Sud ~750 MB: normalmente trimestrale)
 Uso: python3 aggiorna_comune.py <ipa> [--completo]"""
 import json, os, re, sys, subprocess, datetime, shutil, tempfile, glob, urllib.request
 QUI = os.path.dirname(os.path.abspath(__file__)); DATI = os.path.join(QUI, 'dati'); STATO_DIR = os.path.join(DATI, 'aggiorna-comune')
-ICLOUD = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized')
+ICLOUD = os.path.expanduser(os.environ.get('VINS_REALIZED', '~/Library/Mobile Documents/com~apple~CloudDocs/Realized'))
 UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120 Safari/537.36'
 IPA = sys.argv[1]; COMPLETO = '--completo' in sys.argv
 os.makedirs(STATO_DIR, exist_ok=True); SF = os.path.join(STATO_DIR, IPA + '.json')

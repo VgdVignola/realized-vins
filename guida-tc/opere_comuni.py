@@ -6,7 +6,7 @@ Uso: python3 opere_comuni.py [--solo-anac] [--solo-opencup]"""
 import csv, io, json, os, re, sys, glob, zipfile, datetime
 csv.field_size_limit(10**9)
 QUI = os.path.dirname(os.path.abspath(__file__)); DATI = os.path.join(QUI, 'dati'); OGGI = datetime.date.today().isoformat(); SOGLIA = 50000
-IC = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized')
+IC = os.path.expanduser(os.environ.get('VINS_REALIZED', '~/Library/Mobile Documents/com~apple~CloudDocs/Realized'))
 P = os.path.dirname(QUI)
 CF = {c['cf'].zfill(11): c['ipa'] for c in json.load(open(os.path.join(DATI, 'rubrica-comuni.json')))['comuni']}
 ENERGIA = re.compile(r'illuminazion|pubblica illum|\bled\b|efficientament|efficienza energetic|fotovoltaic|comunit[aà] energetic|energia|elettric|relamping|risparmio energetic|impianto termico|riscaldament|pannelli solari|colonnin|punti luce|lampion|cabina', re.I)

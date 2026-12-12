@@ -5,7 +5,7 @@ Elenca anche i dati da estrarre con strumenti più potenti (modelli di linguaggi
 Uso: python3 stato_aggiornamenti.py  → dati/stato-aggiornamenti.json"""
 import json, os, glob, datetime, collections
 QUI = os.path.dirname(os.path.abspath(__file__)); D = os.path.join(QUI, 'dati')
-C = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized')
+C = os.path.expanduser(os.environ.get('VINS_REALIZED', '~/Library/Mobile Documents/com~apple~CloudDocs/Realized'))
 LOC = os.path.join(os.path.dirname(QUI), 'fonti-locali', 'anac')
 ANAC = os.path.join(C, 'fonti', 'anac')   # dopo lo spostamento è un collegamento alla cartella sul Mac
 def j(n, d=None):

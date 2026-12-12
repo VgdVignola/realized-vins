@@ -14,7 +14,7 @@ import glob, json, os, re, sys, unicodedata, datetime
 import archivio_atti
 
 QUI = os.path.dirname(os.path.abspath(__file__)); DATI = os.path.join(QUI, 'dati')
-ICLOUD = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized/comuni')
+ICLOUD = os.path.expanduser(os.environ.get('VINS_REALIZED', '~/Library/Mobile Documents/com~apple~CloudDocs/Realized') + '/comuni')
 
 TEL_RE = re.compile(r'\b(?:tel\.?|telefono|cell\.?|cellulare|fax|recapito telefonico)\s*[:.n°]*\s*((?:\+39[\s.]?)?0\d{1,3}[\s./-]?\d{5,8}|3\d{2}[\s./-]?\d{6,7})', re.I)  # solo con la parola «tel/cell/fax» davanti: altrimenti si prendono numeri di fattura
 MAIL_RE = re.compile(r'[\w.\-]+@[\w\-]+(?:\.[\w\-]+)+')

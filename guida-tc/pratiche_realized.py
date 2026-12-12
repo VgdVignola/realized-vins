@@ -2,7 +2,7 @@
 Funzioni usate dal server: crea(ipa), importa(ipa, nome_file, bytes), salva_check(ipa, codice, fatto)."""
 import json, os, re, io, csv, datetime
 QUI = os.path.dirname(os.path.abspath(__file__)); DATI = os.path.join(QUI, 'dati'); PR = os.path.join(DATI, 'pratiche')
-CRUCIAL = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized/comuni')   # iCloud Drive/Realized/comuni
+CRUCIAL = os.path.expanduser(os.environ.get('VINS_REALIZED', '~/Library/Mobile Documents/com~apple~CloudDocs/Realized') + '/comuni')   # iCloud Drive/Realized/comuni
 SOTTO = ['01_richiesta-documenti', '02_elenco-utenze', '03_fatture', '04_analisi', '05_presentazione', '06_atti-incarico', '07_back-office', '08_bill-audit']
 CHECK = [
     ('Documenti', 'pec_richiesta', 'PEC di richiesta documenti inviata'), ('Documenti', 'elenco_pod', 'Elenco utenze (POD) ricevuto'),

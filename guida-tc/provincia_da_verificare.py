@@ -10,7 +10,7 @@ _cs = Cell.check_string
 Cell.check_string = lambda self, v: _cs(self, ILLEGAL_CHARACTERS_RE.sub('', v) if isinstance(v, str) else v)
 QUI = os.path.dirname(os.path.abspath(__file__)); DATI = os.path.join(QUI, 'dati'); sys.path.insert(0, QUI)
 PROV = (sys.argv[1] if len(sys.argv) > 1 else 'NA').upper(); OGGI = datetime.date.today()
-ICLOUD = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized')
+ICLOUD = os.path.expanduser(os.environ.get('VINS_REALIZED', '~/Library/Mobile Documents/com~apple~CloudDocs/Realized'))
 j = lambda n, d: json.load(open(os.path.join(DATI, n))) if os.path.exists(os.path.join(DATI, n)) else d
 import mappa_realized as MP, monitoraggio_realized as MR, registro_date as RD
 R = [c for c in j('rubrica-comuni.json', {'comuni': []})['comuni'] if c['provincia'] == PROV]

@@ -1,4 +1,5 @@
 [Unit]
+OnFailure=vins-avviso@%n.service
 Description=VinS Realized aggiornamento notturno
 
 [Service]
@@ -6,5 +7,5 @@ Type=oneshot
 User=__UTENTE__
 WorkingDirectory=__G__
 EnvironmentFile=/home/__UTENTE__/vins.env
-ExecStart=/bin/bash __G__/aggiorna_notte.sh
+ExecStart=/bin/bash "__G__/aggiorna_notte.sh"
 TimeoutStartSec=12h

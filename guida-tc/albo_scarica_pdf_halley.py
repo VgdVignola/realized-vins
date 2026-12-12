@@ -6,7 +6,7 @@ import os, re, sys, json, time, shutil, datetime, hashlib, urllib.parse
 import requests
 
 QUI = os.path.dirname(os.path.abspath(__file__)); DATI = os.path.join(QUI, 'dati')
-ICLOUD = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized/comuni')
+ICLOUD = os.path.expanduser(os.environ.get('VINS_REALIZED', '~/Library/Mobile Documents/com~apple~CloudDocs/Realized') + '/comuni')
 UA = {'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120 Safari/537.36'}
 PAROLE = ('energia elettrica', 'energia', 'gas', 'metano', 'illuminazione', 'consip', 'luce', 'utenze', 'enel', 'edison', 'hera', 'a2a', 'plenitude', 'engie')
 TIPI = ('determine', 'delibere')

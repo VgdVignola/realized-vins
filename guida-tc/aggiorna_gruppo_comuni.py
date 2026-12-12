@@ -20,7 +20,7 @@ import registro_date as RD
 QUI = os.path.dirname(os.path.abspath(__file__)); D = os.path.join(QUI, 'dati'); PY = sys.executable
 GIRI = os.path.join(D, 'giri'); REP = os.path.join(os.path.dirname(QUI), 'studi', 'report-giri')
 STATO = os.path.join(D, 'aggiorna-gruppo-stato.json')
-ICLOUD = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized')
+ICLOUD = os.path.expanduser(os.environ.get('VINS_REALIZED', '~/Library/Mobile Documents/com~apple~CloudDocs/Realized'))
 FONTI_UFF = os.path.join(os.path.dirname(QUI), 'fonti-ufficiali')
 ND = 'n/d'; L = threading.Lock(); MAX_INTEGRALE = 5
 AREE = ['albo', 'durate', 'pagamenti', 'gare', 'anagrafica', 'siope', 'contratti', 'consip']

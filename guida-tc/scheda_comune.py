@@ -7,7 +7,7 @@ Uso da codice: html(ipa, stampa=False) · pdf(ipa) → percorso del PDF (cache p
 import json, os, re, html as H, glob, hashlib, datetime, subprocess, tempfile, shutil, urllib.parse
 import piattaforma as P
 QUI = os.path.dirname(os.path.abspath(__file__)); D = os.path.join(QUI, 'dati') + '/'
-ICLOUD = os.path.expanduser('~/Library/Mobile Documents/com~apple~CloudDocs/Realized')
+ICLOUD = os.path.expanduser(os.environ.get('VINS_REALIZED', '~/Library/Mobile Documents/com~apple~CloudDocs/Realized'))
 CHROME = P.CHROME
 MESI = ['', 'gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic']
 _C = {}
