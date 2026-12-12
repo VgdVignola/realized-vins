@@ -30,16 +30,16 @@ pulisci_temp(){ find "$HOME/Library/Application Support/Google/Chrome-headless" 
 avvisa(){ python3 avviso_giri.py segna "$1" "$2" >/dev/null 2>&1; }   # v2.9.0: avviso sul telefono (lo manda il bot del 9903)
 # v2.9.0: esegui <passo> <tempo massimo> <comando…>. Un passo bloccato si ferma a tempo scaduto (con tutti i suoi sottoprocessi) e il giro va avanti.
 # I passi che usano la cartella dei dati pesanti ($C) si saltano con un avviso se la cartella non c'è o non si può scrivere.
-USA_C=" fonti madri energia verifica "
+USA_C=" fonti madri energia verifica "; ERRORI=0   # v2.11.1: passi in errore o saltati in questo giro
 esegui(){ k="$1"; lim="$2"; shift 2; fatto_oggi "$k" && return 0; pulisci_temp
-  if [ "$(libero_gb)" -lt 8 ]; then passo "$k" errore "saltato: spazio libero sotto 8 GB"; avvisa "notte $k" "Passo «$k» saltato: meno di 8 GB liberi sul disco."; return 0; fi
-  if [[ "$USA_C" == *" $k "* ]] && ! { [ -d "$C" ] && [ -w "$C" ]; }; then passo "$k" errore "saltato: cartella dati non raggiungibile ($C)"
+  if [ "$(libero_gb)" -lt 8 ]; then ERRORI=1; passo "$k" errore "saltato: spazio libero sotto 8 GB"; avvisa "notte $k" "Passo «$k» saltato: meno di 8 GB liberi sul disco."; return 0; fi
+  if [[ "$USA_C" == *" $k "* ]] && ! { [ -d "$C" ] && [ -w "$C" ]; }; then ERRORI=1; passo "$k" errore "saltato: cartella dati non raggiungibile ($C)"
     avvisa "notte cartella dati" "Passi che usano la cartella dei dati pesanti saltati: $C non c'è o non si può scrivere (iCloud non collegato?). Si sposta con VINS_REALIZED in ~/vins.env."; return 0; fi
   passo "$k" "in corso" ""; local t0=$SECONDS rc=0; timeout -k 2m "$lim" "$@" || rc=$?; local min=$(( (SECONDS - t0) / 60 ))
   if [ $rc -eq 0 ]; then passo "$k" ok "${min} min"; return 0; fi
   local nota="non riuscito (codice $rc) dopo ${min} min: vedi dati/aggiornamento-notte.log"
   [ $rc -eq 124 ] || [ $rc -eq 137 ] && nota="fermato: tempo massimo di $lim superato"
-  passo "$k" errore "$nota"; python3 registro_errori.py segna notte "$k" "Passo $k $nota" "$*"
+  ERRORI=1; passo "$k" errore "$nota"; python3 registro_errori.py segna notte "$k" "Passo $k $nota" "$*"
   avvisa "notte $k" "Passo «$k» del giro notturno: $nota."; }
 while pgrep -f "_lavoro-anac-locale/sposta.sh" >/dev/null; do sleep 60; done   # aspetta lo spostamento dei file ANAC sul Mac
 passo _ avvio ""
@@ -68,4 +68,5 @@ esegui stato   20m python3 stato_aggiornamenti.py
 if command -v systemctl >/dev/null && systemctl is-active --quiet vins-9903 2>/dev/null; then sudo -n systemctl restart vins-9903 || echo "riavvio vins-9903 non riuscito (sudoers)"
 elif lsof -ti :9903 >/dev/null; then kill $(lsof -ti :9903); sleep 2; VINS_COPIA=1 GUIDA_TC_RIAVVIO=1 nohup python3 server.py 9903 > dati/server-9903.log 2>&1 & fi
 timeout -k 1m 30m python3 giro_fonti.py notte                   # v1.94.0: report del giro notturno con esito e anomalie
-passo _ fine ""; echo "=== $(date) fine"
+# v2.11.1: «fine» solo se tutti i passi sono ok; con errori il giro si può rilanciare (e riparte all'accensione) e rifà solo i passi non ok
+if [ $ERRORI -eq 0 ]; then passo _ fine ""; else passo _ "fine con errori" "rilancio: rifà solo i passi non ok"; fi; echo "=== $(date) fine"
