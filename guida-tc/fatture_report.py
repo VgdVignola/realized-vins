@@ -54,6 +54,23 @@ def leggi(calc):
     return off, pod, tot, mesi
 
 
+def leggi_migliorie(calc):
+    """POD -> potenza proposta, kW in meno, minore spesa stimata per la quota potenza e reattiva pagata (foglio MIGLIORIE)"""
+    try: ws = openpyxl.load_workbook(calc, data_only=True, read_only=True)['MIGLIORIE']
+    except Exception: return {}
+    out = {}
+    for r in ws.iter_rows(min_row=5, max_row=ws.max_row, min_col=2, max_col=19, values_only=True):
+        if r[0] and r[0] != 'TOTALE':
+            v = lambda x: x if isinstance(x, (int, float)) else None
+            out[r[0]] = {'kw_imp': v(r[6]), 'pmax': v(r[8]), 'kw_prop': v(r[11]), 'kw_meno': v(r[12]), 'potenza': v(r[14]), 'reattiva': v(r[16])}
+    return out
+
+
+def guadagno(m):
+    """minore spesa stimata in un anno dalle ottimizzazioni (taratura potenza + reattiva evitabile con il rifasamento)"""
+    return (m.get('potenza') or 0) + (m.get('reattiva') or 0)
+
+
 class Report:
     def __init__(self, out, comune, offerta, prova):
         self.c = canvas.Canvas(out, pagesize=A4); self.n = 0; self.comune = comune; self.off = offerta; self.prova = prova
@@ -129,20 +146,36 @@ class Report:
             c.setFillColor(SCURO); c.setFont('Helvetica-Bold', 10); c.drawString(M + 114 + larg * (v or 0) / mx, yy - 15, euro(v))
         return y - 80
 
+    def elenco(self, y, titolo, voci, col):
+        """riquadro con un titolo e un elenco puntato (al massimo 7 voci, il resto nel file Excel)"""
+        c = self.c; c.setFillColor(col); c.setFont('Helvetica-Bold', 13); c.drawString(M, y, titolo); y -= 20
+        extra = len(voci) - 7
+        for v in voci[:7]:
+            if y < 90: break
+            c.setFillColor(col); c.circle(M + 4, y + 3.5, 2.5, stroke=0, fill=1)
+            y = self.testo(M + 14, y, [v[0].upper() + v[1:]], 11, SCURO, interl=1.35)
+        if extra > 0 and y > 80: y = self.testo(M + 14, y, [f'…e altre {extra} voci nel file Excel.'], 10, GRIGIO)
+        return y
+
     def salva(self):
         if self.n % 2: self.pagina('', ''); self.testo(M, H / 2, ['Pagina lasciata bianca per la stampa fronte-retro.'], 10, GRIGIO)
         self.c.save()
 
 
-def crea_report(calc, comune, out, righe=None, offerta=None):
+def crea_report(calc, comune, out, righe=None, offerta=None, anom=None):
     """calc = xlsx calcolato; righe = voci del Comune (per gli indirizzi dei POD); offerta = dizionario dell'offerta.
     La filigrana SIMULAZIONE resta finché l'offerta non ha 'confermata': true."""
     nome_off, pod, tot, mesi = leggi(calc)
     nome_off = (offerta or {}).get('nome') or nome_off
     prova = not (offerta or {}).get('confermata')
-    ind = {}
+    ind, dati = {}, {}
+    MI = leggi_migliorie(calc); anom = anom or {}
+    try:
+        import fatture_analisi as FN
+    except Exception:
+        FN = None
     for v in righe or []:
-        d = v.get('dati', v)
+        d = v.get('dati', v); dati[d.get('pod')] = d
         ind[d.get('pod')] = ' '.join(str(x) for x in (d.get('toponimo'), d.get('via'), d.get('civico')) if x).strip().title()
     R = Report(out, comune, nome_off, prova); c = R.c
     periodo = f"da {mese(mesi[0]['mese'])} a {mese(mesi[-1]['mese'])}" if mesi else 'ultimi 12 mesi'
@@ -173,10 +206,17 @@ def crea_report(calc, comune, out, righe=None, offerta=None):
     y = R.numerone(H - 140, 'Differenza stimata in un anno', euro(abs(diff)) + (' in meno' if meno else ' in più'), VERDE if meno else ROSSO,
                    f'{abs(tot["perc"] or 0) * 100:.0f}% {"in meno" if meno else "in più"}')
     y = R.barra_doppia(y - 10, tot['att'], tot['off'])
-    R.testo(M, y, [f'Vuol dire circa {euro(abs(diff) / 12)} {"in meno" if meno else "in più"} ogni mese, '
+    y = R.testo(M, y, [f'Vuol dire circa {euro(abs(diff) / 12)} {"in meno" if meno else "in più"} ogni mese, '
                    f'cioè circa {euro(abs(diff) / 365, 2)} al giorno.',
                    f'Il conto riguarda {len(pod)} contatori e {num(tot["kwh"])} kWh in un anno, '
                    f'quanto usano circa {num((tot["kwh"] or 0) / KWH_FAMIGLIA)} famiglie.'], 13)
+    gt = sum(guadagno(m) for m in MI.values())
+    if gt > 0:
+        y = R.numerone(y - 10, 'In più, sistemando i contatori (potenza e rifasamento), minore spesa stimata', euro(gt) + ' l\'anno', BLU,
+                       'dettagli contatore per contatore')
+    critici = [p for p in pod if anom.get(p['pod'])]
+    if critici:
+        R.testo(M, y, [f'Su {len(critici)} contatori su {len(pod)} abbiamo trovato qualcosa da controllare: è scritto nelle loro pagine.'], 12)
 
     # 4-5 · il Comune intero: oggi | con l'offerta
     mx = max([m['att'] or 0 for m in mesi] + [m['off'] or 0 for m in mesi] + [1])
@@ -196,15 +236,27 @@ def crea_report(calc, comune, out, righe=None, offerta=None):
             y = R.testo(M, H - 140, [f'{dove}  ·  codice {p["pod"]}' if dove else f'codice {p["pod"]}'], 12, GRIGIO)
             if lato == 'sx':
                 y = R.numerone(y, f'Spesa in un anno con {p["forn"] or "il fornitore attuale"}', euro(p['att']), ROSSO, f'{num(p["kwh"])} kWh')
-                R.testo(M, y, [f'Ogni kWh costa in media {euro(p["pk_att"], 3)}.',
-                               f'Al mese sono circa {euro((p["att"] or 0) / 12)}.'], 13)
+                y = R.testo(M, y, [f'Ogni kWh costa in media {euro(p["pk_att"], 3)}.',
+                                   f'Al mese sono circa {euro((p["att"] or 0) / 12)}.'], 13)
+                mi = MI.get(p['pod'], {})
+                if mi.get('kw_imp') is not None:
+                    y = R.testo(M, y, [f'Potenza impegnata {num(mi["kw_imp"])} kW, potenza massima usata nell\'anno '
+                                       f'{"-" if mi.get("pmax") is None else num(mi["pmax"])} kW.'], 12, GRIGIO)
+                y = R.elenco(y - 6, 'Cosa abbiamo notato', anom.get(p['pod']) or ['Nessun problema trovato nelle bollette.'], ROSSO)
             else:
                 d = p['diff'] or 0
                 y = R.numerone(y, f'Spesa stimata con {nome_off}', euro(p['off']), VERDE, f'{num(p["kwh"])} kWh')
                 y = R.testo(M, y, [f'Ogni kWh costerebbe in media {euro(p["pk_off"], 3)}.',
                                    f'Differenza stimata: {euro(abs(d))} {"in meno" if d >= 0 else "in più"} in un anno '
                                    f'({abs(p["perc"] or 0) * 100:.0f}%).'], 13)
-                R.barra_doppia(y - 10, p['att'], p['off'])
+                y = R.barra_doppia(y - 10, p['att'], p['off'])
+                mi = MI.get(p['pod'], {}); g = guadagno(mi)
+                iv = FN.interventi(dati[p['pod']]) if FN and p['pod'] in dati else []
+                if g > 0:
+                    parti = ([f'potenza da {num(mi["kw_imp"])} a {num(mi["kw_prop"])} kW: circa {euro(mi["potenza"])}'] if mi.get('potenza') else []) + \
+                            ([f'reattiva (rifasamento): circa {euro(mi["reattiva"])}'] if mi.get('reattiva') else [])
+                    y = R.testo(M, y, [f'Sistemando il contatore, minore spesa stimata: {euro(g)} l\'anno ({"; ".join(parti)}).'], 12, BLU, 'Helvetica-Bold')
+                R.elenco(y - 4, 'Cosa si può migliorare', iv or ['Nessun intervento necessario secondo le bollette.'], VERDE)
 
     # ultima · cosa fare
     R.pagina('', 'E adesso?')

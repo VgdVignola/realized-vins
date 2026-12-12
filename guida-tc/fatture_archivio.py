@@ -248,7 +248,7 @@ def compila_xlsx(cart, comune, offerta=None):
     if calc:     # report PDF per il Comune, accanto all'xlsx (serve il file calcolato da LibreOffice)
         try:
             import fatture_report
-            fatture_report.crea_report(calc, comune, out[:-5] + '.pdf', righe, offerta)
+            fatture_report.crea_report(calc, comune, out[:-5] + '.pdf', righe, offerta, anom)
         except Exception as e:
             print('report PDF non creato:', e)
     log, salute = log_xlsx(cart, comune, righe, out, max(extra, 0), time.time() - t0, anom, finestra, offerta)
