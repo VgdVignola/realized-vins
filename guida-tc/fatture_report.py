@@ -265,7 +265,7 @@ def _larg(colonne):
 def altezze(c, colonne, righe, size=8.5):
     """altezza di ogni riga (per allineare le righe della pagina di sinistra con quelle di destra)"""
     L = _larg(colonne)
-    return [max(len(_righe(c, t, 'Helvetica', size, w - 6)[:4]) for (t, _), w in zip(r, L)) * (size + 2) + 8 for r in righe]
+    return [max(len(_righe(c, t, 'Helvetica', size, w - 6)[:7]) for (t, _), w in zip(r, L)) * (size + 2) + 8 for r in righe]
 
 
 def tabella(R, y, colonne, righe, size=8.5, hs=None):
@@ -277,7 +277,7 @@ def tabella(R, y, colonne, righe, size=8.5, hs=None):
         for j, r in enumerate(_righe(c, t, 'Helvetica-Bold', 8, w - 6)[:2]): c.drawString(x + 3, y - 10 - j * 9, r)
     y -= h0
     for n, riga in enumerate(righe):
-        testi = [_righe(c, t, 'Helvetica-Bold' if k == 1 else 'Helvetica', size, w - 6)[:4] for k, ((t, _), w) in enumerate(zip(riga, larg))]
+        testi = [_righe(c, t, 'Helvetica-Bold' if k == 1 else 'Helvetica', size, w - 6)[:7] for k, ((t, _), w) in enumerate(zip(riga, larg))]
         h = hs[n] if hs else max(len(t) for t in testi) * (size + 2) + 8
         if y - h < 60: break
         c.setFillColor(HexColor('#F7F9FC') if n % 2 else white); c.rect(M, y - h, W - 2 * M, h, stroke=0, fill=1)
@@ -394,7 +394,7 @@ def crea_report(calc, comune, out, righe=None, offerta=None, anom=None, iva_atte
                          (testo_iva, sfuma(0.8, 'giallo') if dubbio else None),
                          (euro(p['att']), None), (euro((p['att'] or 0) * (1 + (iva or 0))), None),
                          (euro(p['pk_att'], 3), sfuma((p['pk_att'] or 0) / pkm, 'rosso')),
-                         ('; '.join(cr[:2]) + (f' (+{len(cr) - 2})' if len(cr) > 2 else '') if cr else 'nessuna', sfuma(min(len(cr), 3) / 3, 'giallo') if cr else None)])
+                         ('; '.join(x.split(':')[0] if len(x) > 70 else x for x in cr[:3]) + (f' (+{len(cr) - 3})' if len(cr) > 3 else '') if cr else 'nessuna', sfuma(min(len(cr), 3) / 3, 'giallo') if cr else None)])
         righe_dx.append([(str(i), None), (euro(p['off']), None), (f'{euro(abs(d))} {"in meno" if d >= 0 else "in più"}', sfuma(abs(d) / (max(abs(x['diff'] or 0) for x in pod) or 1), 'verde' if d >= 0 else 'rosso')),
                          (f'{"-" if d >= 0 else "+"}{abs(p["perc"] or 0) * 100:.0f}%', sfuma(min(abs(p['perc'] or 0) / 0.5, 1), 'verde' if d >= 0 else 'rosso')),
                          (euro(p['pk_off'], 3), None),
@@ -469,8 +469,8 @@ def crea_report(calc, comune, out, righe=None, offerta=None, anom=None, iva_atte
             righe_t.append(f'Con il PUN di {mese(km[-1])} ({euro(PUN[km[-1]][3], 3)}): oggi {euro(pa, 3)} al kWh, con l\'offerta {euro(po, 3)} '
                            + ('(costa meno).' if po < pa else '(costa di più).'))
             sg = soglia_pun(AT, OF or {})
-            if sg is None: righe_t.append('I due prezzi salgono e scendono insieme con il PUN: la differenza al kWh resta circa la stessa con qualunque PUN.')
-            elif sg > 0:
+            if sg is None or not 0 < sg < 1: righe_t.append('I due prezzi salgono e scendono insieme con il PUN: la differenza al kWh resta circa la stessa con qualunque PUN.')
+            elif 0 < sg < 1:
                 piu = (AT.get('molt') or 1) > (OF.get('molt') or 1)
                 righe_t.append(f'I due prezzi si equivalgono quando il PUN è circa {euro(sg, 3)}: ' +
                                (f'sopra questo valore l\'offerta conviene di più.' if piu else f'sotto questo valore l\'offerta conviene, sopra no.'))
