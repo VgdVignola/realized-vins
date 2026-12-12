@@ -8,7 +8,7 @@ import json, mimetypes, os, re, sys, time, urllib.parse
 from http.server import BaseHTTPRequestHandler
 import fatture_estrai as FE, fatture_archivio as FA, fatture_analisi as FN, aggiorna_pun_fasce as PUN
 
-VERSIONE = 'v1.5.0'
+VERSIONE = 'v1.6.0'
 MAX_FILE = 60 * 1024 * 1024
 CAMPI_STANDARD = [('numero_fattura', 'testo'), ('data_fattura', 'data'), ('cliente', 'testo'), ('piva_cliente', 'piva'), ('pec', 'email'), ('sede', 'testo'),
                   ('pod', 'pod'), ('indirizzo_fornitura', 'testo'), ('potenza_impegnata', 'numero'), ('potenza_disponibile', 'numero'), ('tensione', 'numero'),
@@ -97,7 +97,7 @@ function file(F){const A=(ST.attivita||[]).slice().sort((a,b)=>b.quando.localeCo
  FILTRATE=R;const filtro=fr||fp||fc||ff||fo||fs||fa||fq||$('fu').checked||$('fn').checked;
  const S=k=>R.reduce((t,a)=>t+(Number(a[k])||0),0);
  $('ftot').innerHTML=R.length?`<b>${R.length}</b> moduli · <b>${uniq(R.map(a=>a.comune)).length}</b> Comuni · ${eu(S('pod'))} POD · ${eu(S('kwh_anno'))} kWh anno · vendita attuale ${eu(S('costo_attuale'))} € · offerta ${eu(S('costo_offerta'))} € · differenza (simulazione) ${eu(S('differenza'))} €`+(fc||$('fu').checked?'':' <small>(se un Comune ha più moduli, i totali li sommano tutti: usa «solo l\'ultimo per Comune»)</small>'):'nessuna riga con questi filtri';
- const lk=f=>`<a href="/vedi?f=${encodeURIComponent(f.file)}">Apri</a> · <a href="/scarica?f=${encodeURIComponent(f.file)}">Scarica</a>`+(f.registro?` · <a href="/vedi?f=${encodeURIComponent(f.registro)}">Registro</a>`:'');
+ const lk=f=>`<a href="/vedi?f=${encodeURIComponent(f.file)}">Apri</a> · <a href="/scarica?f=${encodeURIComponent(f.file)}">Scarica</a>`+(f.registro?` · <a href="/vedi?f=${encodeURIComponent(f.registro)}">Registro</a>`:'')+(f.report?` · <a href="/scarica?f=${encodeURIComponent(f.report)}"><b>Report PDF</b></a>`:'');
  $('file').innerHTML=(R.length||x.length?'<table><tr><th>Creato il</th><th>Regione</th><th>Prov.</th><th>Comune</th><th>POD</th><th>Fornitori</th><th>Fatture</th><th>Periodo simulato</th><th>kWh anno</th><th>kW imp.</th><th>Offerta confrontata</th><th>Vendita attuale 12 mesi €</th><th>Vendita offerta €</th><th>Differenza € (simulazione)</th><th>Stato</th><th>Anomalie</th><th>Non pagato</th><th></th></tr>'+
   R.map(a=>`<tr><td>${a.quando.slice(8,10)}/${a.quando.slice(5,7)}/${a.quando.slice(0,4)} ${a.quando.slice(11,16)}</td><td>${esc(a.regione||'')}</td><td>${esc(a.provincia||'')}</td><td><b>${esc(a.comune)}</b></td><td>${a.pod}</td><td>${esc(a.fornitori)}</td><td>${esc(a.fatture_dal)} → ${esc(a.fatture_al)}</td><td>${esc(a.periodo)}</td><td>${eu(a.kwh_anno)}</td><td>${eu(a.kw_impegnati)}</td><td>${esc(a.offerta)||'<span class=mut>nessuna</span>'}</td><td>${eu(a.costo_attuale)}</td><td>${eu(a.costo_offerta)}</td><td>${eu(a.differenza)}</td><td>${SAL[a.salute]||''}</td><td>${a.anomalie||0}</td><td>${a.non_pagato?'sì':''}</td><td>${lk(a)}</td></tr>`).join('')+
   (filtro?'':x.map(f=>`<tr><td>${f.quando}</td><td colspan=16 class=mut>${esc(f.nome)} (creato prima dell'archivio)</td><td>${lk({file:f.nome,registro:f.registro})}</td></tr>`).join(''))+'</table>':'<span class=mut>nessun modulo EE ancora</span>')+
@@ -334,7 +334,7 @@ class H(BaseHTTPRequestHandler):
             if p == '/vedi': return self._s(vins(pagina_vedi(cart, (q.get('f') or [''])[0]), '/'))
             if p == '/scarica':
                 f = FA.percorso_uscita(cart, (q.get('f') or [''])[0])
-                tipo = 'text/plain; charset=utf-8' if f.endswith('.txt') else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                tipo = 'text/plain; charset=utf-8' if f.endswith('.txt') else 'application/pdf' if f.endswith('.pdf') else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
                 return self._s(open(f, 'rb').read(), tipo, extra={'Content-Disposition': "attachment; filename*=UTF-8''" + urllib.parse.quote(os.path.basename(f))})
             if p == '/api/file': return self._j(FA.file_uscita(cart))
             if p == '/offerte': return self._s(vins(PAGINA_OFFERTE, '/offerte'))

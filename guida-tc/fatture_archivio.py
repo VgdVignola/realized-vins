@@ -245,6 +245,12 @@ def compila_xlsx(cart, comune, offerta=None):
     out = nome_comparazione(cart, comune, righe)
     wb.save(out)
     calc = ricalcola(out)
+    if calc:     # report PDF per il Comune, accanto all'xlsx (serve il file calcolato da LibreOffice)
+        try:
+            import fatture_report
+            fatture_report.crea_report(calc, comune, out[:-5] + '.pdf', righe, offerta)
+        except Exception as e:
+            print('report PDF non creato:', e)
     log, salute = log_xlsx(cart, comune, righe, out, max(extra, 0), time.time() - t0, anom, finestra, offerta)
     registra_attivita(cart, comune, righe, out, log, salute, anom, finestra, offerta, calc, time.time() - t0)
     return out, len(righe), log
@@ -299,6 +305,7 @@ def registra_attivita(cart, comune, righe, out, log, salute, anom, finestra, off
          'provincia': next((str(d['prov']).upper() for d in D if d.get('prov')), ''),
          'non_pagato': any((d.get('analisi') or {}).get('non_pagato') for d in D)} | {k: (round(v, 2) if isinstance(v, (int, float)) else v) for k, v in tot.items()}
     e['regione'] = REG_DI.get(e['provincia'], '')
+    if os.path.isfile(out[:-5] + '.pdf'): e['report'] = os.path.basename(out[:-5] + '.pdf')
     with BLOCCO:
         A = attivita(cart); A.append(e); FE.scrivi_json(os.path.join(cart, 'attivita.json'), A)
     return e
