@@ -344,10 +344,11 @@ def crea_report(calc, comune, out, righe=None, offerta=None, anom=None):
         righe_sx.append([(str(i), None), (f'{p["pod"]}\n{ind.get(p["pod"]) or (p["forn"] or "")}', None), (num(p['kwh']), None),
                          (euro(p['att']), None), (euro(p['pk_att'], 3), sfuma((p['pk_att'] or 0) / pkm, 'rosso')),
                          ('; '.join(cr[:2]) + (f' (+{len(cr) - 2})' if len(cr) > 2 else '') if cr else 'nessuna', sfuma(min(len(cr), 3) / 3, 'giallo') if cr else None)])
-        righe_dx.append([(str(i), None), (euro(p['off']), None), (euro(d), sfuma(abs(d) / (max(abs(x['diff'] or 0) for x in pod) or 1), 'verde' if d >= 0 else 'rosso')),
-                         (f'{(p["perc"] or 0) * 100:.0f}%', sfuma(min(abs(p['perc'] or 0) / 0.5, 1), 'verde' if d >= 0 else 'rosso')),
+        # segni scritti oltre al colore: leggibili anche nella stampa in bianco e nero
+        righe_dx.append([(str(i), None), (euro(p['off']), None), (f'{euro(abs(d))} {"in meno" if d >= 0 else "in più"}', sfuma(abs(d) / (max(abs(x['diff'] or 0) for x in pod) or 1), 'verde' if d >= 0 else 'rosso')),
+                         (f'{"-" if d >= 0 else "+"}{abs(p["perc"] or 0) * 100:.0f}%', sfuma(min(abs(p['perc'] or 0) / 0.5, 1), 'verde' if d >= 0 else 'rosso')),
                          (euro(p['pk_off'], 3), None),
-                         (euro(gg) if gg > 0 else '-', sfuma(min(gg / 1500, 1), 'blu') if gg > 0 else None),
+                         (f'- {euro(gg)}' if gg > 0 else 'nessuna', sfuma(min(gg / 1500, 1), 'blu') if gg > 0 else None),
                          ('; '.join(iv[:2]) if iv else 'non serve intervenire', None if iv else sfuma(0.25, 'verde'))])
     SX = [('N.', 22), ('Contatore (POD)', 150), ('kWh anno', 55), ('Spesa oggi', 62), ('€/kWh oggi', 58), ('Cosa abbiamo notato', None)]
     DX = [('N.', 22), ('Spesa stimata', 62), ('Differenza €', 62), ('Diff. %', 42), ('€/kWh offerta', 58), ('Sistemando il contatore', 66), ('Interventi da fare (o no)', None)]
