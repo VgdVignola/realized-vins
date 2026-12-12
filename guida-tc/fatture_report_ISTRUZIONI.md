@@ -27,7 +27,7 @@ Per cambiare un numero nel PDF si cambia l'xlsx (PUN, offerte, parametri) e si r
 | 1 | copertina, introduzione e inquadramento del Comune (provincia, POD, fornitore, periodo, kWh, spese, differenza, ottimizzazioni) |
 | 2 · 3 | **tabella dei contatori**, fino a 12 per coppia di pagine. Le righe di sinistra e di destra sono allineate. Con più contatori si aggiungono altre coppie |
 | poi | tutto il Comune: oggi e con l'offerta, mese per mese, con la stessa scala |
-| poi | il PUN per fascia (24 mesi) e «Dove conviene l'offerta»: prezzo stimato mese per mese, soglia del PUN, mesi favorevoli, contatori che ne guadagnano di più |
+| poi | il PUN per fascia (24 mesi) e «Dove conviene l'offerta»: prezzo dell'offerta e del fornitore di oggi ricalcolati con lo STESSO PUN mese per mese (parametri dai fogli ATTUALE ed ECONENERGIA, pesati sui kWh), PUN al quale si equivalgono, mesi favorevoli |
 | ultima | «E adesso?» con i passi da fare. Se le pagine sono dispari si aggiunge una pagina bianca |
 
 ## Colori (sempre chiari, il testo resta scuro)
