@@ -8,7 +8,7 @@ import json, mimetypes, os, re, sys, time, urllib.parse
 from http.server import BaseHTTPRequestHandler
 import fatture_estrai as FE, fatture_archivio as FA, fatture_analisi as FN, aggiorna_pun_fasce as PUN
 
-VERSIONE = 'v1.6.0'
+VERSIONE = 'v1.7.0'
 MAX_FILE = 60 * 1024 * 1024
 CAMPI_STANDARD = [('numero_fattura', 'testo'), ('data_fattura', 'data'), ('cliente', 'testo'), ('piva_cliente', 'piva'), ('pec', 'email'), ('sede', 'testo'),
                   ('pod', 'pod'), ('indirizzo_fornitura', 'testo'), ('potenza_impegnata', 'numero'), ('potenza_disponibile', 'numero'), ('tensione', 'numero'),
@@ -129,8 +129,10 @@ async function riel(){$('prog').textContent='rileggo…';const r=await J('/api/r
 function imp(){const b=$('imp'),i=ST.impostazioni;if(b.style.display=='block'){b.style.display='none';return}b.style.display='block';
  b.innerHTML=`<b>Regole di calcolo</b><br>Soglia bassa tensione <input id=i1 size=4 value="${i.soglia_kw_bt}"> kW · oltre la soglia, classe <select id=i2><option ${i.oltre_soglia=='BTA 6'?'selected':''}>BTA 6</option><option ${i.oltre_soglia=='MEDIA TENSIONE'?'selected':''}>MEDIA TENSIONE</option></select>
  · media tensione da <input id=i3 size=5 value="${i.tensione_mt_v}"> V · potenza disponibile mancante = impegnata + <input id=i4 size=3 value="${i.pot_disp_percento}"> %
- · <label><input id=i5 type=checkbox ${i.stima_consumo_parziale?'checked':''}> stima il consumo annuo se la fornitura ha meno di 12 mesi</label> <button class=p onclick="impSalva()">Salva</button><br><small class=mut>Valgono per le fatture caricate da ora; per le vecchie usa «Rileggi» dalla pagina Modelli.</small>`}
-async function impSalva(){await J('/api/impostazioni',{method:'POST',body:JSON.stringify({soglia_kw_bt:+$('i1').value,oltre_soglia:$('i2').value,tensione_mt_v:+$('i3').value,pot_disp_percento:+$('i4').value,stima_consumo_parziale:$('i5').checked})});$('imp').style.display='none';carica()}
+ · <label><input id=i5 type=checkbox ${i.stima_consumo_parziale?'checked':''}> stima il consumo annuo se la fornitura ha meno di 12 mesi</label>
+ <br><b>IVA attesa</b> per tutti i POD <input id=i6 size=3 value="${i.iva_attesa??22}"> % · eccezioni, una per riga «POD=aliquota» (es. IT001E00000000=10):<br><textarea id=i7 rows=3 cols=40>${Object.entries(i.iva_attesa_pod||{}).map(([k,v])=>k+'='+v).join('\n')}</textarea>
+ <small class=mut>Il 10% spetta solo a usi particolari (es. uso domestico): da verificare con il commercialista.</small><br><button class=p onclick="impSalva()">Salva</button><br><small class=mut>Valgono per le fatture caricate da ora; per le vecchie usa «Rileggi» dalla pagina Modelli.</small>`}
+async function impSalva(){await J('/api/impostazioni',{method:'POST',body:JSON.stringify({soglia_kw_bt:+$('i1').value,oltre_soglia:$('i2').value,tensione_mt_v:+$('i3').value,pot_disp_percento:+$('i4').value,stima_consumo_parziale:$('i5').checked,iva_attesa:+$('i6').value,iva_attesa_pod:Object.fromEntries($('i7').value.split('\n').map(r=>r.split('=').map(x=>x.trim())).filter(r=>r[0]&&r[1]&&!isNaN(+r[1])).map(r=>[r[0].toUpperCase(),+r[1]]))})});$('imp').style.display='none';carica()}
 carica();
 </script>"""
 

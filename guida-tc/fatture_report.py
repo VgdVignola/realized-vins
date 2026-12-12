@@ -309,7 +309,7 @@ def riga_tabella(R, y, cols, testi, size=9.5):
     return fondo - 6
 
 
-def crea_report(calc, comune, out, righe=None, offerta=None, anom=None):
+def crea_report(calc, comune, out, righe=None, offerta=None, anom=None, iva_attesa=None):
     """Struttura (A4, fronte-retro; a sinistra OGGI, a destra la stima con l'offerta):
     1 copertina, introduzione e inquadramento del Comune
     2-3 i contatori (POD) a confronto, con criticità e interventi da fare o da non fare (altre coppie di pagine se servono)
@@ -369,18 +369,29 @@ def crea_report(calc, comune, out, righe=None, offerta=None, anom=None):
     c.setFillColor(GRIGIO); c.setFont('Helvetica', 9); c.drawString(M, 60, f'Preparato da Realized il {dt.date.today().strftime("%d/%m/%Y")}')
 
     # 2-3 (e seguenti) · i contatori a confronto in tabella: fino a 12 per coppia di pagine
-    pkm = max([p['pk_att'] or 0 for p in pod] + [0.001])
+    pkm = max([p['pk_att'] or 0 for p in pod] + [0.001]); RECUPERI = []
     righe_sx, righe_dx = [], []
     for i, p in enumerate(pod, 1):
         mi = MI.get(p['pod'], {}); gg = guadagno(mi); d = p['diff'] or 0
         cr = [x for x in (anom.get(p['pod']) or []) if not x.startswith('IVA')]
         iv = [x.split(' Come:')[0].split(':')[0] for x in (FN.interventi(dati[p['pod']]) if FN and p['pod'] in dati else [])]
         iva = p.get('iva'); kwi, pmx = mi.get('kw_imp'), mi.get('pmax')
+        # IVA: dichiarata in fattura, effettiva (IVA € / imponibile €) e attesa (impostazioni, per POD)
+        an = (dati.get(p['pod']) or {}).get('analisi') or {}; eff = an.get('iva_effettiva')
+        att_iva = (iva_attesa or {}).get(p['pod'], 22)
+        dich = iva * 100 if iva is not None else eff
+        dubbio = (eff is not None and dich is not None and abs(eff - dich) > 0.5) or (dich is not None and abs(dich - att_iva) > 0.5)
+        if dich is not None and dich > att_iva + 0.5:
+            rec = (p['att'] or 0) * (dich - att_iva) / 100; RECUPERI.append(rec)
+            cr.insert(0, f'IVA {dich:.0f}% invece di {att_iva:.0f}%: forse {euro(rec)}/anno da recuperare (da verificare)')
+        elif eff is not None and dich is not None and abs(eff - dich) > 0.5:
+            cr.insert(0, f'IVA calcolata diversa dalla scritta: verificare la fattura')
+        testo_iva = (f'{dich:.0f}%' if dich is not None else '-') + ('\ncalc. ' + f'{eff:.1f}%'.replace('.', ',') if eff is not None else '')
         sovra = kwi and (pmx or 0) > 1 and pmx * 1.2 < kwi
         righe_sx.append([(str(i), None), (f'{p["pod"]}\n{ind.get(p["pod"]) or (p["forn"] or "")}', None),
                          (f'{num(kwi) if kwi is not None else "-"} kW' + (f'\nusati {num(pmx)}' if pmx is not None and pmx > 0 else ''), sfuma(0.6, 'giallo') if sovra else None),
                          (num(p['kwh']), None),
-                         (f'{iva * 100:.0f}%' if iva is not None else '-', sfuma(0.8, 'giallo') if iva is not None and abs(iva - 0.22) > 0.001 else None),
+                         (testo_iva, sfuma(0.8, 'giallo') if dubbio else None),
                          (euro(p['att']), None), (euro((p['att'] or 0) * (1 + (iva or 0))), None),
                          (euro(p['pk_att'], 3), sfuma((p['pk_att'] or 0) / pkm, 'rosso')),
                          ('; '.join(cr[:2]) + (f' (+{len(cr) - 2})' if len(cr) > 2 else '') if cr else 'nessuna', sfuma(min(len(cr), 3) / 3, 'giallo') if cr else None)])
@@ -389,7 +400,7 @@ def crea_report(calc, comune, out, righe=None, offerta=None, anom=None):
                          (euro(p['pk_off'], 3), None),
                          (f'- {euro(gg)}' if gg > 0 else 'nessuna', sfuma(min(gg / 1500, 1), 'blu') if gg > 0 else None),
                          ('; '.join(iv[:2]) if iv else 'non serve intervenire', None if iv else sfuma(0.25, 'verde'))])
-    SX = [('N.', 18), ('Contatore (POD)', 104), ('Potenza impegnata', 48), ('kWh anno', 44), ('IVA', 28), ('Spesa oggi IVA escl.', 52),
+    SX = [('N.', 18), ('Contatore (POD)', 98), ('Potenza impegnata', 48), ('kWh anno', 44), ('IVA scritta e calcolata', 34), ('Spesa oggi IVA escl.', 52),
           ('Spesa oggi IVA incl.', 54), ('€/kWh oggi', 44), ('Cosa abbiamo notato', None)]
     DX = [('N.', 22), ('Spesa stimata', 62), ('Differenza €', 62), ('Diff. %', 42), ('€/kWh offerta', 58), ('Sistemando il contatore', 66), ('Interventi da fare (o no)', None)]
     PER = 12
@@ -398,13 +409,13 @@ def crea_report(calc, comune, out, righe=None, offerta=None, anom=None):
         tit = 'I contatori' + (f' ({g + 1} di {len(gruppi)})' if len(gruppi) > 1 else '')
         R.pagina('sx', tit)
         R.testo(M, H - 136, ['Quanto spende oggi ogni contatore. Più la casella €/kWh è rossa, più quel contatore paga caro ogni kWh. '
-                             'Giallo = da controllare (potenza molto più alta di quella usata, IVA diversa dal 22%, altre note). '
-                             'Il confronto tra fornitori è IVA esclusa: l\'IVA è uguale per tutti.'], 10, GRIGIO); y = H - 188
+                             'Giallo = da controllare (potenza molto più alta di quella usata, IVA scritta, calcolata o attesa diverse, altre note). L\'IVA «calc.» è l\'IVA in euro divisa per l\'imponibile della fattura. '
+                             'Il confronto tra fornitori è IVA esclusa: l\'IVA è uguale per tutti.'], 10, GRIGIO); y = H - 196
         hs = [max(a, b) for a, b in zip(altezze(c, SX, [righe_sx[k] for k in grp]), altezze(c, DX, [righe_dx[k] for k in grp]))]
         tabella(R, y, SX, [righe_sx[k] for k in grp], hs=hs)
         R.pagina('dx', tit)
         y = R.testo(M, H - 136, ['Stessi contatori, stessa riga, con l\'offerta. Verde più scuro = differenza più grande a favore del Comune; '
-                                 'rosso = si spenderebbe di più. Blu = minore spesa stimata sistemando il contatore.'], 10, GRIGIO); y = H - 188
+                                 'rosso = si spenderebbe di più. Blu = minore spesa stimata sistemando il contatore.'], 10, GRIGIO); y = H - 196
         y = tabella(R, y, DX, [righe_dx[k] for k in grp], hs=hs)
         legenda(R, y - 6)
 

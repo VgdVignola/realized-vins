@@ -17,7 +17,8 @@ MODELLI_BASE = os.path.join(QUI, 'fatture_modelli')
 TOPONIMI = r"VIA|VIALE|PIAZZA|PIAZZALE|CORSO|CONTRADA|C\.DA|LOCALITA'?|LOCALITÀ|LOC\.|VICOLO|LARGO|STRADA|FRAZIONE|TRAVERSA|SALITA|RIONE|VICO|BORGO|PIAZZETTA"
 TIPI = {'numero': r'([\d\.]*\d(?:,\d+)?)', 'data': r'(\d{2}/\d{2}/\d{4})', 'pod': r'(IT\d{3}E\d{8})', 'piva': r'(\d{11})',
         'email': r'(\S+@\S+)', 'testo': r'(.+?)(?:\s{2,}|$)'}
-IMPOSTAZIONI_BASE = {'soglia_kw_bt': 30, 'oltre_soglia': 'BTA 6', 'tensione_mt_v': 1000, 'pot_disp_percento': 10, 'stima_consumo_parziale': True}
+IMPOSTAZIONI_BASE = {'soglia_kw_bt': 30, 'oltre_soglia': 'BTA 6', 'tensione_mt_v': 1000, 'pot_disp_percento': 10, 'stima_consumo_parziale': True,
+                     'iva_attesa': 22, 'iva_attesa_pod': {}}     # aliquota IVA attesa (%) per tutti i POD e per i singoli POD
 CAMPI_CORREGGIBILI = ('comune', 'pod', 'kwh', 'kw_imp', 'kw_disp', 'tensione', 'fase', 'classe', 'iva', 'toponimo', 'via', 'civico', 'citta', 'cap', 'prov',
                       'numero_fattura', 'data_fattura', 'piva_cliente', 'pec')
 
@@ -289,6 +290,11 @@ def estrai_analisi(t, m):
             v = [num(x) for g in re.finditer(a['cosfi_lista'], t, re.M) for x in g.groups() if x and x != '-']
             v = [x for x in v if x and 0 < x <= 1]
             if v: R['cosfi'] = round(sum(v) / len(v), 3)
+        if a.get('iva_importi'):      # IVA in euro e imponibile del riepilogo IVA: aliquota effettiva = IVA / imponibile
+            G = list(re.finditer(a['iva_importi'], t, re.M | re.I))
+            imp, iva = sum(num(g.group('imp')) or 0 for g in G), sum(num(g.group('iva')) or 0 for g in G)
+            if G and imp:
+                R['iva_imponibile'], R['iva_euro'], R['iva_effettiva'] = round(imp, 2), round(iva, 2), round(iva / imp * 100, 1)
         for k in ('reattiva_euro', 'reattiva_immessa_kvarh', 'reattiva_periodo_kvarh', 'kwh_periodo', 'prezzo_medio_vendita'):
             if a.get(k): R[k] = num(_trova(a[k], t))
         if a.get('periodo_fattura'):
