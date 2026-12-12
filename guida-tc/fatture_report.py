@@ -327,6 +327,14 @@ def crea_report(calc, comune, out, righe=None, offerta=None, anom=None):
     y = R.testo(M, y, ['Tre parole per leggere: POD è il codice del contatore (ogni edificio ne ha uno). kWh misura la corrente usata. '
                        'Costo della vendita è la parte della bolletta che cambia con il fornitore: tasse, trasporto e oneri sono uguali per tutti '
                        'e qui non li contiamo.'], 11, GRIGIO)
+    # avviso in copertina se il PUN più recente supera la soglia sotto la quale l'offerta costa meno
+    if PUN and OF:
+        ult = max(PUN); soglia0 = ((tot['att'] or 0) / (tot['kwh'] or 1) - (OF.get('comp') or 0)) / (OF.get('molt') or 1) - (OF.get('alfa') or 0)
+        if PUN[ult][3] > soglia0:
+            c.setFillColor(ROSA); c.rect(M, y - 52, W - 2 * M, 52, stroke=0, fill=1)
+            y = R.testo(M + 10, y - 18, [f'IMPORTANTE: la differenza qui sopra vale per i 12 mesi esaminati. Il PUN di {mese(ult)} '
+                                         f'({euro(PUN[ult][3], 3)} al kWh) è sopra la soglia di {euro(soglia0, 3)}: con i prezzi di oggi l\'offerta '
+                                         'potrebbe costare di più. Vedi la pagina «Dove conviene l\'offerta».'], 10.5, SCURO, 'Helvetica-Bold') - 10
     if prova:
         c.setFillColor(HexColor('#FFF4CE')); c.rect(M, y - 34, W - 2 * M, 34, stroke=0, fill=1)
         R.testo(M + 10, y - 22, ['ATTENZIONE: prezzi dell\'offerta da confermare. Tutti i numeri sono una stima.'], 11, SCURO, 'Helvetica-Bold')
