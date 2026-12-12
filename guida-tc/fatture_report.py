@@ -220,15 +220,18 @@ def linee(R, y, serie, mesi, mx, alto=170, etich=None):
     n = len(mesi); b = larg / max(n - 1, 1)
     for i, m in enumerate(mesi):
         if n <= 14 or i % 2 == 0: c.setFillColor(SCURO); c.setFont('Helvetica', 6.5); c.drawCentredString(x0 + i * b, y - alto - 11, mese(m))
-    for j, (nome, val, col) in enumerate(serie):
-        c.setStrokeColor(col); c.setLineWidth(2); p = None
+    for j, sr in enumerate(serie):
+        nome, val, col = sr[:3]; tratto = len(sr) > 3 and sr[3]
+        c.setStrokeColor(col); c.setLineWidth(1.5 if tratto else 2); c.setDash(4, 3) if tratto else c.setDash()
+        p = None
         for i, v in enumerate(val):
             if v is None: p = None; continue
             q = (x0 + i * b, y - alto + alto * v / mx)
             if p: c.line(*p, *q)
             p = q
-        c.setFillColor(col); c.rect(x0 + j * 150, y + 8, 10, 4, stroke=0, fill=1); c.setFillColor(SCURO); c.setFont('Helvetica', 8)
+        c.setDash(); c.setFillColor(col); c.rect(x0 + j * 150, y + 8, 10, 4, stroke=0, fill=1); c.setFillColor(SCURO); c.setFont('Helvetica', 8)
         c.drawString(x0 + j * 150 + 14, y + 6, nome)
+    c.setDash()
     return y - alto - 34
 
 
@@ -438,9 +441,10 @@ def crea_report(calc, comune, out, righe=None, offerta=None, anom=None):
             serie.append((f'{", ".join(forn) or "fornitore di oggi"}, stesso PUN', att_m, ROSSO))
         else:
             att_m = None; serie.append(('prezzo pagato oggi (media 12 mesi)', [pk_att] * len(km), ROSSO))
+        serie.append(('PUN (prezzo di borsa)', [PUN[k][3] for k in km], GRIGIO, True))
         mxo = max(off_m + (att_m or [pk_att])) * 1.15
         y = linee(R, y - 30, serie, km, mxo)
-        y = R.testo(M, y, ['Le due linee usano lo stesso PUN mese per mese: la distanza fra le due è la differenza di prezzo per ogni kWh '
+        y = R.testo(M, y, ['Linea grigia tratteggiata: il PUN. Le due linee colorate sono calcolate sullo stesso PUN: la distanza fra le due è la differenza di prezzo per ogni kWh '
                            '(solo energia, senza la quota fissa mensile).'], 10, GRIGIO)
         mesi_ok = [m for m in mesi if (m['att'] or 0) > (m['off'] or 0)]
         righe_t = [f'Negli ultimi 12 mesi l\'offerta sarebbe costata meno in {len(mesi_ok)} mesi su {len(mesi)}.']
