@@ -162,108 +162,189 @@ class Report:
         self.c.save()
 
 
+def leggi_pun(calc):
+    """PUN per fascia dal foglio LEGENDA: {mese: (F1, F2, F3, F0)}"""
+    try: ws = openpyxl.load_workbook(calc, data_only=True, read_only=True)['LEGENDA']
+    except Exception: return {}
+    P = {}
+    for r in ws.iter_rows(min_row=30, max_row=ws.max_row, min_col=2, max_col=9, values_only=True):
+        if isinstance(r[0], str) and len(r[0]) == 7 and r[0][4] == '-' and isinstance(r[1], (int, float)):
+            P[r[0]] = (r[1], r[2], r[3], r[7])
+    return P
+
+
+def leggi_offerta(calc):
+    """parametri dell'offerta (riga 5 del foglio di confronto, il secondo foglio fornitore)"""
+    try:
+        wb = openpyxl.load_workbook(calc, data_only=True, read_only=True)
+        ws = wb[wb.sheetnames[3]] if len(wb.sheetnames) > 3 else None
+        r = next(ws.iter_rows(min_row=5, max_row=5, min_col=3, max_col=7, values_only=True))
+        return {'tipo': r[0], 'molt': r[1] if isinstance(r[1], (int, float)) else 1, 'alfa': r[2] if isinstance(r[2], (int, float)) else 0,
+                'comp': r[3] if isinstance(r[3], (int, float)) else 0, 'qf': r[4] if isinstance(r[4], (int, float)) else 0}
+    except Exception:
+        return {}
+
+
+def linee(R, y, serie, mesi, mx, alto=170, etich=None):
+    """grafico a linee semplice: serie = [(nome, valori, colore)]"""
+    c = R.c; x0, larg = M + 40, W - 2 * M - 40
+    c.setStrokeColor(LINEA); c.setLineWidth(0.5)
+    for k in range(5):
+        yy = y - alto + alto * k / 4; c.line(x0, yy, x0 + larg, yy)
+        c.setFillColor(GRIGIO); c.setFont('Helvetica', 7); c.drawRightString(x0 - 4, yy - 2, f'{mx * k / 4:.2f}'.replace('.', ','))
+    n = len(mesi); b = larg / max(n - 1, 1)
+    for i, m in enumerate(mesi):
+        if n <= 14 or i % 2 == 0: c.setFillColor(SCURO); c.setFont('Helvetica', 6.5); c.drawCentredString(x0 + i * b, y - alto - 11, mese(m))
+    for j, (nome, val, col) in enumerate(serie):
+        c.setStrokeColor(col); c.setLineWidth(2); p = None
+        for i, v in enumerate(val):
+            if v is None: p = None; continue
+            q = (x0 + i * b, y - alto + alto * v / mx)
+            if p: c.line(*p, *q)
+            p = q
+        c.setFillColor(col); c.rect(x0 + j * 150, y + 8, 10, 4, stroke=0, fill=1); c.setFillColor(SCURO); c.setFont('Helvetica', 8)
+        c.drawString(x0 + j * 150 + 14, y + 6, nome)
+    return y - alto - 34
+
+
+def riga_tabella(R, y, cols, testi, size=9.5):
+    """una riga di tabella con testo a capo; ritorna la y sotto la riga"""
+    fondo = min(R.testo(x, y, [t], size, col, font, interl=1.3, larg=w - 8) for (x, w), (t, col, font) in zip(cols, testi))
+    R.c.setStrokeColor(LINEA); R.c.setLineWidth(0.5); R.c.line(M, fondo + 4, W - M, fondo + 4)
+    return fondo - 6
+
+
 def crea_report(calc, comune, out, righe=None, offerta=None, anom=None):
-    """calc = xlsx calcolato; righe = voci del Comune (per gli indirizzi dei POD); offerta = dizionario dell'offerta.
+    """Struttura (A4, fronte-retro; a sinistra OGGI, a destra la stima con l'offerta):
+    1 copertina, introduzione e inquadramento del Comune
+    2-3 i contatori (POD) a confronto, con criticità e interventi da fare o da non fare (altre coppie di pagine se servono)
+    poi la situazione complessiva (oggi | con l'offerta) e il PUN: come funziona e dove l'offerta conviene di più.
     La filigrana SIMULAZIONE resta finché l'offerta non ha 'confermata': true."""
     nome_off, pod, tot, mesi = leggi(calc)
     nome_off = (offerta or {}).get('nome') or nome_off
     prova = not (offerta or {}).get('confermata')
-    ind, dati = {}, {}
-    MI = leggi_migliorie(calc); anom = anom or {}
+    MI = leggi_migliorie(calc); PUN = leggi_pun(calc); OF = leggi_offerta(calc); anom = anom or {}
     try:
         import fatture_analisi as FN
     except Exception:
         FN = None
+    ind, dati = {}, {}
     for v in righe or []:
         d = v.get('dati', v); dati[d.get('pod')] = d
         ind[d.get('pod')] = ' '.join(str(x) for x in (d.get('toponimo'), d.get('via'), d.get('civico')) if x).strip().title()
+    prov = next((d.get('prov') for d in dati.values() if d.get('prov')), '')
+    forn = sorted({p['forn'] for p in pod if p['forn']})
     R = Report(out, comune, nome_off, prova); c = R.c
     periodo = f"da {mese(mesi[0]['mese'])} a {mese(mesi[-1]['mese'])}" if mesi else 'ultimi 12 mesi'
     diff = tot['diff'] or 0; meno = diff >= 0
-
-    # 1 · copertina (pagina di destra)
-    R.pagina('', 'Energia elettrica')
-    y = R.testo(M, H - 150, [f'Comune di {comune}'], 26, BLU, 'Helvetica-Bold')
-    y = R.testo(M, y - 10, ['Quanto spende oggi il Comune per la luce, e quanto spenderebbe con un\'altra offerta.',
-                            f'Conti fatti sulle bollette vere, mese per mese, {periodo}.'], 14, SCURO)
-    y = R.testo(M, y - 20, ['Come si legge questo fascicolo: aprilo. A SINISTRA trovi quello che il Comune spende oggi. '
-                            f'A DESTRA, sulla pagina di fronte, la stessa cosa con l\'offerta {nome_off}.'], 13, SCURO)
-    if prova:
-        c.setFillColor(HexColor('#FFF4CE')); c.rect(M, y - 70, W - 2 * M, 64, stroke=0, fill=1)
-        R.testo(M + 12, y - 28, ['ATTENZIONE: i prezzi dell\'offerta sono ancora da confermare. Tutti i numeri sono una prova.'], 12, SCURO, 'Helvetica-Bold')
-    c.setFillColor(GRIGIO); c.setFont('Helvetica', 10); c.drawString(M, 80, f'Preparato da Realized il {dt.date.today().strftime("%d/%m/%Y")}')
-
-    # 2 · come leggere (sinistra) e 3 · in breve (destra)
-    R.pagina('', 'Prima di iniziare: tre parole')
-    R.testo(M, H - 150, [
-        'POD: è il "codice del contatore". Ogni edificio del Comune (scuola, municipio, lampioni…) ha il suo.',
-        'kWh: è l\'unità con cui si misura quanta corrente si usa. Una famiglia ne usa circa 2.700 in un anno.',
-        'Costo della vendita: è la parte della bolletta che dipende dal fornitore scelto. Le tasse, il trasporto della corrente e gli oneri '
-        'li pagano tutti allo stesso modo, qualunque fornitore si scelga: per questo qui non li contiamo.',
-        'Stima: prendiamo i consumi veri dell\'ultimo anno e facciamo il conto con i prezzi dell\'altra offerta. '
-        'Se in futuro i consumi o i prezzi cambiano, cambia anche il risultato.'], 13)
-    R.pagina('dx', 'In breve')
-    y = R.numerone(H - 140, 'Differenza stimata in un anno', euro(abs(diff)) + (' in meno' if meno else ' in più'), VERDE if meno else ROSSO,
-                   f'{abs(tot["perc"] or 0) * 100:.0f}% {"in meno" if meno else "in più"}')
-    y = R.barra_doppia(y - 10, tot['att'], tot['off'])
-    y = R.testo(M, y, [f'Vuol dire circa {euro(abs(diff) / 12)} {"in meno" if meno else "in più"} ogni mese, '
-                   f'cioè circa {euro(abs(diff) / 365, 2)} al giorno.',
-                   f'Il conto riguarda {len(pod)} contatori e {num(tot["kwh"])} kWh in un anno, '
-                   f'quanto usano circa {num((tot["kwh"] or 0) / KWH_FAMIGLIA)} famiglie.'], 13)
     gt = sum(guadagno(m) for m in MI.values())
-    if gt > 0:
-        y = R.numerone(y - 10, 'In più, sistemando i contatori (potenza e rifasamento), minore spesa stimata', euro(gt) + ' l\'anno', BLU,
-                       'dettagli contatore per contatore')
-    critici = [p for p in pod if anom.get(p['pod'])]
-    if critici:
-        R.testo(M, y, [f'Su {len(critici)} contatori su {len(pod)} abbiamo trovato qualcosa da controllare: è scritto nelle loro pagine.'], 12)
+    pod = sorted(pod, key=lambda p: -(p['att'] or 0))
 
-    # 4-5 · il Comune intero: oggi | con l'offerta
+    # 1 · copertina, introduzione e inquadramento del Comune
+    R.pagina('', 'Energia elettrica del Comune')
+    y = R.testo(M, H - 150, [f'Comune di {comune}' + (f' ({prov})' if prov else '')], 26, BLU, 'Helvetica-Bold')
+    y = R.testo(M, y - 4, ['In questo fascicolo mettiamo a confronto quanto il Comune spende oggi per la luce con quanto spenderebbe con '
+                           f'l\'offerta {nome_off}, e indichiamo contatore per contatore cosa conviene sistemare e cosa no. '
+                           'Aprendo il fascicolo, a SINISTRA c\'è la situazione di oggi, a DESTRA la stima con la nuova offerta.'], 12.5)
+    c.setFillColor(HexColor('#F3F5FB')); c.roundRect(M, y - 150, W - 2 * M, 144, 10, stroke=0, fill=1)
+    voci = [('Contatori (POD)', str(len(pod))), ('Fornitore di oggi', ', '.join(forn) or '-'), ('Periodo esaminato', periodo),
+            ('Corrente usata in un anno', f'{num(tot["kwh"])} kWh (come circa {num((tot["kwh"] or 0) / KWH_FAMIGLIA)} famiglie)'),
+            ('Spesa di oggi per la vendita', f'{euro(tot["att"])} l\'anno'), (f'Spesa stimata con {nome_off}', f'{euro(tot["off"])} l\'anno'),
+            ('Differenza stimata', f'{euro(abs(diff))} {"in meno" if meno else "in più"} ({abs(tot["perc"] or 0) * 100:.0f}%)')]
+    if gt > 0: voci.append(('Sistemando i contatori, inoltre', f'circa {euro(gt)} l\'anno in meno (stima)'))
+    yy = y - 24
+    for k, v in voci:
+        c.setFillColor(GRIGIO); c.setFont('Helvetica', 10.5); c.drawString(M + 14, yy, k)
+        c.setFillColor(SCURO); c.setFont('Helvetica-Bold', 10.5); c.drawString(M + 200, yy, v[:62]); yy -= 16
+    y -= 170
+    y = R.testo(M, y, ['Tre parole per leggere: POD è il codice del contatore (ogni edificio ne ha uno). kWh misura la corrente usata. '
+                       'Costo della vendita è la parte della bolletta che cambia con il fornitore: tasse, trasporto e oneri sono uguali per tutti '
+                       'e qui non li contiamo.'], 11, GRIGIO)
+    if prova:
+        c.setFillColor(HexColor('#FFF4CE')); c.rect(M, y - 34, W - 2 * M, 34, stroke=0, fill=1)
+        R.testo(M + 10, y - 22, ['ATTENZIONE: prezzi dell\'offerta da confermare. Tutti i numeri sono una stima.'], 11, SCURO, 'Helvetica-Bold')
+    c.setFillColor(GRIGIO); c.setFont('Helvetica', 9); c.drawString(M, 60, f'Preparato da Realized il {dt.date.today().strftime("%d/%m/%Y")}')
+
+    # 2-3 (e seguenti) · i contatori a confronto: 6 per coppia di pagine
+    SX = [(M, 150), (M + 150, 70), (M + 220, 70), (M + 290, W - 2 * M - 290)]
+    DX = [(M, 110), (M + 110, 70), (M + 180, 75), (M + 255, W - 2 * M - 255)]
+    gruppi = [pod[i:i + 6] for i in range(0, len(pod), 6)] or [[]]
+    for g, grp in enumerate(gruppi):
+        tit = 'I contatori' + (f' ({g + 1} di {len(gruppi)})' if len(gruppi) > 1 else '')
+        R.pagina('sx', tit)
+        y = R.testo(M, H - 140, ['Quanto spende oggi ogni contatore e cosa abbiamo notato nelle bollette.'], 11, GRIGIO)
+        y = riga_tabella(R, y, SX, [(t, BLU, 'Helvetica-Bold') for t in ('Contatore', 'kWh anno', 'Spesa oggi', 'Cosa abbiamo notato')])
+        for i, p in enumerate(grp, g * 6 + 1):
+            mi = MI.get(p['pod'], {})
+            cr = list(anom.get(p['pod']) or [])
+            if mi.get('kw_imp') is not None: cr.insert(0, f'potenza impegnata {num(mi["kw_imp"])} kW, massima usata {"-" if mi.get("pmax") is None else num(mi["pmax"])} kW')
+            y = riga_tabella(R, y, SX, [(f'{i}. {ind.get(p["pod"]) or ""} {p["pod"]}'.strip(), SCURO, 'Helvetica-Bold'),
+                                        (num(p['kwh']), SCURO, 'Helvetica'), (euro(p['att']), ROSSO, 'Helvetica-Bold'),
+                                        ('• ' + '\n'.join(cr[:4]).replace('\n', '  • ') if cr else 'nessun problema trovato', SCURO, 'Helvetica')])
+        R.pagina('dx', tit)
+        y = R.testo(M, H - 140, ['Quanto spenderebbe ogni contatore con l\'offerta e cosa conviene fare. «Non serve intervenire» vuol dire: lasciare com\'è.'], 11, GRIGIO)
+        y = riga_tabella(R, y, DX, [(t, BLU, 'Helvetica-Bold') for t in ('Contatore', 'Spesa stimata', 'Differenza', 'Interventi: da fare o da non fare')])
+        for i, p in enumerate(grp, g * 6 + 1):
+            mi = MI.get(p['pod'], {}); gg = guadagno(mi); d = p['diff'] or 0
+            iv = (FN.interventi(dati[p['pod']]) if FN and p['pod'] in dati else [])
+            iv = [x.split(' Come:')[0] for x in iv]
+            if gg > 0: iv.append(f'minore spesa stimata sistemando il contatore: {euro(gg)} l\'anno')
+            y = riga_tabella(R, y, DX, [(f'{i}. {p["pod"]}', SCURO, 'Helvetica-Bold'), (euro(p['off']), VERDE, 'Helvetica-Bold'),
+                                        (f'{euro(abs(d))} {"in meno" if d >= 0 else "in più"}', VERDE if d >= 0 else ROSSO, 'Helvetica'),
+                                        ('• ' + '  • '.join(iv[:4]) if iv else 'Non serve intervenire.', SCURO, 'Helvetica')])
+
+    # situazione complessiva: oggi | con l'offerta
     mx = max([m['att'] or 0 for m in mesi] + [m['off'] or 0 for m in mesi] + [1])
     R.pagina('sx', 'Tutto il Comune')
     y = R.numerone(H - 140, f'Spesa per la vendita in un anno ({periodo})', euro(tot['att']), ROSSO, f'circa {euro((tot["att"] or 0) / 12)} al mese')
-    R.testo(M, y, ['Ogni colonna è un mese: più è alta, più il Comune ha speso.'], 11, GRIGIO); R.barre(y - 30, mesi, 'att', ROSSO, mx)
+    pk_att = (tot['att'] or 0) / (tot['kwh'] or 1)
+    y = R.testo(M, y, [f'In media ogni kWh costa oggi {euro(pk_att, 3)}. Ogni colonna è un mese: più è alta, più il Comune ha speso.'], 11, GRIGIO)
+    R.barre(y - 30, mesi, 'att', ROSSO, mx)
     R.pagina('dx', 'Tutto il Comune')
-    y = R.numerone(H - 140, f'Spesa stimata con {nome_off}', euro(tot['off']), VERDE, f'circa {euro((tot["off"] or 0) / 12)} al mese')
-    R.testo(M, y, ['Stessi mesi e stessi consumi della pagina di sinistra: cambia solo il prezzo.'], 11, GRIGIO); R.barre(y - 30, mesi, 'off', VERDE, mx)
+    y = R.numerone(H - 140, f'Spesa stimata con {nome_off}', euro(tot['off']), VERDE, f'differenza {euro(abs(diff))} {"in meno" if meno else "in più"}')
+    pk_off = (tot['off'] or 0) / (tot['kwh'] or 1)
+    y = R.testo(M, y, [f'In media ogni kWh costerebbe {euro(pk_off, 3)}. Stessi mesi e stessi consumi della pagina di sinistra: cambia solo il prezzo.'], 11, GRIGIO)
+    y = R.barre(y - 30, mesi, 'off', VERDE, mx)
+    R.barra_doppia(y, tot['att'], tot['off'])
 
-    # 6… · contatore per contatore: oggi | con l'offerta
-    for i, p in enumerate(sorted(pod, key=lambda p: -(p['att'] or 0))):
-        dove = ind.get(p['pod']) or ''
-        tit = f'Contatore {i + 1} di {len(pod)}'
-        for lato in ('sx', 'dx'):
-            R.pagina(lato, tit)
-            y = R.testo(M, H - 140, [f'{dove}  ·  codice {p["pod"]}' if dove else f'codice {p["pod"]}'], 12, GRIGIO)
-            if lato == 'sx':
-                y = R.numerone(y, f'Spesa in un anno con {p["forn"] or "il fornitore attuale"}', euro(p['att']), ROSSO, f'{num(p["kwh"])} kWh')
-                y = R.testo(M, y, [f'Ogni kWh costa in media {euro(p["pk_att"], 3)}.',
-                                   f'Al mese sono circa {euro((p["att"] or 0) / 12)}.'], 13)
-                mi = MI.get(p['pod'], {})
-                if mi.get('kw_imp') is not None:
-                    y = R.testo(M, y, [f'Potenza impegnata {num(mi["kw_imp"])} kW, potenza massima usata nell\'anno '
-                                       f'{"-" if mi.get("pmax") is None else num(mi["pmax"])} kW.'], 12, GRIGIO)
-                y = R.elenco(y - 6, 'Cosa abbiamo notato', anom.get(p['pod']) or ['Nessun problema trovato nelle bollette.'], ROSSO)
-            else:
-                d = p['diff'] or 0
-                y = R.numerone(y, f'Spesa stimata con {nome_off}', euro(p['off']), VERDE, f'{num(p["kwh"])} kWh')
-                y = R.testo(M, y, [f'Ogni kWh costerebbe in media {euro(p["pk_off"], 3)}.',
-                                   f'Differenza stimata: {euro(abs(d))} {"in meno" if d >= 0 else "in più"} in un anno '
-                                   f'({abs(p["perc"] or 0) * 100:.0f}%).'], 13)
-                y = R.barra_doppia(y - 10, p['att'], p['off'])
-                mi = MI.get(p['pod'], {}); g = guadagno(mi)
-                iv = FN.interventi(dati[p['pod']]) if FN and p['pod'] in dati else []
-                if g > 0:
-                    parti = ([f'potenza da {num(mi["kw_imp"])} a {num(mi["kw_prop"])} kW: circa {euro(mi["potenza"])}'] if mi.get('potenza') else []) + \
-                            ([f'reattiva (rifasamento): circa {euro(mi["reattiva"])}'] if mi.get('reattiva') else [])
-                    y = R.testo(M, y, [f'Sistemando il contatore, minore spesa stimata: {euro(g)} l\'anno ({"; ".join(parti)}).'], 12, BLU, 'Helvetica-Bold')
-                R.elenco(y - 4, 'Cosa si può migliorare', iv or ['Nessun intervento necessario secondo le bollette.'], VERDE)
+    # il PUN: come funziona | dove l'offerta conviene di più
+    if PUN:
+        km = sorted(PUN)[-24:]
+        R.pagina('sx', 'Il PUN, il prezzo di borsa')
+        y = R.testo(M, H - 140, [
+            'Il PUN è il prezzo all\'ingrosso della corrente in Italia, deciso ogni ora in borsa (GME). Cambia ogni mese.',
+            'Le fasce: F1 sono le ore di lavoro (lun-ven 8-19), F2 le ore di mezzo, F3 notte, domeniche e festivi. Di solito F3 costa meno.'], 11.5)
+        mxp = max(max(v[:3]) for k, v in PUN.items() if k in km) * 1.1
+        y = linee(R, y - 30, [('PUN F1', [PUN[k][0] for k in km], ROSSO), ('PUN F2', [PUN[k][1] for k in km], HexColor('#E67E22')),
+                              ('PUN F3', [PUN[k][2] for k in km], BLU)], km, mxp)
+        ult = km[-1]; pr = km[-13] if len(km) > 12 else km[0]
+        R.testo(M, y, [f'PUN medio di {mese(ult)}: {euro(PUN[ult][3], 3)} al kWh; un anno prima ({mese(pr)}) era {euro(PUN[pr][3], 3)}.',
+                       'Quando il PUN sale, sale anche il costo di ogni offerta legata al PUN.'], 11)
+        R.pagina('dx', 'Dove conviene l\'offerta')
+        molt, alfa, comp = OF.get('molt', 1) or 1, OF.get('alfa', 0) or 0, OF.get('comp', 0) or 0
+        y = R.testo(M, H - 140, [f'Con {nome_off} il prezzo è: (PUN + {euro(alfa, 3)}) × {str(molt).replace(".", ",")} + {euro(comp, 3)} al kWh'
+                                 + (f', più {euro(OF.get("qf"))} al mese per contatore.' if OF.get('qf') else '.')], 11.5)
+        off_m = [(PUN[k][3] + alfa) * molt + comp for k in km]
+        mxo = max(off_m + [pk_att]) * 1.15
+        y = linee(R, y - 30, [(f'{nome_off} (stima)', off_m, VERDE), ('Oggi, prezzo medio', [pk_att] * len(km), ROSSO)], km, mxo)
+        soglia = (pk_att - comp) / molt - alfa
+        mesi_ok = [m for m in mesi if (m['att'] or 0) > (m['off'] or 0)]
+        y = R.testo(M, y, [
+            f'L\'offerta costa meno di oggi finché il PUN resta sotto circa {euro(soglia, 3)} al kWh (stima sul prezzo medio di oggi).',
+            f'Negli ultimi 12 mesi l\'offerta sarebbe costata meno in {len(mesi_ok)} mesi su {len(mesi)}.',
+            f'Il PUN più recente ({mese(km[-1])}) è {euro(PUN[km[-1]][3], 3)}: ' + ('sotto la soglia.' if PUN[km[-1]][3] < soglia else 'SOPRA la soglia. Attenzione però: se anche il contratto di oggi segue il PUN, '
+             'anche il suo prezzo è salito; il confronto va rifatto con le bollette più recenti.'),
+            'Conviene di più ai contatori che pagano oggi molto più della media al kWh e a quelli che consumano di notte e nei festivi (F3).'], 11.5)
+        top = sorted([p for p in pod if p['pk_att'] and p['pk_off']], key=lambda p: -((p['pk_att'] or 0) - (p['pk_off'] or 0)))[:3]
+        if top:
+            R.testo(M, y, ['Dove la differenza al kWh è più grande: ' + '; '.join(f'{p["pod"]} ({euro(p["pk_att"], 3)} → {euro(p["pk_off"], 3)})' for p in top) + '.'], 10.5, GRIGIO)
 
     # ultima · cosa fare
     R.pagina('', 'E adesso?')
     R.testo(M, H - 150, [
         '1. Controllare con l\'ufficio del Comune che i contatori in elenco siano tutti quelli giusti.',
-        '2. Chiedere al nuovo fornitore l\'offerta scritta con gli stessi prezzi usati qui.',
-        '3. Rifare il conto con l\'offerta scritta: solo allora i numeri diventano sicuri.',
+        '2. Fare gli interventi segnati come «da fare» dopo la verifica di un tecnico o del distributore.',
+        '3. Chiedere al nuovo fornitore l\'offerta scritta con gli stessi prezzi usati qui e rifare il conto: solo allora i numeri diventano sicuri.',
         'I dettagli dei calcoli, contatore per contatore e mese per mese, sono nel file Excel che accompagna questo fascicolo.'], 13)
     R.salva()
     return out, R.n + (R.n % 2)
