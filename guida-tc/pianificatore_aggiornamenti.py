@@ -161,6 +161,8 @@ def tick():
     carico, core, ram = risorse()   # v2.11.0: misura delle risorse ogni 15 minuti (per regolare i regimi sui dati veri)
     with open(RISORSE, 'a') as f: f.write(json.dumps({'quando': ora(), 'carico5': carico, 'core': core, 'ramLiberaGB': ram, 'giro': attivo(), 'paralleli': g.get('paralleli'), 'notte': notte(c)}) + '\n')
     applica_regime(c)
+    try: subprocess.run([PY, os.path.join(QUI, 'sentinella_fonti.py'), 'tick'], cwd=QUI, timeout=120)   # v2.12.0: giri per fonte 24/7
+    except Exception as e: azione(f'sentinella: tick non riuscito ({e})')
     # fasce orarie: fuori fascia il giro va in pausa (solo se l'ha messa il pianificatore)
     if c['fasce'].get('attiva') and attivo():
         if not in_fascia(c) and not g.get('pausa'): gconf(pausa=True, pausaDa='fascia'); azione('pausa: fuori fascia oraria')

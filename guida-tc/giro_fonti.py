@@ -379,7 +379,12 @@ def notte():
     for k, v in st.get('passi', {}).items():
         if k == '_': continue
         an = []
-        if v.get('quando', '')[:10] != oggi: an.append(('avviso', f'passo non eseguito oggi (ultimo: {v.get("quando", "mai")})')) if k in attesi else None
+        if v.get('continuo'):   # v2.12.0: passo della sentinella (giri per fonte 24/7): conta il suo tempo massimo, non «oggi»
+            try: eta = (datetime.datetime.now() - datetime.datetime.fromisoformat(v.get('quando', ''))).total_seconds() / 3600
+            except Exception: eta = 1e9
+            if v.get('stato') == 'errore': an.append(('errore', v.get('nota') or 'errore'))
+            elif eta > (v.get('maxOre') or 168) * 1.5: an.append(('avviso', f'giro continuo fermo da {eta:.0f} ore (massimo {v.get("maxOre")})'))
+        elif v.get('quando', '')[:10] != oggi: an.append(('avviso', f'passo non eseguito oggi (ultimo: {v.get("quando", "mai")})')) if k in attesi else None
         elif v.get('stato') == 'errore': an.append(('errore', v.get('nota') or 'errore'))
         elif v.get('stato') == 'in corso': an.append(('errore', 'rimasto «in corso»: il passo si è interrotto'))
         el = EL.get(k, [])
