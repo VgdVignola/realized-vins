@@ -2,8 +2,8 @@
 Per ogni provincia, in ordine:
   1. schede (senza rete): libreria_atti.py schede PROV 2025 -> libreria-atti/PROV/<Comune>/<anno>.jsonl + indice.csv
   2. PDF (solo albi Halley): libreria_scarica_pdf.py PROV, che riprende dai Comuni non ancora completati.
-Le province si leggono da dati/libreria-province.json ({"province": ["NA", ...]}); se manca si usano Campania,
-Molise, Basilicata, Puglia e Calabria. Si aggiunge, non si sostituisce. Un solo giro alla volta (lucchetto).
+Le province si leggono da dati/libreria-province.json ({"province": ["NA", ...]}); se manca (v2.14.1) si usano
+TUTTE le province d'Italia presenti in dati/albo-piattaforme.json: prima Campania, Molise, Basilicata, Puglia e Calabria, poi le altre. Si aggiunge, non si sostituisce. Un solo giro alla volta (lucchetto).
 Registro con i tempi in dati/libreria-giro.log.
 Uso: python3 libreria_giro.py [schede|pdf|tutto=tutto] [PROV ...]"""
 import os, sys, json, time, fcntl, subprocess, datetime
@@ -24,7 +24,10 @@ def scrivi(t):
 def province():
     try: p = json.load(open(CONF)).get('province') or []
     except Exception: p = []
-    return [x.upper() for x in p] or PREDEFINITE
+    if p: return [x.upper() for x in p]
+    try: tutte = sorted({(c.get('provincia') or '').upper() for c in json.load(open(os.path.join(DATI, 'albo-piattaforme.json')))} - {''})
+    except Exception: tutte = []
+    return PREDEFINITE + [x for x in tutte if x not in PREDEFINITE]   # v2.14.1: tutta Italia, il Sud già avviato per primo
 
 
 def durata(s):
