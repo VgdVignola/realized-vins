@@ -35,7 +35,11 @@ for a in range(A0, A1 + 1):
             if os.path.exists(dst): continue
             if a == datetime.date.today().year and m > datetime.date.today().month: continue
             if ULTIMI and (datetime.date.today().year * 12 + datetime.date.today().month) - (a * 12 + m) >= ULTIMI: continue
-            if not scarica(f'{BASE}{t}-{a}/filesystem/{nome}', tmp): print('non disponibile', nome, flush=True); continue
+            # v2.11.3: dal 2026 ANAC non pubblica più il dataset annuale (cig-2026 dà 404) ma i dataset «aggiornamenti» cig e smartcig,
+            # un file al mese: <dataset>/filesystem/AAAAMM01-<tipo>_csv.zip (il primo, 20260401, copre i mesi prima di aprile).
+            # Si prova prima l'annuale, poi il mensile; il file ridotto si salva con il nome di sempre, così gli altri script lo leggono.
+            if not scarica(f'{BASE}{t}-{a}/filesystem/{nome}', tmp) and not scarica(f'{BASE}{t}/filesystem/{a}{m:02d}01-{t}_csv.zip', tmp):
+                print('non disponibile', nome, flush=True); continue
             try:
                 n, c = riduci(tmp, dst, lambda r, I: r[I['cf_amministrazione_appaltante']].strip() in CF); CIG |= c; print(nome, n, 'righe', flush=True)
             except Exception as e: print('errore', nome, e, flush=True)
