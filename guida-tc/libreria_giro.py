@@ -21,9 +21,13 @@ def scrivi(t):
     with open(LOG, 'a') as f: f.write(riga + '\n')
 
 
+def conf():
+    try: return json.load(open(CONF))
+    except Exception: return {}
+
+
 def province():
-    try: p = json.load(open(CONF)).get('province') or []
-    except Exception: p = []
+    p = conf().get('province') or []
     if p: return [x.upper() for x in p]
     try: tutte = sorted({(c.get('provincia') or '').upper() for c in json.load(open(os.path.join(DATI, 'albo-piattaforme.json')))} - {''})
     except Exception: tutte = []
@@ -44,6 +48,9 @@ def passo(nome, cmd):
 
 def main():
     modo = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in ('schede', 'pdf', 'tutto') else 'tutto'
+    # v2.14.2: i siti Halley chiudono la connessione (Connection reset) al nostro scarico: finché non c'è un metodo
+    # lento e dichiarato, il giro automatico fa solo le schede. Per riattivare i PDF: "pdf": true in libreria-province.json
+    if modo == 'tutto' and not conf().get('pdf', False): modo = 'schede'
     scelte = [a.upper() for a in sys.argv[1:] if a not in ('schede', 'pdf', 'tutto')] or province()
     lk = open(os.path.join(DATI, '.libreria-giro.lock'), 'w')
     try: fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
