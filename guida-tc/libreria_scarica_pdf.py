@@ -337,4 +337,9 @@ def main():
 
 
 if __name__ == '__main__':
+    # v2.14.0: un solo scaricatore alla volta (il giro della libreria e un lancio a mano non si sovrappongono)
+    import fcntl
+    _lk = open(os.path.join(DATI, '.libreria-pdf.lock'), 'w')
+    try: fcntl.flock(_lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError: print('scarico PDF della libreria già in corso: esco senza fare nulla', flush=True); sys.exit(0)
     main()
