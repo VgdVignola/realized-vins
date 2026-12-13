@@ -51,7 +51,7 @@ def schede(prov, anno_da):
         with open(os.path.join(d, 'indice.csv'), 'w', newline='') as f:
             w = csv.DictWriter(f, CAMPI); w.writeheader()
             for r in sorted(righe, key=lambda x: (x['comune'], x['data_iso'])): w.writerow({k: (json.dumps(v, ensure_ascii=False) if isinstance(v, (list, dict)) else v) for k, v in r.items()})
-    print(f'{prov}: {len(righe)} schede, {len(per)} comune-anno, {len(P)} Comuni -> {LOC}/{prov} e iCloud')
+    print(f'{prov}: {len(righe)} schede, {len(per)} comune-anno, {len(P)} Comuni -> {LOC}/{prov} e {ICL}/{prov}')
 
 
 def guardia():
