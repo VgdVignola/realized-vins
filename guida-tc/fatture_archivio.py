@@ -452,7 +452,7 @@ def ricalcola(out):
 
 
 # ---------------------------------------------------------------- offerte dei fornitori da proporre
-CAMPI_OFFERTA = ('nome', 'fornitore', 'tipo', 'moltiplicatore', 'alfa', 'componenti', 'quota_fissa', 'valida_dal', 'note', 'riferimento')
+CAMPI_OFFERTA = ('nome', 'fornitore', 'tipo', 'moltiplicatore', 'alfa', 'componenti', 'passanti', 'quota_fissa', 'valida_dal', 'note', 'riferimento')
 
 
 def offerte(cart):
@@ -466,9 +466,9 @@ def salva_offerta(cart, o):
     """aggiunge o aggiorna un'offerta; la versione precedente resta in offerte_storico.json (i dati si aggiungono)"""
     o = {k: o.get(k) for k in CAMPI_OFFERTA}
     if not (o.get('nome') or '').strip(): raise ValueError('manca il nome dell\'offerta')
-    for k in ('moltiplicatore', 'alfa', 'componenti', 'quota_fissa'):
+    for k in ('moltiplicatore', 'alfa', 'componenti', 'passanti', 'quota_fissa'):
         x = o.get(k); x = FE.num(x) if isinstance(x, str) else x
-        if x is None and k != 'alfa' and k != 'quota_fissa': raise ValueError(f'valore non valido: {k}')
+        if x is None and k not in ('alfa', 'quota_fissa', 'passanti'): raise ValueError(f'valore non valido: {k}')
         o[k] = x or 0
     if o['moltiplicatore'] <= 0: raise ValueError('il moltiplicatore deve essere maggiore di 0 (es. 1 oppure 1,1)')
     o['tipo'] = 'MONORARIO' if str(o.get('tipo') or '').upper().startswith('MONO') else 'FASCE'
