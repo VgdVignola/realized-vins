@@ -150,6 +150,7 @@ def continuo(c):
     U = j(ULTIMI, {}) or {}; lim = (datetime.datetime.now() - datetime.timedelta(hours=k.get('ogniOre', 24))).isoformat(timespec='seconds')
     vecchie = sorted((r for r in c['regioni'] if (U.get(r) or {}).get('fine', '') < lim), key=lambda r: (U.get(r) or {}).get('fine', ''))
     if vecchie:
+        azione(f'giro continuo: avvio coda di {len(vecchie)} regioni lette da più di {k.get("ogniOre", 24)} ore')
         subprocess.Popen([PY, __file__, 'avvia', '--motivo', 'continuo'] + vecchie, cwd=QUI, start_new_session=True,
                          stdout=open(os.path.join(LOGD, 'pianificatore.log'), 'a'), stderr=subprocess.STDOUT)
 
