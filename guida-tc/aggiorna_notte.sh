@@ -3,8 +3,8 @@
 # esegue i passi non ancora fatti oggi, uno alla volta, e scrive l'avanzamento in dati/aggiornamento-notte.json (barra in alto a destra del 9903).
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 QUI="$(cd "$(dirname "$0")" && pwd)"; cd "$QUI"; OGGI=$(date +%F)
-# v2.9.0: la cartella dei dati pesanti si può spostare con VINS_REALIZED in ~/vins.env (default: il vecchio percorso iCloud, che sul server è un collegamento)
-C="${VINS_REALIZED:-$HOME/Library/Mobile Documents/com~apple~CloudDocs/Realized}"; LOG="$QUI/dati/aggiornamento-notte.log"; ST="$QUI/dati/aggiornamento-notte.json"
+# v2.13.0: dati pesanti SOLO sul server (niente iCloud): ~/Hermes/Realized - VinS/realized-dati, o VINS_REALIZED in ~/vins.env
+C="${VINS_REALIZED:-$HOME/Hermes/Realized - VinS/realized-dati}"; mkdir -p "$C" 2>/dev/null; LOG="$QUI/dati/aggiornamento-notte.log"; ST="$QUI/dati/aggiornamento-notte.json"
 LOCK="$QUI/dati/.aggiornamento-notte.lock"
 [ -e "$QUI/dati/.aggiornamenti-pausa" ] && exit 0   # aggiornamenti in pausa dalla barra
 python3 -c "import json,sys;sys.exit(0 if json.load(open('dati/pianificazione-aggiornamenti.json')).get('giri',{}).get('notte',True) else 1)" 2>/dev/null || [ ! -e dati/pianificazione-aggiornamenti.json ] || exit 0   # v2.0.0: notturno spento dalla dashboard
@@ -36,7 +36,7 @@ CONTINUI=" fonti madri energia verifica pun gare "; python3 sentinella_fonti.py 
 esegui(){ k="$1"; lim="$2"; shift 2; fatto_oggi "$k" && return 0; [ $SENTINELLA = 1 ] && [[ "$CONTINUI" == *" $k "* ]] && return 0; pulisci_temp
   if [ "$(libero_gb)" -lt 8 ]; then ERRORI=1; passo "$k" errore "saltato: spazio libero sotto 8 GB"; avvisa "notte $k" "Passo «$k» saltato: meno di 8 GB liberi sul disco."; return 0; fi
   if [[ "$USA_C" == *" $k "* ]] && ! { [ -d "$C" ] && [ -w "$C" ]; }; then ERRORI=1; passo "$k" errore "saltato: cartella dati non raggiungibile ($C)"
-    avvisa "notte cartella dati" "Passi che usano la cartella dei dati pesanti saltati: $C non c'è o non si può scrivere (iCloud non collegato?). Si sposta con VINS_REALIZED in ~/vins.env."; return 0; fi
+    avvisa "notte cartella dati" "Passi che usano la cartella dei dati pesanti saltati: $C non c'è o non si può scrivere. Si sposta con VINS_REALIZED in ~/vins.env."; return 0; fi
   passo "$k" "in corso" ""; local t0=$SECONDS rc=0; timeout -k 2m "$lim" "$@" || rc=$?; local min=$(( (SECONDS - t0) / 60 ))
   if [ $rc -eq 0 ]; then passo "$k" ok "${min} min"; return 0; fi
   local nota="non riuscito (codice $rc) dopo ${min} min: vedi dati/aggiornamento-notte.log"

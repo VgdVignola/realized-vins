@@ -13,15 +13,10 @@ if ! command -v google-chrome-stable >/dev/null; then
 fi
 echo "== 2. SSH sulla porta 2222 (per Remote-SSH e rsync dal Mac)"
 sudo sed -i 's/^#\?Port .*/Port 2222/' /etc/ssh/sshd_config; sudo systemctl enable --now ssh; sudo systemctl restart ssh
-echo "== 3. iCloud Drive di Windows nello stesso percorso del Mac"
-ICW="/mnt/c/Users/$WU/iCloudDrive"
-[ -d "$ICW" ] || { echo "!! Non trovo $ICW: installa iCloud per Windows e attiva iCloud Drive"; exit 1; }
-mkdir -p "$HOME/Library/Mobile Documents"
-[ -e "$HOME/Library/Mobile Documents/com~apple~CloudDocs" ] || ln -s "$ICW" "$HOME/Library/Mobile Documents/com~apple~CloudDocs"
-cd "$R"
-for L in fonti-ufficiali studi; do [ -e "$L" ] || ln -s "$HOME/Library/Mobile Documents/com~apple~CloudDocs/Realized/$L" "$L"; done
-echo "== 3b. Libreria atti in C:\\Realized\\library (creata se manca, copiata da iCloud)"
-bash "$(dirname "$0")/sposta_libreria.sh" || echo "!! libreria non ancora completa: rilancia più tardi server-windows/sposta_libreria.sh"
+echo "== 3. cartelle dei dati sul server (v2.13.0: niente iCloud, i dati si riestraggono qui)"
+cd "$R"; mkdir -p "$R/realized-dati"; for L in fonti-ufficiali studi; do [ -e "$L" ] || mkdir -p "$L"; done
+echo "== 3b. Libreria atti in C:\\Realized\\library (si riempie con i giri della libreria)"
+mkdir -p /mnt/c/Realized/library 2>/dev/null || echo "!! C:\\Realized\\library non creata: la libreria userà guida-tc/dati"
 echo "== 4. comandi solo-Mac sostituiti (brctl, osascript, open, percorsi Homebrew)"
 mkdir -p "$HOME/bin"
 printf '#!/bin/sh\n# su Linux non serve liberare la copia locale di iCloud\nexit 1\n' > "$HOME/bin/brctl"
