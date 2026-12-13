@@ -20,7 +20,11 @@ for a in range(A0, A1 + 1):
     for m in range(1, 13):
         nome = f'cig_csv_{a}_{m:02d}.zip'
         if nome in R['letti'] or (a == datetime.date.today().year and m > datetime.date.today().month): continue
-        ok = subprocess.run(['curl', '-sfL', '-A', UA, '--max-time', '900', f'{BASE}cig-{a}/filesystem/{nome}', '-o', TMP]).returncode == 0 and os.path.getsize(TMP) > 1000
+        # v2.15.1: prima l'annuale (cig-AAAA), poi il mensile del dataset «cig» (AAAAMM01-cig_csv.zip, come scarica_anac_regione dalla v2.11.3)
+        ok = False
+        for url in (f'{BASE}cig-{a}/filesystem/{nome}', f'{BASE}cig/filesystem/{a}{m:02d}01-cig_csv.zip'):
+            ok = subprocess.run(['curl', '-sfL', '-A', UA, '--max-time', '900', url, '-o', TMP]).returncode == 0 and os.path.getsize(TMP) > 1000
+            if ok: break
         if not ok: print('non disponibile', nome, flush=True); continue
         n = 0
         try:
