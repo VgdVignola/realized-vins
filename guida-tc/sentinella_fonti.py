@@ -39,7 +39,7 @@ def cartella_ipa():
 # sito: lucchetto (un giro alla volta per sito). poi: fonti da rifare dopo un giro riuscito. passo: nome nella barra del 9903.
 FONTI = {
     'fonti': {'nome': 'SIOPE + ANAC (CIG, smartCIG, aggiudicatari)', 'sito': 'anac', 'usaC': True, 'tempo': '4h',
-              'controlloOre': 6, 'minOre': 6, 'maxOre': 7 * 24, 'poi': ['madri', 'verifica'],
+              'controlloOre': 6, 'minOre': 6, 'maxOre': 7 * 24, 'maxOreSenzaControllo': 24, 'poi': ['madri', 'verifica'],
               'firme': lambda: [f'{ANAC}cig/filesystem/cig_csv_logCsv.csv', f'{ANAC}smartcig/filesystem/smartcig_csv_logCsv.csv',
                                 f'{ANAC}aggiudicatari/filesystem/aggiudicatari_csv.zip',
                                 f'https://www.siope.it/Siope/documenti/siope2/open/last/SIOPE_USCITE.{ANNO}.zip'],
@@ -135,6 +135,8 @@ def dovuta(k, s):
     if s.get('esito', 'ok') != 'ok' and ore_da(s.get('ultimoTentativo', '')) < 2: return False, ''   # dopo un errore si riprova tra 2 ore
     if s.get('daRifare'): return True, 'dati nuovi a monte: ' + s['daRifare']
     giro = ore_da(ultimo_giro(k, s))
+    if s.get('controlloFallito') and par(k, 'maxOreSenzaControllo') and giro >= par(k, 'maxOreSenzaControllo'):   # v2.12.1
+        return True, f'controllo delle novità non riuscito: giro di sicurezza ogni {par(k, "maxOreSenzaControllo")} ore'
     if giro >= par(k, 'maxOre'): return True, f'ultimo giro {"mai" if giro > 1e8 else "%.0f ore fa" % giro} (massimo {par(k, "maxOre")} ore)'
     if FONTI[k].get('firme') and ore_da(s.get('ultimoControllo', '')) >= par(k, 'controlloOre') and giro >= (par(k, 'minOre') or 0):
         return True, 'controllo delle novità'
@@ -164,7 +166,12 @@ def esegui(k, forza=False):
             nuova = firma(f['firme']())
             with Stato() as S: S[k]['ultimoControllo'] = ora()
             vecchia = s.get('firma')
-            if all('|errore' in x for x in nuova): log(f'{k}: siti non raggiungibili per il controllo ({"; ".join(nuova)[:200]})')
+            fallito = all('|errore' in x for x in nuova)
+            with Stato() as S: S[k]['controlloFallito'] = fallito
+            # v2.12.1: se il controllo leggero non riesce, la fonte si riscarica comunque ogni maxOreSenzaControllo (24 ore), come faceva la notte
+            if fallito and par(k, 'maxOreSenzaControllo') and ore_da(ultimo_giro(k, s)) >= par(k, 'maxOreSenzaControllo'):
+                cambiata = True; log(f'{k}: controllo non riuscito, giro di sicurezza ({par(k, "maxOreSenzaControllo")} ore dall\'ultimo)')
+            elif fallito: log(f'{k}: siti non raggiungibili per il controllo ({"; ".join(nuova)[:200]})')
             elif vecchia is None and ore_da(ultimo_giro(k, s)) < par(k, 'maxOre'): log(f'{k}: primo controllo, firma di partenza salvata')
             elif nuova != vecchia: cambiata = True; log(f'{k}: fonte cambiata · {"; ".join(nuova)[:300]}')
             with Stato() as S:
