@@ -32,7 +32,8 @@ BASE = {'regioni': REGIONI, 'ordine': REGIONI, 'paralleli': 20,
         'continuo': {'attivo': True, 'ogniOre': 168, 'prioritariOre': 24, 'prioritariGiorni': 183},
         # v2.11.0: freno automatico: con carico della CPU sopra carico×core o meno di ramLiberaGB di RAM libera, Comuni insieme dimezzati
         'freno': {'carico': 1.5, 'ramLiberaGB': 3}}
-ULTIMI = os.path.join(D, 'ultimo-giro-regioni.json'); SCADENZE = '_scadenze'   # voce della coda: Comuni con contratti in scadenza; RISORSE = os.path.join(LOGD, 'risorse.jsonl')
+ULTIMI = os.path.join(D, 'ultimo-giro-regioni.json'); SCADENZE = '_scadenze'   # voce della coda: Comuni con contratti in scadenza
+RISORSE = os.path.join(LOGD, 'risorse.jsonl')
 ora = lambda: datetime.datetime.now().isoformat(timespec='seconds')
 
 
