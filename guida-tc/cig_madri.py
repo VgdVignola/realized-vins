@@ -53,4 +53,13 @@ if R['madri'] and subprocess.run(['curl', '-sfL', '-A', UA, '--max-time', '1800'
     except Exception as e: print('errore aggiudicatari', e, flush=True)
     os.path.exists(TMP) and os.remove(TMP)
 else: print('aggiudicatari non disponibili', flush=True)
+# v2.15.2: dove l'ANAC non ha ancora l'aggiudicatario, si usa la tabella dei lotti pubblicata nei bandi (convenzioni_fornitori.json)
+try:
+    TAB = json.load(open(os.path.join(QUI, 'convenzioni_fornitori.json')))['lotti']; n = 0
+    for c, v in TAB.items():
+        m = R['madri'].setdefault(c, {'oggetto_lotto': f"{v['convenzione']} lotto {v['lotto']} {v['area']}"})
+        if not m.get('aggiudicatari'):
+            m['aggiudicatari'] = [{'denominazione': v['fornitore'], 'codice_fiscale': '', 'ruolo': 'da bando', 'tipo_soggetto': '', 'fonte': v['fonte']}]; n += 1
+    json.dump(R, open(OUT, 'w'), ensure_ascii=False, indent=1); print('fornitori dalla tabella delle convenzioni:', n, 'madri completati', flush=True)
+except Exception as e: print('tabella convenzioni non letta', e, flush=True)
 print('fatto', len(R['madri']), 'su', len(MADRI))
