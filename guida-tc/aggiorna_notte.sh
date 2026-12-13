@@ -18,7 +18,7 @@ try: d=json.load(open(p))
 except Exception: d={}
 if sys.argv[2]=='avvio':   # v2.9.0: passi rimasti «in corso» per un riavvio del PC → «interrotto» (si rifanno, perché non sono ok)
     for v in d.get('passi',{}).values():
-        if v.get('stato')=='in corso': v['stato']='interrotto'; v['nota']='giro interrotto (riavvio o spegnimento): si riprende da qui'
+        if v.get('stato')=='in corso' and not v.get('continuo'): v['stato']='interrotto'; v['nota']='giro interrotto (riavvio o spegnimento): si riprende da qui'
 d.setdefault('passi',{})[sys.argv[1]]={'stato':sys.argv[2],'quando':datetime.datetime.now().isoformat(timespec='minutes'),'nota':sys.argv[3]}
 d['ultimoAvvio']=d.get('ultimoAvvio') if sys.argv[2]!='avvio' else datetime.datetime.now().isoformat(timespec='minutes')
 json.dump(d,open(p,'w'),ensure_ascii=False,indent=1)
@@ -30,8 +30,10 @@ pulisci_temp(){ find "$HOME/Library/Application Support/Google/Chrome-headless" 
 avvisa(){ python3 avviso_giri.py segna "$1" "$2" >/dev/null 2>&1; }   # v2.9.0: avviso sul telefono (lo manda il bot del 9903)
 # v2.9.0: esegui <passo> <tempo massimo> <comando…>. Un passo bloccato si ferma a tempo scaduto (con tutti i suoi sottoprocessi) e il giro va avanti.
 # I passi che usano la cartella dei dati pesanti ($C) si saltano con un avviso se la cartella non c'è o non si può scrivere.
-USA_C=" fonti madri energia verifica "; ERRORI=0   # v2.11.1: passi in errore o saltati in questo giro
-esegui(){ k="$1"; lim="$2"; shift 2; fatto_oggi "$k" && return 0; pulisci_temp
+USA_C=" fonti madri energia verifica "; ERRORI=0
+# v2.12.0: con la sentinella delle fonti accesa (sentinella_fonti.py, giri per fonte 24/7) questi passi li fa lei, a qualsiasi ora: qui si saltano
+CONTINUI=" fonti madri energia verifica pun gare "; python3 sentinella_fonti.py attiva 2>/dev/null && SENTINELLA=1 || SENTINELLA=0   # v2.11.1: passi in errore o saltati in questo giro
+esegui(){ k="$1"; lim="$2"; shift 2; fatto_oggi "$k" && return 0; [ $SENTINELLA = 1 ] && [[ "$CONTINUI" == *" $k "* ]] && return 0; pulisci_temp
   if [ "$(libero_gb)" -lt 8 ]; then ERRORI=1; passo "$k" errore "saltato: spazio libero sotto 8 GB"; avvisa "notte $k" "Passo «$k» saltato: meno di 8 GB liberi sul disco."; return 0; fi
   if [[ "$USA_C" == *" $k "* ]] && ! { [ -d "$C" ] && [ -w "$C" ]; }; then ERRORI=1; passo "$k" errore "saltato: cartella dati non raggiungibile ($C)"
     avvisa "notte cartella dati" "Passi che usano la cartella dei dati pesanti saltati: $C non c'è o non si può scrivere (iCloud non collegato?). Si sposta con VINS_REALIZED in ~/vins.env."; return 0; fi

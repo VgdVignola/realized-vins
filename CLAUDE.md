@@ -13,6 +13,7 @@ Regole per Claude che lavora su questo repository **dal cloud** (claude.ai/code)
 - Quindi: **ciò che entra in main va in produzione entro 10 minuti.**
 - Eccezione (v2.9.0): mentre gira il giro notturno (`dati/.aggiornamento-notte.lock`) l'aggiornamento si rinvia, al massimo 8 ore.
 - Le **unit systemd** (`server-windows/systemd/`) non si aggiornano da sole: se le cambi, nella PR scrivi che sul server va lanciato `server-windows/attiva_affidabilita.sh`.
+- Giri per fonte 24/7 (v2.12.0): `guida-tc/sentinella_fonti.py` (lanciata dal pianificatore ogni 15 minuti) fa SIOPE/ANAC, CIG madri, energia, verifica Consip, PUN e gare quando la fonte cambia o scade il tempo massimo, con un lucchetto per sito; il giro delle 2:30 li salta. Stato: `python3 sentinella_fonti.py stato`.
 - Avvisi dei giri sul telefono: `python3 avviso_giri.py segna "<titolo>" "<testo>"` (li manda il bot del 9903, mai un secondo bot).
 
 ## Regole che non si toccano
