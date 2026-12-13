@@ -19,7 +19,9 @@ QUI = os.path.dirname(os.path.abspath(__file__)); D = os.path.join(QUI, 'dati');
 CONF = os.path.join(D, 'pianificazione-aggiornamenti.json'); ST = os.path.join(D, 'sentinella-fonti.json')
 NOTTE = os.path.join(D, 'aggiornamento-notte.json'); LOGD = os.path.join(D, 'log-aggiornamenti'); LOG = os.path.join(LOGD, 'sentinella.log')
 UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120 Safari/537.36'
-C = os.path.expanduser(os.environ.get('VINS_REALIZED', '~/Library/Mobile Documents/com~apple~CloudDocs/Realized'))
+C = os.path.expanduser(os.environ.get('VINS_REALIZED', '~/Hermes/Realized - VinS/realized-dati'))   # v2.13.0: dati solo sul server
+try: os.makedirs(C, exist_ok=True)
+except Exception: pass
 ANNO = datetime.date.today().year
 ANAC = 'https://dati.anticorruzione.it/opendata/download/dataset/'
 REGIONI = 'campania basilicata molise calabria puglia lazio abruzzo umbria marche toscana emilia piemonte valledaosta lombardia trentino veneto friuli liguria sicilia sardegna'

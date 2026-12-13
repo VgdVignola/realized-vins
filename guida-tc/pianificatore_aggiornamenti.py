@@ -26,11 +26,13 @@ BASE = {'regioni': REGIONI, 'ordine': REGIONI, 'paralleli': 20,
         # (piattaforme condivise come Halley o Urbi ospitano centinaia di albi), oltre ai limiti per sito di limitiHost.
         'regimi': {'attivo': True, 'giorno': {'paralleli': 8}, 'notte': {'paralleli': 24, 'da': '19:00', 'a': '07:00'}, 'weekendNotte': True},
         'limiteHostBase': 5,
-        # v2.11.0: giro continuo: appena il server è libero rilegge le regioni lette da più di ogniOre (gli albi cambiano ogni giorno, non ogni ora)
-        'continuo': {'attivo': True, 'ogniOre': 24},
+        # v2.11.0: giro continuo: appena il server è libero rilegge le regioni lette da più di ogniOre
+        # v2.13.0: priorità per scadenza: i Comuni con un contratto luce/gas in scadenza entro prioritariGiorni (o scaduto da meno di 90 giorni)
+        # si rileggono ogni prioritariOre; tutti gli altri, regione per regione, ogni ogniOre (una settimana)
+        'continuo': {'attivo': True, 'ogniOre': 168, 'prioritariOre': 24, 'prioritariGiorni': 183},
         # v2.11.0: freno automatico: con carico della CPU sopra carico×core o meno di ramLiberaGB di RAM libera, Comuni insieme dimezzati
         'freno': {'carico': 1.5, 'ramLiberaGB': 3}}
-ULTIMI = os.path.join(D, 'ultimo-giro-regioni.json'); RISORSE = os.path.join(LOGD, 'risorse.jsonl')
+ULTIMI = os.path.join(D, 'ultimo-giro-regioni.json'); SCADENZE = '_scadenze'   # voce della coda: Comuni con contratti in scadenza; RISORSE = os.path.join(LOGD, 'risorse.jsonl')
 ora = lambda: datetime.datetime.now().isoformat(timespec='seconds')
 
 
@@ -85,7 +87,12 @@ def avvia(regioni, motivo='a mano'):
         while attivo() or riletture(): time.sleep(20)   # aspetta un giro in corso; le riletture degli errori passano avanti
         if gconf().get('ferma'): q['fermata'] = ora(); break
         q['corrente'] = r; q['inizioCorrente'] = ora(); scrivi(CODA, q)
-        x = subprocess.run([PY, 'aggiorna_gruppo_comuni.py', '--regione', r, '--paralleli', str(paralleli_regime(conf())[0])], cwd=QUI, capture_output=True, text=True)
+        if r == SCADENZE:
+            ipas = prioritari(conf())
+            if not ipas: q = j(CODA, q); q['corrente'] = None; scrivi(CODA, q); continue
+            chi = ['--etichetta', 'scadenze-entro-6-mesi', '--ipa'] + ipas
+        else: chi = ['--regione', r]
+        x = subprocess.run([PY, 'aggiorna_gruppo_comuni.py'] + chi + ['--paralleli', str(paralleli_regime(conf())[0])], cwd=QUI, capture_output=True, text=True)
         rep = re.search(r'report: (\S.*?) · esito (\w+)', x.stdout or '')
         q = j(CODA, q); q['fatte'].append({'regione': r, 'inizio': q.get('inizioCorrente'), 'fine': ora(), 'rc': x.returncode,
                                            'report': rep.group(1) if rep else '', 'esito': rep.group(2) if rep else ('fermato' if x.returncode == 3 else 'errore')})
@@ -143,14 +150,25 @@ def applica_regime(c):
         gconf(paralleli=n, regimeParalleli=n, regime=reg); azione(f'Comuni insieme: {n} ({motivo})')
 
 
+def prioritari(c):
+    """codici IPA dei Comuni con un contratto luce/gas in scadenza entro prioritariGiorni, o scaduto da meno di 90 giorni (radar scadenze)"""
+    g = (c.get('continuo') or {}).get('prioritariGiorni', 183); out = set()
+    for v in (j(os.path.join(D, 'radar-scadenze.json'), {}) or {}).get('voci', []):
+        x = v.get('giorniAllaScadenza')
+        if v.get('ipa') and isinstance(x, (int, float)) and -90 <= x <= g: out.add(v['ipa'])
+    return sorted(out)
+
+
 def continuo(c):
     """giro continuo: se nessun giro è in corso, avvia la coda delle regioni lette da più di ogniOre (le più vecchie prima)"""
     k = c.get('continuo') or {}
     if not k.get('attivo') or coda_attiva() or attivo() or riletture() or gconf().get('ferma') or not in_fascia(c): return
     U = j(ULTIMI, {}) or {}; lim = (datetime.datetime.now() - datetime.timedelta(hours=k.get('ogniOre', 24))).isoformat(timespec='seconds')
     vecchie = sorted((r for r in c['regioni'] if (U.get(r) or {}).get('fine', '') < lim), key=lambda r: (U.get(r) or {}).get('fine', ''))
+    limp = (datetime.datetime.now() - datetime.timedelta(hours=k.get('prioritariOre', 24))).isoformat(timespec='seconds')
+    if (U.get(SCADENZE) or {}).get('fine', '') < limp and prioritari(c): vecchie = [SCADENZE] + vecchie   # prima i Comuni in scadenza
     if vecchie:
-        azione(f'giro continuo: avvio coda di {len(vecchie)} regioni lette da più di {k.get("ogniOre", 24)} ore')
+        azione(f'giro continuo: avvio coda di {len(vecchie)} voci' + (f' (prima {len(prioritari(c))} Comuni con contratti in scadenza)' if vecchie[0] == SCADENZE else ''))
         subprocess.Popen([PY, __file__, 'avvia', '--motivo', 'continuo'] + vecchie, cwd=QUI, start_new_session=True,
                          stdout=open(os.path.join(LOGD, 'pianificatore.log'), 'a'), stderr=subprocess.STDOUT)
 
@@ -311,7 +329,8 @@ if __name__ == '__main__':
     elif a[0] == 'regime':
         c = conf(); n, m = paralleli_regime(c); carico, core, ram = risorse(); U = j(ULTIMI, {}) or {}
         print(f'regime: {m} · Comuni insieme: {n} · per sito al massimo {c.get("limiteHostBase")} · carico {carico} su {core} core · RAM libera {ram} GB')
-        for r in c['regioni']: print(f'  {r}: ultimo giro {(U.get(r) or {}).get("fine", "mai")} {(U.get(r) or {}).get("esito", "")}')
+        print(f'  Comuni con contratti in scadenza: {len(prioritari(c))} · ultimo giro {(U.get(SCADENZE) or {}).get("fine", "mai")} (ogni {c["continuo"].get("prioritariOre")} ore)')
+        for r in c['regioni']: print(f'  {r}: ultimo giro {(U.get(r) or {}).get("fine", "mai")} {(U.get(r) or {}).get("esito", "")} (ogni {c["continuo"].get("ogniOre")} ore)')
     elif a[0] == 'rileggi':   # rileggi <gruppo> [paralleli] [--regioni A,B] [--giri x,y]
         opz = lambda f: a[a.index(f) + 1].split(',') if f in a else None
         rileggi(a[1], int(a[2]) if len(a) > 2 and a[2].isdigit() else 3, opz('--regioni'), opz('--giri'))
