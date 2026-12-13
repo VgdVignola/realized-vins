@@ -448,7 +448,7 @@ def crea_report(calc, comune, out, righe=None, offerta=None, anom=None, iva_atte
                        'Quando il PUN sale, sale anche il costo di ogni offerta legata al PUN.'], 11)
         R.pagina('dx', 'Dove conviene l\'offerta')
         molt, alfa, comp = OF.get('molt', 1) or 1, OF.get('alfa', 0) or 0, OF.get('comp', 0) or 0
-        y = R.testo(M, H - 140, [f'Con {nome_off} il prezzo è: (PUN + {euro(alfa, 3)}) × {str(molt).replace(".", ",")} + {euro(comp, 3)} al kWh'
+        y = R.testo(M, H - 140, [f'Con {nome_off} il prezzo è: (PUN + {euro(alfa, 3)}) × {str(molt).replace(".", ",")} + {euro(comp, 3)} al kWh (margine più dispacciamento e capacità)'
                                  + (f', più {euro(OF.get("qf"))} al mese per contatore.' if OF.get('qf') else '.')], 11.5)
         off_m = [prezzo(PUN[k][3], OF or {'molt': molt, 'alfa': alfa, 'comp': comp}) for k in km]
         serie = [(f'{nome_off} (stima)', off_m, VERDE)]

@@ -8,7 +8,7 @@ import json, mimetypes, os, re, sys, time, urllib.parse
 from http.server import BaseHTTPRequestHandler
 import fatture_estrai as FE, fatture_archivio as FA, fatture_analisi as FN, aggiorna_pun_fasce as PUN
 
-VERSIONE = 'v1.7.0'
+VERSIONE = 'v1.7.1'
 MAX_FILE = 60 * 1024 * 1024
 CAMPI_STANDARD = [('numero_fattura', 'testo'), ('data_fattura', 'data'), ('cliente', 'testo'), ('piva_cliente', 'piva'), ('pec', 'email'), ('sede', 'testo'),
                   ('pod', 'pod'), ('indirizzo_fornitura', 'testo'), ('potenza_impegnata', 'numero'), ('potenza_disponibile', 'numero'), ('tensione', 'numero'),
@@ -270,7 +270,8 @@ Prezzo = (PUN + alfa) × moltiplicatore + componenti €/kWh, più la quota fiss
 <select id=o_tipo><option>FASCE</option><option>MONORARIO</option></select><br>
 <label>Moltiplicatore PUN <input id=o_molt value="1" size=6></label> <small class=mut>(1 = PUN puro; 1,1 = PUN + 10% di perdite)</small><br>
 <label>Alfa €/kWh <input id=o_alfa value="0" size=8></label> <small class=mut>(sommato al PUN prima del moltiplicatore)</small><br>
-<label>Spread + componenti €/kWh <input id=o_comp value="0" size=8></label> <small class=mut>(spread + dispacciamento + altre voci per kWh, sommate)</small><br>
+<label>Spread €/kWh <input id=o_comp value="0" size=8></label> <small class=mut>(margine del fornitore per kWh)</small><br>
+<label>Dispacciamento + capacità €/kWh <input id=o_pas placeholder="vuoto = stima 0,020" size=10></label> <small class=mut>(voci addebitate a parte; 0 se già incluse nel prezzo)</small><br>
 <label>Quota fissa €/mese <input id=o_qf value="0" size=8></label> <label>Valida dal <input id=o_dal placeholder="2027-01" size=8></label><br>
 <input id=o_note placeholder="Note (condizioni, durata, chi l'ha proposta)" size=70> <label><input type=checkbox id=o_rif> fornitore di riferimento</label><br>
 <button class=p onclick="salva()">Salva offerta</button> <button onclick="nuova()">Svuota</button> <span id=msg class=mut></span></div>
@@ -285,12 +286,12 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','
 async function J(u,o){const r=await fetch(u,o);return r.json()}
 const n=x=>x==null?'':String(x).replace('.',',');
 async function carica(){const j=await J('/api/offerte');O=j.offerte;const k=Object.keys(O);
- $('lista').innerHTML=k.length?'<table><tr><th>Offerta</th><th>Fornitore</th><th>Tipo</th><th>Molt.</th><th>Alfa</th><th>Componenti</th><th>Quota fissa</th><th>Dal</th><th>Note</th><th></th></tr>'+k.map(i=>{const o=O[i];return `<tr><td>${esc(o.nome)}${o.riferimento?' <small class=mut>riferimento</small>':''}</td><td>${esc(o.fornitore)}</td><td>${o.tipo}</td><td>${n(o.moltiplicatore)}</td><td>${n(o.alfa)}</td><td>${n(o.componenti)}</td><td>${n(o.quota_fissa)}</td><td>${esc(o.valida_dal)}</td><td>${esc(o.note)}</td><td><button onclick="apri('${i}')">Modifica</button></td></tr>`}).join('')+'</table>':'<span class=mut>nessuna offerta: inseriscine una qui sotto</span>';
+ $('lista').innerHTML=k.length?'<table><tr><th>Offerta</th><th>Fornitore</th><th>Tipo</th><th>Molt.</th><th>Alfa</th><th>Spread</th><th>Disp.+cap.</th><th>Quota fissa</th><th>Dal</th><th>Note</th><th></th></tr>'+k.map(i=>{const o=O[i];return `<tr><td>${esc(o.nome)}${o.riferimento?' <small class=mut>riferimento</small>':''}</td><td>${esc(o.fornitore)}</td><td>${o.tipo}</td><td>${n(o.moltiplicatore)}</td><td>${n(o.alfa)}</td><td>${n(o.componenti)}</td><td>${o.passanti==null?"stima 0,020":n(o.passanti)}</td><td>${n(o.quota_fissa)}</td><td>${esc(o.valida_dal)}</td><td>${esc(o.note)}</td><td><button onclick="apri('${i}')">Modifica</button></td></tr>`}).join('')+'</table>':'<span class=mut>nessuna offerta: inseriscine una qui sotto</span>';
  $('tpun').innerHTML='<table><tr><th>Mese</th><th>F1 €/kWh</th><th>F2 €/kWh</th><th>F3 €/kWh</th><th>Fonte</th></tr>'+Object.keys(j.pun).reverse().map(m=>{const p=j.pun[m];return `<tr><td>${m}</td><td>${n(p.F1)}</td><td>${n(p.F2)}</td><td>${n(p.F3)}</td><td>${esc(p.fonte||'')}</td></tr>`}).join('')+'</table>'}
 function apri(i){const o=O[i];$('tit').textContent='Modifica: '+o.nome+' (la versione di prima resta nello storico)';$('o_nome').value=o.nome;$('o_fornitore').value=o.fornitore||'';$('o_tipo').value=o.tipo;
- $('o_molt').value=n(o.moltiplicatore);$('o_alfa').value=n(o.alfa);$('o_comp').value=n(o.componenti);$('o_qf').value=n(o.quota_fissa);$('o_dal').value=o.valida_dal||'';$('o_note').value=o.note||'';$('o_rif').checked=!!o.riferimento;scrollTo(0,$('tit').offsetTop-20)}
-function nuova(){$('tit').textContent='Nuova offerta';['o_nome','o_fornitore','o_dal','o_note'].forEach(x=>$(x).value='');$('o_molt').value='1';$('o_alfa').value='0';$('o_comp').value='0';$('o_qf').value='0'}
-async function salva(){const r=await J('/api/offerte/salva',{method:'POST',body:JSON.stringify({nome:$('o_nome').value,fornitore:$('o_fornitore').value,tipo:$('o_tipo').value,moltiplicatore:$('o_molt').value,alfa:$('o_alfa').value,componenti:$('o_comp').value,quota_fissa:$('o_qf').value,valida_dal:$('o_dal').value,note:$('o_note').value,riferimento:$('o_rif').checked})});
+ $('o_molt').value=n(o.moltiplicatore);$('o_alfa').value=n(o.alfa);$('o_comp').value=n(o.componenti);$('o_pas').value=n(o.passanti);$('o_qf').value=n(o.quota_fissa);$('o_dal').value=o.valida_dal||'';$('o_note').value=o.note||'';$('o_rif').checked=!!o.riferimento;scrollTo(0,$('tit').offsetTop-20)}
+function nuova(){$('tit').textContent='Nuova offerta';['o_nome','o_fornitore','o_dal','o_note'].forEach(x=>$(x).value='');$('o_molt').value='1';$('o_alfa').value='0';$('o_comp').value='0';$('o_pas').value='';$('o_qf').value='0'}
+async function salva(){const r=await J('/api/offerte/salva',{method:'POST',body:JSON.stringify({nome:$('o_nome').value,fornitore:$('o_fornitore').value,tipo:$('o_tipo').value,moltiplicatore:$('o_molt').value,alfa:$('o_alfa').value,componenti:$('o_comp').value,passanti:$('o_pas').value===''?null:$('o_pas').value,quota_fissa:$('o_qf').value,valida_dal:$('o_dal').value,note:$('o_note').value,riferimento:$('o_rif').checked})});
  $('msg').textContent=r.errore||'offerta salvata';carica()}
 async function pun(){const r=await J('/api/pun/salva',{method:'POST',body:JSON.stringify({mese:$('p_m').value,F1:$('p_1').value,F2:$('p_2').value,F3:$('p_3').value})});$('pm').textContent=r.errore||'mese aggiunto';carica()}
 async function gme(){$('gm').textContent='leggo il sito del GME…';const r=await J('/api/pun/gme',{method:'POST',body:'{}'});$('gm').textContent=r.errore||(`mesi aggiunti: ${r.nuovi.join(', ')||'nessuno'} in ${r.secondi} s`+(r.errori.length?' · '+r.errori.join(' · '):''));carica()}

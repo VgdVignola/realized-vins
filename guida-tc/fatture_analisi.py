@@ -34,6 +34,16 @@ QUOTA_POTENZA_BASE = 4.39            # €/kW/mese, valore tipico letto nelle fa
 
 
 # ---------------------------------------------------------------- PUN e ore per fascia
+PASSANTI_STIMA = 0.020  # €/kWh dispacciamento + capacità: media delle fatture 12/2026 (0,014-0,032)
+
+
+def passanti(o):
+    """(valore €/kWh, è_stima): voci addebitate a parte dal fornitore (dispacciamento, capacità)"""
+    if not o: return (0, False)
+    v = o.get('passanti')
+    return (PASSANTI_STIMA, True) if v is None else (v, False)
+
+
 def pun_fasce(cart):
     """PUN per fascia €/kWh: valori del repository + aggiornamenti nella cartella dati (che vincono)"""
     base = FE.leggi_json(os.path.join(FE.MODELLI_BASE, 'pun_fasce.json'), {}) or {}
@@ -230,11 +240,14 @@ def _fornitore(wb, nome, dati, finestra, G, att, offerta=None):
         ws['B3'] = 'Offerta Econenergia per tutti i POD (lascia vuoto per usare i valori del fornitore attuale):'; ws['B3'].font = GRASS
         testata(ws, 4, ['', 'Tipo (FASCE/MONORARIO)', 'Moltiplicatore', 'Alfa €/kWh', 'Componenti €/kWh', 'Quota fissa €/mese'])
         o = offerta or {}
-        val = [o.get('tipo'), o.get('moltiplicatore'), o.get('alfa'), o.get('componenti'), o.get('quota_fissa')] if o else [None] * 5
+        pas = passanti(o)
+        val = [o.get('tipo'), o.get('moltiplicatore'), o.get('alfa'), round((o.get('componenti') or 0) + pas[0], 6), o.get('quota_fissa')] if o else [None] * 5
         for c, v, f in zip(range(3, 8), val, (None, '0.0000', '0.000000', '0.000000', '0.00')):
             scrivi(ws, 5, c, v, f, inp=True).fill = PatternFill('solid', fgColor='EEF4FF')
+        if o and pas[1]: ws.cell(5, 6).fill = PatternFill('solid', fgColor='FFF2CC')
         ws['B5'] = 'tutti i POD'
-        ws['B6'] = (f"Offerta: {o.get('nome')} ({o.get('fornitore') or ''}){' — ' + o['note'] if o.get('note') else ''}" if o else
+        ws['B6'] = (f"Offerta: {o.get('nome')} ({o.get('fornitore') or ''}). Componenti = spread {(o.get('componenti') or 0):.4f} + dispacciamento e capacità {pas[0]:.4f} €/kWh".replace('.', ',') + f""
+                    f"{' (STIMA dalle fatture attuali, da confermare col fornitore)' if pas[1] else ''}{' — ' + o['note'] if o.get('note') else ''}" if o else
                     'Nessuna offerta scelta: i POD usano i parametri del fornitore attuale. Per un POD con un\'offerta diversa cambia i valori blu nella sua riga.')
         p0 = 8
     else: p0 = 4
