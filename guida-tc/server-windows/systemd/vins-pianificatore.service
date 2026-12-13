@@ -7,4 +7,7 @@ Type=oneshot
 User=__UTENTE__
 WorkingDirectory=__G__
 EnvironmentFile=/home/__UTENTE__/vins.env
+# v2.11.2: il tick avvia la coda delle regioni come processo staccato: senza KillMode=process systemd lo chiude
+# appena il tick (oneshot, 50 ms) finisce, e la coda non parte mai
+KillMode=process
 ExecStart=/home/__UTENTE__/vins-venv/bin/python pianificatore_aggiornamenti.py tick
