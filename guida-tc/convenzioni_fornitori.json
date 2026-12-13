@@ -1,0 +1,250 @@
+{
+ "_nota": "Vincitori dei lotti delle convenzioni (dati pubblici dei bandi). Si usa quando l'ANAC non ha ancora l'aggiudicatario del CIG madre. Aggiungere qui le convenzioni nuove.",
+ "lotti": {
+  "B762D8B517": {
+   "convenzione": "Consip Energia Elettrica 23 (ID 2880)",
+   "lotto": 1,
+   "area": "Valle d'Aosta, Piemonte",
+   "fornitore": "AGSM AIM Energia S.p.A.",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-id-2880"
+  },
+  "B762D8C5EA": {
+   "convenzione": "Consip Energia Elettrica 23 (ID 2880)",
+   "lotto": 2,
+   "area": "Provincia di Milano e Provincia di Lodi",
+   "fornitore": "AGSM AIM Energia S.p.A.",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-id-2880"
+  },
+  "B762D8D6BD": {
+   "convenzione": "Consip Energia Elettrica 23 (ID 2880)",
+   "lotto": 3,
+   "area": "Lombardia (esclusi Milano e Lodi)",
+   "fornitore": "AGSM AIM Energia S.p.A.",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-id-2880"
+  },
+  "B762D8E790": {
+   "convenzione": "Consip Energia Elettrica 23 (ID 2880)",
+   "lotto": 4,
+   "area": "Trentino Alto Adige, Friuli Venezia Giulia",
+   "fornitore": "Edison Energia S.p.A.",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-id-2880"
+  },
+  "B762D8F863": {
+   "convenzione": "Consip Energia Elettrica 23 (ID 2880)",
+   "lotto": 5,
+   "area": "Veneto",
+   "fornitore": "Edison Energia S.p.A.",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-id-2880"
+  },
+  "B762D90936": {
+   "convenzione": "Consip Energia Elettrica 23 (ID 2880)",
+   "lotto": 6,
+   "area": "Emilia Romagna",
+   "fornitore": "Edison Energia S.p.A.",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-id-2880"
+  },
+  "B762D91A09": {
+   "convenzione": "Consip Energia Elettrica 23 (ID 2880)",
+   "lotto": 7,
+   "area": "Sardegna, Liguria",
+   "fornitore": "AGSM AIM Energia S.p.A.",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-id-2880"
+  },
+  "B762D92ADC": {
+   "convenzione": "Consip Energia Elettrica 23 (ID 2880)",
+   "lotto": 8,
+   "area": "Toscana",
+   "fornitore": "Edison Energia S.p.A.",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-id-2880"
+  },
+  "B762D93BAF": {
+   "convenzione": "Consip Energia Elettrica 23 (ID 2880)",
+   "lotto": 9,
+   "area": "Umbria, Marche",
+   "fornitore": "AGSM AIM Energia S.p.A.",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-id-2880"
+  },
+  "B762D94C82": {
+   "convenzione": "Consip Energia Elettrica 23 (ID 2880)",
+   "lotto": 10,
+   "area": "Provincia di Roma",
+   "fornitore": "Hera Comm S.p.A.",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-id-2880"
+  },
+  "B762D95D55": {
+   "convenzione": "Consip Energia Elettrica 23 (ID 2880)",
+   "lotto": 11,
+   "area": "Lazio (esclusa Provincia di Roma)",
+   "fornitore": "Hera Comm S.p.A.",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-id-2880"
+  },
+  "B762D96E28": {
+   "convenzione": "Consip Energia Elettrica 23 (ID 2880)",
+   "lotto": 12,
+   "area": "Abruzzo, Molise",
+   "fornitore": "A2A Energia S.p.A.",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-id-2880"
+  },
+  "B762D97EFB": {
+   "convenzione": "Consip Energia Elettrica 23 (ID 2880)",
+   "lotto": 13,
+   "area": "Campania",
+   "fornitore": "Hera Comm S.p.A.",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-id-2880"
+  },
+  "B762D98FCE": {
+   "convenzione": "Consip Energia Elettrica 23 (ID 2880)",
+   "lotto": 14,
+   "area": "Puglia, Basilicata",
+   "fornitore": "AGSM AIM Energia S.p.A.",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-id-2880"
+  },
+  "B762D990A6": {
+   "convenzione": "Consip Energia Elettrica 23 (ID 2880)",
+   "lotto": 15,
+   "area": "Calabria",
+   "fornitore": "Hera Comm S.p.A.",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-id-2880"
+  },
+  "B762D9A179": {
+   "convenzione": "Consip Energia Elettrica 23 (ID 2880)",
+   "lotto": 16,
+   "area": "Sicilia",
+   "fornitore": "Hera Comm S.p.A.",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-id-2880"
+  },
+  "B762D9B24C": {
+   "convenzione": "Consip Energia Elettrica 23 (ID 2880)",
+   "lotto": 17,
+   "area": "Italia",
+   "fornitore": "Edison Energia S.p.A.",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-id-2880"
+  },
+  "B762D9C31F": {
+   "convenzione": "Consip Energia Elettrica 23 (ID 2880)",
+   "lotto": 18,
+   "area": "Centro-Nord",
+   "fornitore": "A2A Energia S.p.A.",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-id-2880"
+  },
+  "B2B7811D63": {
+   "convenzione": "Consip Energia Elettrica 22",
+   "lotto": 1,
+   "area": "Valle d'Aosta, Piemonte",
+   "fornitore": "Edison Energia",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-per-le-pa-ed22"
+  },
+  "B2B780B871": {
+   "convenzione": "Consip Energia Elettrica 22",
+   "lotto": 2,
+   "area": "Provincia di Milano e Provincia di Lodi",
+   "fornitore": "A2A Energia",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-per-le-pa-ed22"
+  },
+  "B2B780C944": {
+   "convenzione": "Consip Energia Elettrica 22",
+   "lotto": 3,
+   "area": "Lombardia (escluse Milano e Lodi)",
+   "fornitore": "A2A Energia",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-per-le-pa-ed22"
+  },
+  "B2B780DA17": {
+   "convenzione": "Consip Energia Elettrica 22",
+   "lotto": 4,
+   "area": "Trentino Alto Adige, Friuli Venezia Giulia",
+   "fornitore": "Edison Energia",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-per-le-pa-ed22"
+  },
+  "B2B780EAEA": {
+   "convenzione": "Consip Energia Elettrica 22",
+   "lotto": 5,
+   "area": "Veneto",
+   "fornitore": "Edison Energia",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-per-le-pa-ed22"
+  },
+  "B2B780FBBD": {
+   "convenzione": "Consip Energia Elettrica 22",
+   "lotto": 6,
+   "area": "Emilia Romagna",
+   "fornitore": "A2A Energia",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-per-le-pa-ed22"
+  },
+  "B2B7810C90": {
+   "convenzione": "Consip Energia Elettrica 22",
+   "lotto": 7,
+   "area": "Sardegna, Liguria",
+   "fornitore": "A2A Energia",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-per-le-pa-ed22"
+  },
+  "B2B7812E36": {
+   "convenzione": "Consip Energia Elettrica 22",
+   "lotto": 8,
+   "area": "Toscana",
+   "fornitore": "Edison Energia",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-per-le-pa-ed22"
+  },
+  "B2B7813F09": {
+   "convenzione": "Consip Energia Elettrica 22",
+   "lotto": 9,
+   "area": "Umbria, Marche",
+   "fornitore": "Edison Energia",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-per-le-pa-ed22"
+  },
+  "B2B7814FDC": {
+   "convenzione": "Consip Energia Elettrica 22",
+   "lotto": 10,
+   "area": "Provincia di Roma",
+   "fornitore": "A2A Energia",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-per-le-pa-ed22"
+  },
+  "B2B78150B4": {
+   "convenzione": "Consip Energia Elettrica 22",
+   "lotto": 11,
+   "area": "Lazio (esclusa Provincia di Roma)",
+   "fornitore": "Global Power",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-per-le-pa-ed22"
+  },
+  "B2B7816187": {
+   "convenzione": "Consip Energia Elettrica 22",
+   "lotto": 12,
+   "area": "Abruzzo, Molise",
+   "fornitore": "A2A Energia",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-per-le-pa-ed22"
+  },
+  "B2B781725A": {
+   "convenzione": "Consip Energia Elettrica 22",
+   "lotto": 13,
+   "area": "Campania",
+   "fornitore": "A2A Energia",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-per-le-pa-ed22"
+  },
+  "B2B781832D": {
+   "convenzione": "Consip Energia Elettrica 22",
+   "lotto": 14,
+   "area": "Puglia, Basilicata",
+   "fornitore": "Edison Energia",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-per-le-pa-ed22"
+  },
+  "B2B7819400": {
+   "convenzione": "Consip Energia Elettrica 22",
+   "lotto": 15,
+   "area": "Calabria",
+   "fornitore": "Hera Comm",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-per-le-pa-ed22"
+  },
+  "B2B781A4D3": {
+   "convenzione": "Consip Energia Elettrica 22",
+   "lotto": 16,
+   "area": "Sicilia",
+   "fornitore": "A2A Energia",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-per-le-pa-ed22"
+  },
+  "B2B781B5A6": {
+   "convenzione": "Consip Energia Elettrica 22",
+   "lotto": 17,
+   "area": "Italia",
+   "fornitore": "A2A Energia",
+   "fonte": "https://www.consip.it/bandi/gara-energia-elettrica-per-le-pa-ed22"
+  }
+ }
+}
