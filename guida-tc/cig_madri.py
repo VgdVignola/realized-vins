@@ -31,4 +31,22 @@ for a in range(A0, A1 + 1):
             R['letti'].append(nome)
         except Exception as e: print('errore', nome, e, flush=True)
         os.remove(TMP); json.dump(R, open(OUT, 'w'), ensure_ascii=False, indent=1); print(nome, n, 'madri trovate', flush=True)
+# v2.15.0: chi ha vinto ogni CIG madre (fornitore della convenzione/accordo quadro), dal file nazionale aggiudicatari ANAC.
+# Serve ai Comuni in Consip o in convenzione regionale per i quali l'ANAC non dà il fornitore sul CIG derivato. Si aggiunge, non si toglie.
+t0 = datetime.datetime.now()
+if R['madri'] and subprocess.run(['curl', '-sfL', '-A', UA, '--max-time', '1800', f'{BASE}aggiudicatari/filesystem/aggiudicatari_csv.zip', '-o', TMP]).returncode == 0 and os.path.getsize(TMP) > 1000:
+    try:
+        n = 0
+        for r in righe(TMP):
+            c = (r.get('cig') or '').strip().upper()
+            if c not in R['madri']: continue
+            v = {k: (r.get(k) or '').strip() for k in ('denominazione', 'codice_fiscale', 'ruolo', 'tipo_soggetto')}
+            L = R['madri'][c].setdefault('aggiudicatari', [])
+            if v['denominazione'] and v not in L: L.append(v); n += 1
+        json.dump(R, open(OUT, 'w'), ensure_ascii=False, indent=1)
+        print('aggiudicatari dei CIG madre:', n, 'nuovi ·', sum(1 for m in R['madri'].values() if m.get('aggiudicatari')), 'madri con fornitore su', len(R['madri']),
+              '· durata', str(datetime.datetime.now() - t0).split('.')[0], flush=True)
+    except Exception as e: print('errore aggiudicatari', e, flush=True)
+    os.path.exists(TMP) and os.remove(TMP)
+else: print('aggiudicatari non disponibili', flush=True)
 print('fatto', len(R['madri']), 'su', len(MADRI))
