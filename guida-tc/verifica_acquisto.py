@@ -77,6 +77,9 @@ for f in sorted(glob.glob(os.path.join(cart, 'cig_csv_*.zip')) + glob.glob(os.pa
         CT.setdefault(cf, []).append({'delega': delega, 'cig': r['cig'], 'smart': smart, 'vettore': v, 'data': data, 'oggetto': ogg[:140], 'madre': q if len(q) == 10 and q != '0000000000' else '',
                                       'convenzione': 'DISCENDENTE' in (r.get('modalita_realizzazione') or '').upper() or bool(q and q != '0000000000'),
                                       'importo': r.get('importo_lotto') or '', 'durata': (r.get('DURATA_PREVISTA') or '').strip(), 'scelta': r.get('tipo_scelta_contraente') or r.get('tipo_fattispecie_contrattuale') or ''})
+# v2.15.3: stesso CIG una volta sola per Comune (ANAC ripubblica gli stessi smartCIG ogni mese; storico, annuali e mensili si sovrappongono).
+# Vale l'ultima riga letta (le righe ripetute hanno gli stessi dati).
+for cf in CT: CT[cf] = list({(x['cig'] or '').upper(): x for x in CT[cf]}.values())
 AGG = {}
 fa = os.path.join(cart, 'aggiudicatari_csv.zip')
 if os.path.exists(fa):
