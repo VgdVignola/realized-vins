@@ -106,6 +106,9 @@ for nome in sorted(glob.glob(os.path.join(FONTI, '*', '*cig_csv_20*.zip'))):
             'linkAnac': 'https://dati.anticorruzione.it/superset/dashboard/dettaglio_cig/?cig=' + (r.get('cig') or ''),
             'atto': ATTI.get((r.get('cig') or '').upper()), 'linkAtto': '/atto_cig?cig=' + (r.get('cig') or '')})
 
+# v2.15.3: stesso Comune e stesso CIG una volta sola (ANAC ripubblica gli stessi smartCIG ogni mese; annuali e mensili si sovrappongono).
+# I file sono in ordine di nome, quindi vale la riga dell'ultimo file letto (la più aggiornata).
+voci = list({(v['ipa'], (v['cig'] or '').upper()): v for v in voci}.values())
 # v1.81.0: scadenza stimata dalla convenzione madre (livello C, «convenzione»)
 for v in voci:
     m = MADRI.get(v['accordoQuadro']) if v['accordoQuadro'] else None

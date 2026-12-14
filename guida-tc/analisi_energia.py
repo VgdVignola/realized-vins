@@ -74,7 +74,7 @@ for pa in [pa] + glob.glob(os.path.join(F, 'anac', '*', 'aggiudicatari_csv.zip')
     for r in csv.DictReader(io.TextIOWrapper(zz.open(zz.namelist()[0]), 'utf-8', errors='ignore'), delimiter=';'):
         if r.get('cig') in cig_utili: forn.setdefault(r['cig'], set()).add((r.get('denominazione') or r.get('ragione_sociale') or '').strip())
 for v in out.values():
-    if COM: v['contratti'] = list({c['cig']: c for c in v['contratti']}.values())      # stesso CIG: vale il più recente
+    v['contratti'] = list({c['cig']: c for c in v['contratti']}.values())      # stesso CIG: vale il più recente (v2.15.3: sempre, ANAC ripubblica gli stessi smartCIG ogni mese)
     for c in v['contratti']: c['fornitore'] = ', '.join(sorted(x for x in forn.get(c['cig'], []) if x)) or c.get('fornitore', '')
     v['contratti'].sort(key=lambda c: c['data'], reverse=True)
 
