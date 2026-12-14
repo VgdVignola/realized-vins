@@ -13336,7 +13336,8 @@ def _tg_documento(chat, percorso, didascalia=''):
     corpo = b''
     for k, v in (('chat_id', str(chat)), ('caption', didascalia[:1000])):
         corpo += ('--%s\r\nContent-Disposition: form-data; name="%s"\r\n\r\n%s\r\n' % (confine, k, v)).encode()
-    corpo += ('--%s\r\nContent-Disposition: form-data; name="document"; filename="%s"\r\nContent-Type: application/pdf\r\n\r\n' % (confine, os.path.basename(percorso))).encode()
+    tipo_ = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' if percorso.lower().endswith('.xlsx') else 'application/pdf'
+    corpo += ('--%s\r\nContent-Disposition: form-data; name="document"; filename="%s"\r\nContent-Type: %s\r\n\r\n' % (confine, os.path.basename(percorso), tipo_)).encode()
     corpo += open(percorso, 'rb').read() + ('\r\n--%s--\r\n' % confine).encode()
     req = urllib.request.Request('https://api.telegram.org/bot%s/sendDocument' % chiave, data=corpo, method='POST',
                                  headers={'Content-Type': 'multipart/form-data; boundary=' + confine})
@@ -13417,7 +13418,8 @@ DR_GUIDA = ('👋 Benvenuto nel bot di lavoro Realized (v1.22.0).\n'
             '❓ DOMANDE (scrivi o detta): «Mondragone è in Consip?» · «Chi è il RUP di Pollena Trocchia?» · «Scheda di Acerra» · «10 Comuni vicini a Napoli»\n'
             '📝 NOTE: racconta cosa hai fatto o devi fare (anche «nota: …»). Senza scadenza = «da destinarsi»: torna ogni mattina.\n'
             '📄 MODULI: scrivi «modello» (o «modello Volla») → scegli Comune, fornitore e modulo → ricevi il PDF compilato in BOZZA.\n'
-            '📍 POSIZIONE: mandala e ti dico i Comuni vicini.\n\n'
+            '📍 POSIZIONE: mandala e ti dico i Comuni vicini.\n'
+            '⚡ BOLLETTE: /confronto <Comune> → confronti già fatti · /carica <Comune> → link per caricarle sul server (non in chat).\n\n'
             '⌨️ Comandi: /rettifica <Comune>: vecchio → nuovo (fonte) · «scheda» (scegli regione › provincia › Comune, o scrivi il nome) · /scheda <Comune> · /studio <Comune> (sintesi e ganci) · /oggi · /mese · /assegna <Comuni> · modello · /nota · /recap · /recapword · /comune <nome> · /giro <Comuni> · /annulla · /aiuto\n\n'
             '🛠 IN TARATURA (usali, ma controlla il risultato):\n'
             '• Moduli PDF: molti modelli sono «da controllare»: posizioni e campi vanno verificati prima della firma.\n'
@@ -13472,7 +13474,7 @@ def _ag_telegram(chat, q):
 def _dr_imposta_comandi():
     try:
         _tg('setMyCommands', {'commands': [{'command': 'oggi', 'description': 'Agenda e cose da fare'}, {'command': 'mese', 'description': 'Comuni del mese: fase e prossima azione'}, {'command': 'rettifica', 'description': 'Rettifica o nota su una scheda (in giallo)'}, {'command': 'scheda', 'description': 'Scheda modello PDF di un Comune + percorso Maps'}, {'command': 'modello', 'description': 'Compila un modulo PDF (Comune, fornitore, modello)'}, {'command': 'assegna', 'description': 'Assegna Comuni al mese'}, {'command': 'nota', 'description': 'Nuovo appunto'}, {'command': 'recap', 'description': 'Recap della giornata'}, {'command': 'recapword', 'description': 'Recap in Word (oggi, settimana, Comune)'},
-                                           {'command': 'comune', 'description': 'Scheda e contatti di un Comune'}, {'command': 'impostascheda', 'description': 'Scegli voci e impaginazione della scheda'}, {'command': 'agenda', 'description': 'Agenda del giorno'}, {'command': 'brain', 'description': 'Cerca nel second brain (norme, procedure) con la fonte'}, {'command': 'fonte', 'description': 'Manda il file originale del second brain'}, {'command': 'aiuto', 'description': 'Come chiedere e cosa so fare'}]})
+                                           {'command': 'comune', 'description': 'Scheda e contatti di un Comune'}, {'command': 'impostascheda', 'description': 'Scegli voci e impaginazione della scheda'}, {'command': 'agenda', 'description': 'Agenda del giorno'}, {'command': 'confronto', 'description': 'Confronto bollette di un Comune (già fatti)'}, {'command': 'carica', 'description': 'Link per caricare bollette sul server'}, {'command': 'brain', 'description': 'Cerca nel second brain (norme, procedure) con la fonte'}, {'command': 'fonte', 'description': 'Manda il file originale del second brain'}, {'command': 'aiuto', 'description': 'Come chiedere e cosa so fare'}]})
         _tg('setMyDescription', {'description': DR_DESCRIZIONE}); _tg('setMyShortDescription', {'short_description': 'Domande sui Comuni, note vocali, agenda Realized'})
     except Exception as e:
         print('[bot-comandi]', e)
@@ -13990,6 +13992,7 @@ def _dr_scheduler():
                             else: _tg_testo(ch, fn())
                         st[chiave] = oggi; scrivi_json(f, st)
                 _avvisi_giri(b, st, f)
+                _esiti_confronti(b, st, f)
         except Exception as e:
             print('[diario-scheduler]', e)
         time.sleep(60)
@@ -14013,10 +14016,70 @@ def _avvisi_giri(b, st, f):
         for ch in b['chatVgdV']: _tg_testo(ch, '⚠️ Giri automatici · %s\n%s' % (x_.get('titolo', ''), x_.get('testo', '')))
     st['avvisiPos'] = dim; scrivi_json(f, st)
 
+# ---- v2.24.0 (14/12/2026) — CONFRONTO BOLLETTE dal bot. Le bollette non passano MAI da Telegram: il bot manda i confronti già fatti dal 9003
+# oppure un link monouso (15 minuti, legato alla chat) alla pagina di caricamento del 9003. A fine elaborazione il 9003 scrive l'esito
+# in <cartella fatture>/telegram/esiti.jsonl e il bot lo manda alla chat che ha chiesto il link (vedi fatture_telegram.py).
+_NO_BOLLETTE = ('📵 Le bollette non si mandano in chat: per riservatezza vanno direttamente al server Realized.\n'
+                'Scrivi /carica <Comune> (es. /carica Montesarchio): ti mando un link valido 15 minuti per caricarle dal telefono o dal PC.')
+
+def _nome_tg(m):
+    u = (m or {}).get('from') or {}
+    return ' '.join(x for x in (u.get('first_name'), u.get('last_name')) if x) or ('@' + u['username'] if u.get('username') else '')
+
+def _confronto_tg(chat, arg, m=None, nuovo=False):
+    """/confronto <Comune>: ultimi confronti del 9003 (riepilogo, Excel, Report PDF); se non ce ne sono, o con /carica, il link per caricare le bollette"""
+    import importlib, fatture_telegram as FT; importlib.reload(FT)
+    arg = re.sub(r'^\s*(?:comune\s+di\s+|di\s+)', '', arg or '', flags=re.I).strip(' .?!')
+    if not arg: return _tg_testo(chat, 'Uso: /confronto Montesarchio → i confronti delle bollette già fatti\n/carica Montesarchio → link per caricare bollette nuove')
+    if not nuovo:
+        C = FT.confronti(arg)
+        if C:
+            r0 = C[0]; _tg_testo(chat, FT.testo_confronto(r0) + '\n\n' + FT.SIMULAZIONE)
+            for k_ in ('report', 'file'):
+                p_ = FT.percorso_file(r0.get(k_))
+                if p_: _tg_documento(chat, p_, ('Report PDF' if k_ == 'report' else 'Excel del confronto (fogli ATTUALE, ECONENERGIA, CONFRONTO)') + ' · ' + str(r0.get('comune')))
+            prec = ['• %s/%s/%s · %s · %s' % (r['quando'][8:10], r['quando'][5:7], r['quando'][:4], r.get('offerta') or 'nessuna offerta',
+                                              ('%+.1f%%' % r['percento']).replace('.', ',') if r.get('percento') is not None else '-') for r in C[1:]]
+            return _tg_testo(chat, ('Confronti precedenti:\n' + '\n'.join(prec) + '\n\n' if prec else '') +
+                             'Per caricare bollette nuove di %s: /carica %s' % (r0.get('comune'), r0.get('comune')))
+    cod = FT.crea_link(chat, _nome_tg(m), arg)
+    return _tg_testo(chat, ('%s📤 Carica le bollette di %s da qui (link valido %d minuti, una volta sola: non inoltrarlo):\n%s\n\n'
+                            'Servono i PDF originali del fornitore e Tailscale acceso sul telefono o sul PC. Le bollette vanno direttamente al server Realized, non passano da Telegram.\n'
+                            'Quando hai finito, qui ti arrivano l’esito, l’Excel e il Report PDF del confronto.')
+                     % ('' if nuovo else 'Per %s non ci sono ancora confronti.\n' % arg, arg, FT.VALIDITA_MIN, FT.link_pagina(cod)))
+
+def _esiti_confronti(b, st, f):
+    """manda alle chat le righe nuove di telegram/esiti.jsonl (confronti finiti sul 9003 da un link del bot); solo a chat ancora abbinate"""
+    import importlib, fatture_telegram as FT; importlib.reload(FT)
+    p_ = FT._file_esiti(None)
+    if not os.path.exists(p_): return
+    dim = os.path.getsize(p_); pos = st.get('esitiPos')
+    if pos is None or pos > dim: st['esitiPos'] = dim if pos is not None else 0; scrivi_json(f, st)
+    pos = st['esitiPos']
+    if pos == dim: return
+    with open(p_, 'rb') as fh: fh.seek(pos); nuovo = fh.read(dim - pos)
+    fine_ = nuovo.rfind(b'\n') + 1
+    if not fine_: return
+    st['esitiPos'] = pos + fine_; scrivi_json(f, st)          # prima si segna, poi si manda: un errore non fa ripartire raffiche di messaggi
+    ok_ = {str(x) for x in (b.get('chatVgdV') or []) + (b.get('chatUtenti') or [])}
+    for r_ in nuovo[:fine_].decode('utf-8', 'replace').splitlines():
+        try: x_ = json.loads(r_)
+        except Exception: continue
+        ch = str(x_.get('chat') or '')
+        if ch not in ok_: continue
+        _tg_testo(ch, '✅ Confronto bollette pronto\n\n' + FT.testo_esito(x_))
+        for c_ in x_.get('confronti') or []:
+            for k_ in ('report', 'file'):
+                pf = FT.percorso_file(c_.get(k_))
+                if pf: _tg_documento(ch, pf, ('Report PDF' if k_ == 'report' else 'Excel del confronto') + ' · ' + str(c_.get('comune')))
+
 def _vgdv_gestisci(chat, m):
     import importlib, vgdv_agente as VG; importlib.reload(VG)
     try:
         testo, pos = m.get('text') or m.get('caption') or '', None
+        if m.get('document') or m.get('photo'): return _tg_testo(chat, _NO_BOLLETTE)     # v2.24.0: file e foto non si leggono
+        _mc = re.match(r'^\s*/(confronto|confronti|carica|bollette)(?:@\w+)?\b\s*(.*)$', testo, re.I | re.S)
+        if _mc: return _confronto_tg(chat, _mc.group(2), m, nuovo=_mc.group(1).lower() in ('carica', 'bollette'))
         if m.get('voice') or m.get('audio'):
             v = m.get('voice') or m.get('audio')
             f = _tg('getFile', {'file_id': v['file_id']})
@@ -14067,9 +14130,10 @@ DR_GUIDA_UTENTE = ('👋 Benvenuto nel bot Realized (accesso consulente).\n\nPuo
                    '❓ Domande sui Comuni: scrivi il nome del Comune («Capua» o «Capua è in Consip?») e ricevi la sintesi.\n'
                    '📝 «modello» → compili in automatico i moduli dei fornitori di energia (Comune, fornitore, modulo): ricevi il PDF in bozza da controllare e firmare.\n'
                    '🧠 /brain <domanda> → cosa dice il second brain (norme appalti, Consip, procedure) con la fonte · /fonte <file> → il documento originale.\n'
+                   '⚡ /confronto <Comune> → i confronti delle bollette già fatti (riepilogo, Excel, Report PDF) · /carica <Comune> → link per caricare bollette nuove sul server (le bollette non si mandano in chat).\n'
                    '/studio <Comune> → sintesi e ganci · /annulla → esci da una procedura · /aiuto → questa guida.\n\n'
                    'Le altre funzioni (agenda, note, vocali, assegnazioni, rettifiche) sono riservate all’amministratore. Nulla viene inviato ai fornitori: i moduli sono bozze.')
-_UT_NEGATO = 'Questa funzione è riservata all’amministratore. Puoi usare: «scheda», domande sui Comuni e «modello». Scrivi /aiuto.'
+_UT_NEGATO = 'Questa funzione è riservata all’amministratore. Puoi usare: «scheda», domande sui Comuni, «modello» e /confronto <Comune>. Scrivi /aiuto.'
 
 def _domanda_utente(chat, testo):
     """domande sui Comuni per gli utenti: solo dati dei Comuni (nessun accesso a diario, conversazioni, agenda)"""
@@ -14085,7 +14149,8 @@ def e_n(x): return re.sub(r'[<>&]', '', str(x))
 def _utente_gestisci(chat, m):
     try:
         txt = (m.get('text') or '').strip()
-        if not txt: return _tg_testo(chat, 'Questa chat accetta solo messaggi di testo: «scheda», «modello» o il nome di un Comune.')
+        if m.get('document') or m.get('photo'): return _tg_testo(chat, _NO_BOLLETTE)
+        if not txt: return _tg_testo(chat, 'Questa chat accetta solo messaggi di testo: «scheda», «modello», /confronto <Comune> o il nome di un Comune.')
         low = txt.lower()
         if str(chat) in _SK and (not txt.startswith('/') or low.split()[0] == '/annulla'): return _sk_testo(chat, txt)
         if str(chat) in _MF and (not txt.startswith('/') or low.split()[0] == '/annulla'): return _mf_testo(chat, txt)
@@ -14095,6 +14160,7 @@ def _utente_gestisci(chat, m):
         if cmd in ('/scheda', '/schedamodello'): return _sk_avvia(chat) if not arg.strip() else _scheda_tg(chat, arg.strip())
         if cmd in ('/compila', '/modello', '/modulo'): return _mf_avvia(chat, arg)
         if cmd in ('/brain', '/cerca_brain', '/fonte'): return _dr_comando(chat, txt)     # v1.61.0: second brain anche per gli utenti
+        if cmd in ('/confronto', '/confronti', '/carica', '/bollette'): return _confronto_tg(chat, arg, m, nuovo=cmd in ('/carica', '/bollette'))
         if cmd == '/studio':
             import importlib, scheda_modello as SM; importlib.reload(SM); t_ = SM.sintesi_tg(arg.strip()) if arg.strip() else None
             return _tg('sendMessage', {'chat_id': chat, 'text': t_, 'parse_mode': 'HTML', 'disable_web_page_preview': True}) if t_ else _tg_testo(chat, 'Uso: /studio Capua')
