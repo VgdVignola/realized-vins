@@ -18,6 +18,8 @@ Catalogo di ricette, provate IN ORDINE per ogni Comune; la ricetta che riesce si
     periodo-atto        periodo scritto nell'oggetto dell'atto: «dal … al …», «periodo febbraio 2026/gennaio 2027», «anno 2026», «per 12 mesi»
     convenzione-citata  adesione a una convenzione citata (Consip EE2x, lotto N) → fornitore del lotto
     fornitore-bollette  fornitore delle bollette liquidate negli ultimi 9 mesi (solo fornitore, senza data)
+    titoli-atti         (v2.21.0) solo i titoli degli atti degli ultimi 4 anni, anche senza «energia elettrica» nel titolo se c'è il fornitore:
+                        date con il mese in lettere, intervalli, bienni; fornitore il più citato negli ultimi 18 mesi. Niente PDF.
 
 Uscite (si aggiunge, non si sostituisce: il risultato vecchio passa nella «storia» del Comune):
   dati/ricette-comuni.json   per Comune: tentativi per ricetta (quando, esito, nota), ricetta riuscita, risultato; giri con i tempi
@@ -322,6 +324,103 @@ def r_fornitore_bollette(ctx, ipa):
                      '', '', f, '', '', None, '', f'{n} atti di liquidazione'), 'ok'
 
 
+# ---------------------------------------------------------------------------------------------------------- v2.21.0: titoli degli atti
+# Solo l'OGGETTO degli atti già in archivio, senza PDF e senza rete. Guarda più indietro (4 anni) e più largo delle altre ricette:
+# titoli con il solo nome del fornitore («Liquidazione fattura ENEL ENERGIA»), date con il mese in lettere («fino al 31 dicembre 2026»),
+# intervalli senza «dal» («01.01.2026-31.12.2026»), bienni e trienni («biennio 2025/2026»).
+_MESI_RX = '|'.join(MESI)
+DM_RX = r'(\d{1,2})(?:°|º|o)?\s+(' + _MESI_RX + r')\s+(20\d{2})'
+RX_DAL_AL_M = re.compile(r'\bdal(?:l[\'’]| )?\s*' + DM_RX + r'\s*(?:al|fino al|sino al|a tutto il)\s*' + DM_RX, re.I)
+RX_FINO_M = re.compile(r'\b(?:fino al|sino al|con scadenza (?:al|il)|scadenza(?: al)?|a tutto il)\s*' + DM_RX, re.I)
+RX_RANGE_NUM = re.compile(D_RX + r'\s*(?:-|–|/|al|a)\s*' + D_RX)
+RX_PLURI = re.compile(r'\b(?:biennio|triennio|anni|annualit[aà]|periodo|esercizi)\s*(20\d{2})\s*(?:-|–|/|e|al)\s*(20\d{2})\b', re.I)
+GAS = re.compile(r'\bgas\b|metano|gasolio|riscaldament|servizio calore|teleriscaldament', re.I)
+ELETTRICO = re.compile(r'elettric|\bluce\b|servizio elettrico nazionale', re.I)
+NON_EE_TIT = re.compile(r'enel sole|e-?distribuzione|enel distribuzione|enel x\b|incarico legale|giudizi|\bavv\.|ricors|decreto ingiuntivo|precetto|'
+                        r'manutenzion|lavori|pali\b|punti luce|\bled\b|relamping|telefon|\bacqua\b|idric|rifiuti|\btari\b|allacci|potenza|'
+                        r'spostamento|preventiv|connession|fotovoltaic|colonnin|ricarica|cabina|comunit[aà] energetic|consulenz|diagnosi|'
+                        r'riparaz|guast|ripristin|contator|installaz|\bposa\b|materiale|component|incaric|assistenz|cessazion|disdett|denominazione|voltur|subentr|verifica|ottimizzaz|locazion|\bpal[oi]\b', re.I)
+FORNITURA_EE = re.compile(r'energia elettrica|energia\b|servizio luce|fornitur[ae] elettric|utenz[ae] elettric|\bluce\b|elettricit', re.I)
+RX_SEM_N = re.compile(r'\b([12])\s*(?:\^|°|º)?\s*semestre\s*(20\d{2})\b', re.I)
+ACQUISTO = re.compile(r'fornitur|somministraz|utenz|consum|bollett|fattur|liquidaz|impegno|energia', re.I)
+FORN_NO = re.compile(r'enel sole|e-?distribuzione|enel distribuzione|global power|tecniconsul|chiurlo', re.I)
+
+
+def _fornitori(a):
+    return [f for f in (a.get('fornitori_citati') or []) if not FORN_NO.search(f)]
+
+
+def atti_titoli(ctx, ipa, giorni=1461):
+    """atti sulla fornitura di energia elettrica riconosciuti dal solo titolo, ultimi 4 anni, dal più recente.
+    Un titolo con «gas» o «metano» vale solo se parla anche di elettricità o luce (Enel Energia, Hera Comm… vendono anche gas)."""
+    lim = (OGGI - datetime.timedelta(days=giorni)).isoformat(); out = []
+    for a in ctx.atti(ipa):
+        o = re.sub(r'\s+', ' ', a.get('oggetto') or '')
+        if (a.get('data_iso') or '') < lim or ESCLUDI.search(o) or NON_EE_TIT.search(o): continue
+        if GAS.search(o) and not re.search(r'elettric', o, re.I): continue   # «Gas e Luce srl» è un nome, non una fornitura di luce
+        if EE.search(o) or (ELETTRICO.search(o) and ACQUISTO.search(o)) or (_fornitori(a) and ACQUISTO.search(o)): out.append(a)
+    return sorted(out, key=lambda a: a.get('data_iso') or '', reverse=True)
+
+
+def _periodo_titolo(o, data_atto):
+    """(fine, inizio, livello, affidabilità) per un atto di contratto, dopo le regole di _periodo"""
+    p = _periodo(o, data_atto, contratto=True)
+    if p and p[0] and p[2] == 'A': return p
+    m = RX_DAL_AL_M.search(o)
+    if m:
+        f, i = iso(m.group(4), MESI[m.group(5).lower()], m.group(6)), iso(m.group(1), MESI[m.group(2).lower()], m.group(3))
+        if f: return f, i, 'A', '[Certo] periodo «dal … al …» (mese in lettere) scritto nel titolo dell\'atto'
+    m = RX_RANGE_NUM.search(o)
+    if m:
+        i, f = iso(*m.group(1, 2, 3)), iso(*m.group(4, 5, 6))
+        if f and i and _giorni(i, f) >= 150: return f, i, 'A', '[Probabile] intervallo di date scritto nel titolo dell\'atto'
+    m = RX_FINO_M.search(o)
+    if m and iso(m.group(1), MESI[m.group(2).lower()], m.group(3)): return iso(m.group(1), MESI[m.group(2).lower()], m.group(3)), '', 'A', '[Probabile] «fino al …» scritto nel titolo dell\'atto'
+    m = RX_SEM_N.search(o)
+    if m:
+        a = m.group(2)
+        return ((f'{a}-12-31', f'{a}-07-01') if m.group(1) == '2' else (f'{a}-06-30', f'{a}-01-01')) + ('C', '[Probabile] semestre di fornitura scritto nel titolo dell\'atto')
+    m = RX_PLURI.search(o)
+    if m and 0 < int(m.group(2)) - int(m.group(1)) <= 4:
+        return f'{m.group(2)}-12-31', f'{m.group(1)}-01-01', 'B', f'[Probabile] periodo {m.group(1)}–{m.group(2)} scritto nel titolo dell\'atto'
+    return p
+
+
+def r_titoli_atti(ctx, ipa):
+    """fornitore e durata o scadenza dai soli titoli degli atti già letti (anche dagli albi che oggi rifiutano i PDF)"""
+    atti = atti_titoli(ctx, ipa)
+    if not atti: return None, 'nessun titolo sulla fornitura di energia elettrica negli ultimi 4 anni'
+    trovati = []
+    for a in atti:
+        o = re.sub(r'\s+', ' ', a.get('oggetto') or ''); d = a.get('data_iso') or ''
+        contratto = (a.get('tipo') in ('consip', 'nuovo_contratto') or bool(RX_CONTRATTO.search(o))) and not re.search(r'liquidaz|fattur|bollett', o, re.I)
+        if not contratto: continue   # nelle liquidazioni le date sono il periodo della bolletta, non la durata del contratto
+        p = _periodo_titolo(o, d)
+        if p and p[0]: fine, ini, liv, aff = p
+        elif d and FORNITURA_EE.search(o) and re.search(r'fornitur|somministraz|adesion|affidament|aggiudica|trattativa|\bmepa\b|\brdo\b|contratt|stipul', o, re.I):
+            fine, ini, liv, aff = piu_mesi(d, 12), d, 'C', '[Ipotesi] contratto di fornitura nel titolo, durata non scritta: 12 mesi dalla data dell\'atto'
+        else: continue
+        if fine < '2022-01-01' or fine > piu_giorni(O, 365 * 5): continue
+        f = _fornitori(a)
+        trovati.append(risultato('titoli-atti', aff, liv, fine, ini, f[0] if f else '', (a.get('cig') or [''])[0], o, None,
+                                 a.get('url_elenco') or '', f'atto n. {a.get("numero") or "?"} del {d}'))
+    # fornitore: il più citato negli ultimi 18 mesi (bollette comprese), a pari citazioni il più recente
+    lim = piu_giorni(O, -548); cont = collections.Counter(); ult = {}
+    for a in atti:
+        if (a.get('data_iso') or '') < lim: continue
+        for f in _fornitori(a): cont[f] += 1; ult[f] = max(ult.get(f, ''), a.get('data_iso') or '')
+    forn = max(cont, key=lambda k: (cont[k], ult[k])) if cont else ''
+    if trovati:
+        liv = {'A': 0, 'B': 1, 'C': 2}
+        best = max(trovati, key=lambda x: (x['fine'], -liv.get(x['livello'], 3)))
+        if not best['fornitore'] and forn: best['fornitore'] = forn; best['aff'] += f'; fornitore: il più citato nei titoli degli ultimi 18 mesi ({cont[forn]} atti)'
+        return best, 'ok'
+    if forn:
+        return risultato('titoli-atti', f'[Probabile] fornitore citato in {cont[forn]} titoli di atti sull\'energia elettrica negli ultimi 18 mesi (ultimo {ult[forn]}); scadenza non scritta',
+                         'D', '', '', forn, '', '', None, '', f'{cont[forn]} atti'), 'solo fornitore'
+    return None, f'{len(atti)} titoli sull\'energia elettrica, senza durata né fornitore'
+
+
 # ---------------------------------------------------------------------------------------------------------- ricette di rete
 class Bloccato(Exception): pass
 
@@ -472,6 +571,7 @@ RICETTE = [
     ('convenzione-citata', False, r_convenzione_citata),
     ('contratto-atto', False, r_contratto_atto),
     ('fornitore-bollette', False, r_fornitore_bollette),
+    ('titoli-atti', False, r_titoli_atti),   # v2.21.0
 ]
 SENZA_RETE = [x for x in RICETTE if not x[1]]
 
