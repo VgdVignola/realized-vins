@@ -6,9 +6,9 @@ Pagina /offerte: le offerte dei fornitori da proporre (es. Econenergia) e il PUN
 Uso: python3 fatture_server.py [porta=9003]  ->  http://127.0.0.1:9003   (cartella dati: vedi fatture_estrai.cartella_fatture)"""
 import json, mimetypes, os, re, sys, time, urllib.parse
 from http.server import BaseHTTPRequestHandler
-import fatture_estrai as FE, fatture_archivio as FA, fatture_analisi as FN, aggiorna_pun_fasce as PUN
+import fatture_estrai as FE, fatture_archivio as FA, fatture_analisi as FN, aggiorna_pun_fasce as PUN, fatture_telegram as FT
 
-VERSIONE = 'v1.7.1'
+VERSIONE = 'v1.8.0'
 MAX_FILE = 60 * 1024 * 1024
 CAMPI_STANDARD = [('numero_fattura', 'testo'), ('data_fattura', 'data'), ('cliente', 'testo'), ('piva_cliente', 'piva'), ('pec', 'email'), ('sede', 'testo'),
                   ('pod', 'pod'), ('indirizzo_fornitura', 'testo'), ('potenza_impegnata', 'numero'), ('potenza_disponibile', 'numero'), ('tensione', 'numero'),
@@ -298,6 +298,50 @@ async function gme(){$('gm').textContent='leggo il sito del GME…';const r=awai
 carica()</script>"""
 
 
+# v1.8.0: pagina del link monouso creato dal bot Telegram (/carica <Comune>): le bollette arrivano qui, mai in chat
+PAGINA_LINK = r"""<!doctype html><html lang=it><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=robots content=noindex><title>Carica bollette · Realized</title>
+<style>body{font:16px -apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#f3f5fb;color:#111827}main{max-width:620px;margin:0 auto;padding:18px}
+h1{font-size:20px;color:#0b1fd6;margin:6px 0 4px}.box{background:#fff;border:1px solid #dde1e7;border-radius:12px;padding:14px;margin:12px 0}.mut{color:#4b5563;font-size:14px}
+#drop{border:2px dashed #8aa4cf;border-radius:14px;background:#fff;padding:26px 14px;text-align:center;cursor:pointer}button{font:inherit;border:0;border-radius:10px;padding:12px 16px;background:#1e88e5;color:#fff;font-weight:600;width:100%;margin-top:10px;cursor:pointer}
+button:disabled{background:#9db4cf}.r{padding:4px 0;border-bottom:1px solid #eef0f3;font-size:14px}.s{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}.verde{background:#2e9d52}.giallo{background:#e0a800}.rosso{background:#d0453b}
+.err{background:#fdecea;border-color:#e3a39c}pre{white-space:pre-wrap;font:14px inherit}</style>
+<main><h1>Carica le bollette · __COMUNE__</h1><div class=mut>Link per __NOME__ · vale fino alle __SCADE__ · si usa una volta sola</div>
+__CORPO__</main>
+<script>const COD="__COD__";const $=i=>document.getElementById(i);let F=[],fatti=0;
+function el(){const L=$('lista');L.innerHTML=F.map((f,i)=>`<div class=r id=f${i}>${f.name.replace(/[<>&]/g,'')}</div>`).join('');$('vai').disabled=!F.length}
+if($('fi')){$('drop').onclick=()=>$('fi').click();$('fi').onchange=e=>{F=[...e.target.files].filter(f=>/\.pdf$/i.test(f.name)||f.type=='application/pdf');el()};
+['dragover','dragenter'].forEach(t=>$('drop').addEventListener(t,e=>e.preventDefault()));$('drop').addEventListener('drop',e=>{e.preventDefault();F=[...e.dataTransfer.files].filter(f=>/\.pdf$/i.test(f.name));el()})}
+async function vai(){$('vai').disabled=true;$('fi').disabled=true;const t0=Date.now();
+ for(let i=0;i<F.length;i++){const r=await(await fetch('/c/'+COD+'/carica?nome='+encodeURIComponent(F[i].name),{method:'POST',body:F[i]})).json();
+  if(r.errore){$('esito').innerHTML='<div class="box err">'+r.errore+'</div>';return}
+  $('f'+i).innerHTML=`<span class="s ${r.stato}"></span>${F[i].name.replace(/[<>&]/g,'')} <span class=mut>${r.esito||''}${r.comune?' · '+r.comune:''}</span>`;
+  const s=(Date.now()-t0)/1000;$('prog').textContent=`${i+1} di ${F.length} · ${(s/(i+1)).toFixed(1)} s a bolletta · restano circa ${Math.round(s/(i+1)*(F.length-i-1))} s`}
+ $('prog').textContent='Bollette lette. Creo il confronto (Excel e Report PDF): di solito meno di un minuto…';
+ const r=await(await fetch('/c/'+COD+'/fine',{method:'POST',body:'{}'})).json();
+ if(r.errore){$('esito').innerHTML='<div class="box err">'+r.errore+'</div>';return}
+ $('prog').textContent=`Fatto in ${r.secondi} s.`;$('esito').innerHTML='<div class=box><pre>'+r.testo.replace(/[<>&]/g,'')+'</pre><b>Riceverai lo stesso esito, con l\'Excel e il Report PDF, nella chat del bot entro un minuto.</b> Puoi chiudere questa pagina.</div>'}
+</script>"""
+
+
+def pagina_link(cod):
+    import html
+    L = FT.leggi_link(cod); m = FT.controlla(L)
+    e = lambda x: html.escape(str(x or ''))
+    if m:
+        corpo = f'<div class="box err">{e(m)}</div>'
+    else:
+        corpo = ('<div class=box><b>Solo PDF originali del fornitore</b> (non foto o scansioni). Vanno direttamente al server Realized, non passano da Telegram.'
+                 '<div class=mut>Puoi caricare anche bollette di più POD dello stesso Comune insieme. Il confronto usa la bolletta più recente di ogni POD già in archivio.</div></div>'
+                 '<div id=drop>Tocca qui per scegliere le bollette PDF<input id=fi type=file accept=".pdf,application/pdf" multiple hidden></div>'
+                 '<div id=lista></div><button id=vai onclick="vai()" disabled>Carica e crea il confronto</button><p id=prog class=mut></p><div id=esito></div>')
+    return (PAGINA_LINK.replace('__COMUNE__', e((L or {}).get('comune') or '-')).replace('__NOME__', e((L or {}).get('nome') or 'consulente'))
+            .replace('__SCADE__', time.strftime('%H:%M', time.localtime((L or {}).get('scade', 0)))).replace('__COD__', e(cod)).replace('__CORPO__', corpo))
+
+
+
+testo_esito = FT.testo_esito
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
@@ -319,6 +363,8 @@ class H(BaseHTTPRequestHandler):
         cart = FE.cartella_fatture(); u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query); p = u.path
         try:
             if p == '/': return self._s(vins(PAGINA, '/'))
+            m = re.fullmatch(r'/c/([A-Za-z0-9_-]{20,64})', p)
+            if m: return self._s(pagina_link(m.group(1)), extra={'Referrer-Policy': 'no-referrer'})
             if p == '/modelli':
                 return self._s(vins(PAGINA_MODELLI.replace('__CAMPI__', json.dumps(CAMPI_STANDARD)).replace('__STD__', ''.join(f'<option value="{k}">' for k, _ in CAMPI_STANDARD)), '/modelli'))
             if p == '/api/stato': return self._j(stato_pagina(cart))
@@ -354,6 +400,13 @@ class H(BaseHTTPRequestHandler):
         cart = FE.cartella_fatture(); u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query); p = u.path
         try:
             corpo = self._corpo()
+            m = re.fullmatch(r'/c/([A-Za-z0-9_-]{20,64})/(carica|fine)', p)
+            if m:       # v1.8.0: caricamento dal link monouso del bot Telegram
+                try:
+                    if m.group(2) == 'carica': return self._j(FT.carica_file(m.group(1), (q.get('nome') or ['bolletta.pdf'])[0], corpo))
+                    es = FT.chiudi(m.group(1)); return self._j({'testo': testo_esito(es), 'secondi': es.get('secondi')})
+                except PermissionError as e:
+                    return self._j({'errore': str(e)}, 403)
             if p == '/api/carica':
                 lid = (q.get('lotto') or [''])[0]
                 if not re.fullmatch(r'[\dA-Za-z-]+', lid): return self._j({'errore': 'lotto non valido'}, 400)
