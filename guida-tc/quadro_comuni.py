@@ -1,4 +1,4 @@
-"""VinS Realized · Quadro dei Comuni (v2.16.0, 14/12/2026): soggetto aggregatore, abitanti, spesa elettrica per abitante,
+"""VinS Realized · Quadro dei Comuni (v2.16.0, 14/12/2026; v2.22.0 adesioni lette sull'albo): soggetto aggregatore, abitanti, spesa elettrica per abitante,
 contratto attuale con date, convenzione con date, segnali di rischio, prezzo da battere, referente e benchmark.
 
 Decisioni di Vincenzo (14/12/2026): tre stati del soggetto aggregatore (aderisce / potrebbe aderire / nessuno) in scheda e in mappa;
@@ -171,9 +171,83 @@ TIPI_RISCHIO = {'salvaguardia': 'Salvaguardia / ultima istanza', 'contenzioso': 
 TIPI_RUP = ('nuovo_contratto', 'consip', 'salvaguardia', 'pagamento_bollette')
 
 
+_ALBO = {}
+def atti_albo(ipa):
+    if ipa not in _ALBO:
+        try: _ALBO[ipa] = json.load(open(os.path.join(DATI, 'atti-albo', ipa + '.json')))
+        except Exception: _ALBO[ipa] = None
+        if len(_ALBO) > 64: _ALBO.pop(next(iter(_ALBO)))
+    return _ALBO[ipa]
+
+
+# v2.22.0: adesioni recenti lette sull'albo quando il CIG non è ancora in ANAC (es. Montesarchio, atto 1620 del 07/12/2026)
+MESI = {m: i + 1 for i, m in enumerate(('gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'))}
+_RM = '(' + '|'.join(MESI) + ')'
+RE_PER_MESI = re.compile(_RM + r'\s+(20\d\d)\s*(?:/|-|–|al|a)\s*' + _RM + r'\s+(20\d\d)', re.I)
+RE_PER_ANNI = re.compile(r'\b(20\d\d)\s*[/\-–]\s*(20\d\d)\b')
+RE_DURATA = re.compile(r'(\d{1,2})\s*mesi', re.I)
+RE_CONV = re.compile(r'(Energia\s+Elettrica\s*(?:\(?\s*ID\s*)?\d+\)?|Gas\s+Naturale\s*\d+\s*(?:bis)?(?:\s*[,\-–]?\s*Lotto\s*\d+)?|\bEE\s?\d+)', re.I)
+RE_ESCL = re.compile(r'integrazion|liquidaz|pagament|rettific|annullament|revoca|rimborso|\bmese di\b|presa d.atto|trasferiment|voltur|subentr|colonnin|accertament|videosorveglianz', re.I)
+RE_AMPIO = re.compile(r'immobili|utenze comunali|tutte le utenze|edifici comunali|pubblica illuminazione', re.I)
+
+
+def _fine_mese(y, m):
+    return (datetime.date(y + (m == 12), m % 12 + 1, 1) - datetime.timedelta(days=1)).isoformat()
+
+
+def _piu_mesi(d, n):
+    d = datetime.date.fromisoformat(d[:10]); y, m = divmod(d.month - 1 + n, 12)
+    try: return datetime.date(d.year + y, m + 1, d.day).isoformat()
+    except ValueError: return _fine_mese(d.year + y, m + 1)
+
+
+def adesione_albo(ipa, cat, regione, prov, fine_prec, TAB):
+    """ultima adesione/affidamento energia letta sull'albo negli ultimi 18 mesi, con periodo o durata nell'oggetto.
+    Ritorna None se l'albo non dice nulla di utile. Affidabilità: [Probabile], va confermata col CIG ANAC quando esce."""
+    d = atti_albo(ipa)
+    if not d: return None
+    lim = (OGGI - datetime.timedelta(days=540)).isoformat(); cand = []
+    for a in d.get('atti') or []:
+        ogg = a.get('oggetto') or ''; da = a.get('data_iso') or ''
+        if a.get('tipo') not in ('consip', 'nuovo_contratto') or da < lim or RE_ESCL.search(ogg): continue
+        gas, ee = bool(re.search(r'\bgas\b', ogg, re.I)), bool(re.search(r'energia elettrica|\bEE\s?\d', ogg, re.I))
+        if (cat == 'gas' and not gas) or (cat == 'elettrica' and not ee): continue
+        m1, m2, du = RE_PER_MESI.search(ogg), RE_PER_ANNI.search(ogg), RE_DURATA.search(ogg)
+        if m1:
+            ini = datetime.date(int(m1.group(2)), MESI[m1.group(1).lower()], 1).isoformat()
+            fine = _fine_mese(int(m1.group(4)), MESI[m1.group(3).lower()]) if (m1.group(3).lower(), m1.group(4)) != (m1.group(1).lower(), m1.group(2)) else _piu_mesi(ini, 12)
+            if MESI[m1.group(3).lower()] == MESI[m1.group(1).lower()] and m1.group(4) > m1.group(2): fine = (datetime.date.fromisoformat(_piu_mesi(ini, (int(m1.group(4)) - int(m1.group(2))) * 12)) - datetime.timedelta(days=1)).isoformat()
+            come, liv = 'periodo scritto nell\'oggetto dell\'atto', 'A'
+        elif du:
+            n = int(du.group(1))
+            # inizio: subito dopo il contratto precedente se scade vicino all'atto, altrimenti l'anno scritto nell'oggetto o la data dell'atto
+            if fine_prec and piu_giorni(da, -60) <= fine_prec <= piu_giorni(da, 400): ini = fine_prec
+            elif m2 and int(m2.group(1)) > int(da[:4]): ini = m2.group(1) + '-01-01'
+            else: ini = da
+            fine = _piu_mesi(ini, n); come, liv = f'durata {n} mesi scritta nell\'atto, inizio stimato', 'B'
+        elif m2:
+            if not RE_AMPIO.search(ogg) or (fine_prec and fine_prec >= OGGI.isoformat()): continue   # solo anni: troppo vago se non riguarda tutti gli immobili o se c'è già un contratto in corso
+            ini, fine = m2.group(1) + '-01-01', m2.group(2) + '-12-31'; come, liv = 'anni scritti nell\'oggetto, date stimate', 'C'
+        else: continue
+        cand.append((bool(RE_AMPIO.search(ogg)), fine, da, a, ini, come, liv))
+    if not cand: return None
+    _, fine, da, a, ini, come, liv = max(cand, key=lambda x: (x[0], x[1], x[2]))
+    ogg = a.get('oggetto') or ''; mc = RE_CONV.search(ogg); conv = re.sub(r'\s+', ' ', mc.group(1)).strip() if mc else ''
+    forn, cig_madre, conv_nome = '', '', conv
+    if cat == 'elettrica' and re.search(r'CONSIP', ogg, re.I) and conv:
+        n = re.search(r'(\d+)', conv).group(1); ed = '23' if n == '2880' else n
+        lt = re.search(r'Lotto\s*(\d+)', ogg, re.I); lt = int(lt.group(1)) if lt else lotto_consip(regione, prov)
+        k = next((k for k, v in TAB.items() if v.get('lotto') == lt and ('Elettrica %s' % ed) in v.get('convenzione', '')), None)
+        if k: forn, cig_madre, conv_nome = TAB[k]['fornitore'], k, TAB[k]['convenzione'] + ' · lotto %d' % lt
+    return {'numero': a.get('numero') or '', 'data': da, 'oggetto': ogg[:220], 'url': a.get('url_elenco') or a.get('url') or '',
+            'centrale': 'Consip' if re.search(r'CONSIP', ogg, re.I) else '', 'convenzione': conv_nome, 'cigMadre': cig_madre, 'fornitore': forn,
+            'inizio': ini, 'fine': fine, 'livello': liv, 'come': come,
+            'aff': '[Probabile] letto sull\'atto d\'albo n. %s del %s: CIG non ancora in ANAC' % (a.get('numero') or '?', '/'.join(reversed(da.split('-'))))}
+
+
 def albo(ipa):
-    try: d = json.load(open(os.path.join(DATI, 'atti-albo', ipa + '.json')))
-    except Exception: return None
+    d = atti_albo(ipa)
+    if not d: return None
     risc = {}
     for a in d.get('atti') or []:
         t = a.get('tipo')
@@ -224,7 +298,7 @@ def calcola():
     PER = collections.defaultdict(list)
     for v in RAD: PER[v['ipa']].append(v)
 
-    def contratto(ipa, cat):
+    def contratto_anac(ipa, cat):
         L = [v for v in PER.get(ipa, []) if v['categoria'] == cat and v.get('natura') == 'contratto']
         salv = [v for v in PER.get(ipa, []) if v['categoria'] == cat and v.get('natura') == 'salvaguardia']
         if not L:
@@ -279,6 +353,32 @@ def calcola():
                 'fine': scelto.get('dataScadenza') or MANCA, 'livello': scelto.get('livello') or 'D', 'comeFine': scelto.get('unitaDurata') or '',
                 'giorni': g if scelto.get('dataScadenza') else None, 'finestra': scelto.get('finestra') or '', 'primoContatto': scelto.get('primoContatto') or '',
                 'linkAnac': scelto.get('linkAnac') or '', 'convenzione': conv, 'nContratti': len(L), 'salvaguardia': bool(salv)}
+
+    def contratto(ipa, cat, reg, prov):
+        r = contratto_anac(ipa, cat)
+        fp = r.get('fine') if r.get('fine') not in (None, MANCA) else ''
+        a = adesione_albo(ipa, cat, reg, prov, fp, TAB)
+        if not a: return r
+        r['albo'] = a
+        ip = r.get('inizio') if r.get('inizio') not in (None, MANCA) else ''
+        # l'atto d'albo è più recente del contratto ANAC e copre un periodo successivo: diventa il contratto attuale (quello ANAC resta come «precedente»)
+        if a['fine'] > fp and a['data'] > ip and a['fine'] >= OGGI.isoformat():
+            r['precedente'] = {k: r.get(k) for k in ('stato', 'tipo', 'cig', 'fornitore', 'inizio', 'fine', 'livello', 'comeFine', 'oggetto', 'linkAnac')}
+            g = (datetime.date.fromisoformat(a['fine']) - OGGI).days
+            r.update(stato='in corso' if a['inizio'] <= OGGI.isoformat() else 'in partenza', cig=MANCA + ' (non ancora in ANAC)', oggetto=a['oggetto'], procedura='',
+                     importo='', fornitore=a['fornitore'] or MANCA, fonteFornitore=('vincitore del lotto della convenzione' if a['fornitore'] else ''),
+                     inizio=a['inizio'], inizioStimato=a['livello'] != 'A', fine=a['fine'], livello=a['livello'],
+                     comeFine='atto d\'albo n. %s del %s · %s' % (a['numero'], '/'.join(reversed(a['data'].split('-'))), a['come']),
+                     giorni=g, finestra='', primoContatto=piu_giorni(a['fine'], -180), linkAnac='', fonte='albo')
+            if a['centrale'] == 'Consip':
+                r.update(tipo='Consip', convenzionato=True, centraleTipo='consip')
+                if a['cigMadre']:
+                    ini_c, fine_c = durata_madre(MADRI.get(a['cigMadre']) or {})
+                    r['convenzione'] = {'cig': a['cigMadre'], 'centrale': 'Consip', 'gara': a['convenzione'], 'lotto': '', 'inizio': ini_c or MANCA, 'fine': fine_c or MANCA,
+                                        'aff': '[Probabile] perfezionamento + durata prevista del CIG madre (ANAC)' if fine_c else 'durata della convenzione non pubblicata nel CIG madre'}
+                elif a['convenzione']:
+                    r['convenzione'] = {'cig': '', 'centrale': 'Consip', 'gara': a['convenzione'], 'lotto': '', 'inizio': MANCA, 'fine': MANCA, 'aff': 'citata nell\'atto d\'albo'}
+        return r
 
     def aderenze(ipa):
         """tutte le adesioni a Consip e agli aggregatori trovate nei CIG (energia e gas), con l'ultima data e la copertura stimata"""
@@ -340,7 +440,7 @@ def calcola():
                        'aff': '[Certo] adesione letta nei CIG ANAC' if stato == 'aderisce' else ('[Probabile] aggregatore che fa gare energia nella regione' if stato == 'potrebbe' else '[Probabile] nessun aggregatore regionale che fa energia: solo Consip o gare proprie')}
         comuni[ipa] = {'nome': c.get('nome'), 'prov': prov, 'regione': reg, 'abitanti': ab or None, 'fonteAbitanti': fab or MANCA, 'fascia': fascia(ab),
                        'spesa': spesa, 'aggregatore': aggregatore,
-                       'elettrica': contratto(ipa, 'elettrica'), 'gas': contratto(ipa, 'gas'), 'albo': albo(ipa)}
+                       'elettrica': contratto(ipa, 'elettrica', reg, prov), 'gas': contratto(ipa, 'gas', reg, prov), 'albo': albo(ipa)}
     fasi.append(('contratti, aggregatori, albo', time.time() - t0))
     # benchmark €/abitante: mediana della stessa fascia di popolazione, nella regione e in Italia
     grp_r, grp_i = collections.defaultdict(list), collections.defaultdict(list)
@@ -359,7 +459,7 @@ def calcola():
     out = {'creato': OGGI.isoformat(), 'anniSiope': ultimo_siope, 'annoIstat': anno_pop,
            'aggregatori': [{k: v for k, v in a.items() if not k.startswith('_')} for a in AGGREGATORI], 'comuni': comuni,
            'fonti': {'abitanti': 'ISTAT POSAS, popolazione residente al 1° gennaio', 'spesa': 'SIOPE uscite (pagamenti di cassa lordi IVA): codici 1.* = spesa corrente, 1.03.02.05.004 = energia elettrica',
-                     'contratti': 'radar-scadenze.json (CIG ANAC; livelli A letta sull’atto, B perfezionamento + durata, C stima, C~ stima dalla cadenza dei rinnovi, D senza durata)',
+                     'contratti': 'radar-scadenze.json (CIG ANAC; livelli A letta sull’atto, B perfezionamento + durata, C stima, C~ stima dalla cadenza dei rinnovi, D senza durata) e, se più recenti, le adesioni lette sugli atti d’albo (CIG non ancora in ANAC)',
                      'convenzioni': 'cig-madri.json (CIG madre ANAC: centrale, perfezionamento, durata prevista, aggiudicatari) e convenzioni_fornitori.json',
                      'aggregatori': 'ricerca del 14/12/2026 (Consorzi_energia_per_regione.xlsx) e CIG madre ANAC', 'albo': 'atti-albo (atti letti dagli albi pretori)'}}
     tmp = OUT + '.tmp'; json.dump(out, open(tmp, 'w'), ensure_ascii=False); os.replace(tmp, OUT)

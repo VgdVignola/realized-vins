@@ -782,10 +782,106 @@ def _applica_rettifiche(h, ipa):
     return h, box
 
 
+# ---------------- v2.22.0 (14/12/2026) — sezioni della scheda web nel PDF del bot: scadenze di contratti e convenzioni, aggregatore e prezzo da battere,
+# € per abitante e benchmark, rischi dall'albo, referente (RUP). Ogni dato assente è scritto «dato mancante» (decisione di Vincenzo 14/12).
+MANCA_H = '<span class="bd b-gri">dato mancante</span>'
+
+
+def _qd(v):
+    """data ISO → gg/mm/aaaa; vuoto o «dato mancante» → etichetta grigia"""
+    v = str(v or '')
+    if not v or v.startswith('dato mancante'): return MANCA_H
+    return '/'.join(reversed(v[:10].split('-'))) if re.match(r'\d{4}-\d\d-\d\d', v) else e_(v)
+
+
+def _qv(v, f=None):
+    if v in (None, '') or str(v).startswith('dato mancante'): return MANCA_H
+    return f(v) if f else e_(v)
+
+
+def _num_it(v, dec=2):
+    return f'{float(v):,.{dec}f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
+
+
+def _q_contratto(k, nome):
+    if not k or k.get('stato') in (None, 'dato mancante'):
+        return '<tr><th>%s</th><td colspan=3>%s <small>nessun contratto trovato in ANAC né sull’albo</small>%s</td></tr>' % (nome, MANCA_H, ' · <span class="bd b-ros">salvaguardia</span>' if (k or {}).get('salvaguardia') else '')
+    g = k.get('giorni'); st = k.get('stato') or ''
+    col = 'b-ros' if st == 'scaduto' else ('b-ara' if g is not None and g <= 180 else ('b-ver' if st in ('in corso', 'in partenza') else 'b-gri'))
+    sc = '<span class="bd %s">%s%s</span>' % (col, e_(st), (' · %d giorni' % g) if g is not None and g >= 0 else (' da %d giorni' % -g if g is not None else ''))
+    cv = k.get('convenzione') or {}
+    conv = ('%s%s<br><small>dal %s al %s · %s</small>' % (e_(cv.get('centrale') or ''), (' · ' + e_(cv.get('gara')[:90])) if cv.get('gara') and not str(cv.get('gara')).startswith('dato mancante') else '',
+                                                        _qd(cv.get('inizio')), _qd(cv.get('fine')), e_(cv.get('aff') or ''))) if cv else ('non convenzionato (contratto proprio)' if not k.get('convenzionato') else MANCA_H)
+    righe = ('<tr><th rowspan=%d>%s</th><td><b>%s</b> · fornitore %s<br><small>CIG %s%s</small></td><td>dal <b>%s</b>%s<br>al <b>%s</b> %s</td><td><small>affidabilità %s · %s</small></td></tr>'
+             % (3 if k.get('precedente') else 2, nome, e_(k.get('tipo') or ''), _qv(k.get('fornitore')), _qv(k.get('cig')), (' · ' + e_(k.get('procedura'))) if k.get('procedura') else '',
+                _qd(k.get('inizio')), ' (stimata)' if k.get('inizioStimato') else '', _qd(k.get('fine')), sc, e_(k.get('livello') or ''), e_(k.get('comeFine') or '')))
+    righe += '<tr><td colspan=3><small>Convenzione:</small> %s%s</td></tr>' % (conv, ' · <span class="bd b-ros">anche salvaguardia</span>' if k.get('salvaguardia') else '')
+    pr = k.get('precedente')
+    if pr: righe += '<tr><td colspan=3><small>📜 <b>Dall’albo</b>: %s. Contratto precedente in ANAC: %s · %s · dal %s al %s (CIG %s)</small></td></tr>' % (
+        e_((k.get('albo') or {}).get('aff') or 'atto d’albo'), e_(pr.get('tipo') or ''), _qv(pr.get('fornitore')), _qd(pr.get('inizio')), _qd(pr.get('fine')), _qv(pr.get('cig')))
+    return righe
+
+
+def quadro_html(c):
+    try:
+        import quadro_comuni as QC; q = QC.per_comune(c['ipa'])
+    except Exception as ex_: return '<h2>📅 Contratti, scadenze e confronti</h2><p>Sezione non disponibile: %s</p>' % e_(repr(ex_)[:160])
+    if not q: return '<h2>📅 Contratti, scadenze e confronti</h2><p>%s: il quadro dei Comuni non contiene ancora questo ente (si ricalcola ogni notte).</p>' % MANCA_H
+    sp, a, b, al = q.get('spesa') or {}, q.get('aggregatore') or {}, q.get('benchmark') or {}, q.get('albo') or {}
+    AGG = {'aderisce': ('b-blu', 'aderisce'), 'potrebbe': ('b-ara', 'potrebbe aderire'), 'nessuno': ('b-gri', 'nessun aggregatore (solo Consip o gare proprie)')}
+    cl, tx = AGG.get(a.get('stato'), ('b-gri', 'dato mancante'))
+    pot = a.get('potenziale') or {}; lt = a.get('consipLotto') or {}
+    prezzo = []
+    if pot.get('spread'): prezzo.append('%s: <b>%s</b>%s' % (e_(pot.get('nome')), e_(pot['spread']), (' (dal %s al %s)' % (_qd(pot.get('inizio')), _qd(pot.get('fine')))) if pot.get('inizio') else ''))
+    elif pot.get('offerta'): prezzo.append('%s: %s' % (e_(pot.get('nome')), e_(pot['offerta'][:160])))
+    if lt: prezzo.append('Consip %s, lotto %s (%s): <b>%s</b>' % (e_(lt.get('convenzione')), e_(lt.get('lotto')), e_(lt.get('area')), e_(lt.get('fornitore'))))
+    ab = q.get('abitanti')
+    bm = (('mediana della fascia %s in %s: <b>%s €/ab</b> (%d Comuni) · scarto <span class="bd %s">%+.0f%%</span> · più alto del %s%% dei Comuni simili'
+           % (e_(b.get('fascia')), e_(q.get('regione')), _num_it(b['medianaRegione']), b.get('nRegione') or 0, 'b-ros' if (b.get('scarto') or 0) > 20 else ('b-ara' if (b.get('scarto') or 0) > 0 else 'b-ver'),
+              b.get('scarto') or 0, b.get('posizione'))) if b.get('medianaRegione') and b.get('scarto') is not None else MANCA_H)
+    ris = al.get('rischi') or []
+    rischi = ('<br>'.join('<span class="bd b-ros">%s</span> %d atti, ultimo %s: %s' % (e_(r['tipo']), r['n'], _qd(r.get('ultimo')), e_((r.get('oggetto') or '')[:120])) for r in ris)
+              if ris else ('nessun atto di salvaguardia, contenzioso o debiti fuori bilancio tra %s atti letti' % e_(al.get('nAtti') or 0) if al else MANCA_H + ' <small>albo non ancora letto</small>'))
+    rup = al.get('rup')
+    rup_h = ('<b>%s</b> · %s · %d atti energia, ultimo %s<br><small>%s</small>' % (e_(rup['nome']), e_(rup.get('ufficio') or ''), rup.get('nAtti') or 0, _qd(rup.get('ultimo')), e_(rup.get('aff') or ''))) if rup else MANCA_H + ' <small>nessun atto energia firmato negli ultimi 2 anni</small>'
+    return ('<h2>📅 Contratti, scadenze e confronti</h2><table class="sint">'
+            + _q_contratto(q.get('elettrica'), '⚡ Luce') + _q_contratto(q.get('gas'), '🔥 Gas')
+            + '<tr><th>Soggetto aggregatore</th><td colspan=3><span class="bd %s">%s</span>%s<br><small>%s</small></td></tr>' % (cl, e_(tx), (' · <b>' + e_(a.get('ente')) + '</b>') if a.get('ente') else '', e_(a.get('aff') or ''))
+            + '<tr><th>Prezzo da battere</th><td colspan=3>%s<br><small>Riferimento di confronto, non una promessa di risparmio.</small></td></tr>' % ('<br>'.join(prezzo) or MANCA_H)
+            + '<tr><th>Abitanti</th><td>%s<br><small>%s · fascia %s</small></td><th>Spesa luce %s</th><td>%s · <b>%s €/ab</b> · %s della spesa corrente</td></tr>' % (
+                _qv(ab, lambda v: _num_it(v, 0)), e_(q.get('fonteAbitanti') or ''), _qv(q.get('fascia')), e_(sp.get('anno') or ''), _qv(sp.get('energia'), _eur),
+                _qv(sp.get('euroAb'), _num_it), _qv(sp.get('pctCorrente'), lambda v: _num_it(v) + '%'))
+            + '<tr><th>Confronto €/abitante</th><td colspan=3>%s</td></tr>' % bm
+            + '<tr><th>Rischi dall’albo</th><td colspan=3>%s</td></tr>' % rischi
+            + '<tr><th>Referente (RUP)</th><td colspan=3>%s</td></tr>' % rup_h
+            + '</table><p><small>Fonti: CIG ANAC, CIG madre delle convenzioni, atti d’albo, SIOPE, ISTAT. Affidabilità: A letta sull’atto · B durata + inizio stimato · C stima · D senza durata. «dato mancante» = nessuna fonte lo riporta.</small></p>')
+
+
+def quadro_tg(c):
+    """righe brevi per la sintesi Telegram"""
+    try:
+        import quadro_comuni as QC; q = QC.per_comune(c['ipa'])
+    except Exception: q = None
+    if not q: return []
+    def d(v): v = str(v or ''); return '/'.join(reversed(v[:10].split('-'))) if re.match(r'\d{4}-\d\d-\d\d', v) else 'dato mancante'
+    T = ['', '📅 <b>CONTRATTI E SCADENZE</b>']
+    for cat, nome in (('elettrica', 'Luce'), ('gas', 'Gas')):
+        k = q.get(cat) or {}
+        if k.get('stato') in (None, 'dato mancante'): T.append('%s: dato mancante' % nome); continue
+        T.append('%s: <b>%s</b> · %s · dal %s al <b>%s</b> (%s)%s' % (nome, e_(k.get('tipo')), e_(k.get('fornitore') or 'dato mancante'), d(k.get('inizio')), d(k.get('fine')), e_(k.get('stato')),
+                                                                ' · 📜 dall’albo' if k.get('precedente') else ''))
+    a = q.get('aggregatore') or {}; sp = q.get('spesa') or {}; b = q.get('benchmark') or {}; rup = (q.get('albo') or {}).get('rup')
+    T.append('Aggregatore: %s%s' % ({'aderisce': 'aderisce', 'potrebbe': 'potrebbe aderire', 'nessuno': 'nessuno (solo Consip)'}.get(a.get('stato'), 'dato mancante'), (' · ' + e_(a.get('ente'))) if a.get('ente') else ''))
+    T.append('Spesa luce: %s €/ab%s' % (_num_it(sp['euroAb']) if sp.get('euroAb') else 'dato mancante', (' (%+.0f%% sulla mediana dei Comuni simili)' % b['scarto']) if b.get('scarto') is not None else ''))
+    T.append('Referente (RUP): %s' % (e_(rup['nome']) if rup else 'dato mancante'))
+    return T
+
+
 def html_scheda(c):
     h = _html_base(c)
     h, box = _applica_rettifiche(h, c['ipa'])
     h = h.replace('<h2>🧭 Situazione in sintesi</h2>', LEGENDA + '<h2>🧭 Situazione in sintesi</h2>', 1)
+    h = h.replace('<h2>📝 Studio pre-incontro</h2>', quadro_html(c) + '<h2>📝 Studio pre-incontro</h2>', 1)
     try: cbox = cta_html(c)
     except Exception as ex_: cbox = ''
     try:   # v2.2.0: sezioni Appuntamento, Radar gare e scadenze, Libreria atti
@@ -976,6 +1072,7 @@ def sintesi_tg(q):
         T.append('• <b>%s</b> · %s\n  ☎ %s · ✉ %s' % (e_(u.get('responsabile') or '—'), e_(u.get('nome')), e_(u.get('telResponsabile') or u.get('telefono') or '—'), e_(u.get('mailResponsabile') or u.get('mail') or u.get('pec') or '—')))
     T += ['Centralino: %s · PEC: %s' % (e_(next((u.get('telefono') for u in uff if u.get('telefono')), '—')), e_(c.get('pec') or '—')), '', '🗺 <b>PERCORSO</b>\n%s\n<a href="%s">Apri il percorso dalla tua posizione (Google Maps)</a>' % (e_(dest), e_(url)), '', '💬 <b>GANCI PER APRIRE LA CONVERSAZIONE</b>']
     for i, g in enumerate(ganci_attacco(c)[:3], 1): T.append('%d. <b>%s</b>\n   «%s»' % (i, e_(g['titolo']), e_(g['frase'])))
+    T += quadro_tg(c)
     T.append('\n<i>Indizi da dati pubblici, da confermare col Comune. Nel PDF: contatti completi, atti, fornitori, POD/PDR, mappa, 20 Comuni vicini, call to action e note.</i>')
     return '\n'.join(T)
 
