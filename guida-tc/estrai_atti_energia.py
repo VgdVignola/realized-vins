@@ -114,7 +114,12 @@ def _csv_halley(base, tipo_atto, anno):
     import csv, io, requests
     dom = AH._dominio(base)
     url = f'https://{dom}/zf/index.php/atti-amministrativi/{tipo_atto}/csv?anno={anno}'
-    r = requests.get(url, headers=AH.AGENTE, timeout=30); r.raise_for_status()
+    import ritmo_siti as RS   # v2.17.0: ritmo per sito anche su Halley; dopo un 403 o una connessione chiusa il sito si lascia in pace per un'ora
+    host = dom.split('/')[0].lower(); RS.aspetta(host)
+    try: r = requests.get(url, headers=AH.AGENTE, timeout=30)
+    except requests.ConnectionError: RS.segna_403(host); raise
+    if r.status_code in (403, 429): RS.segna_403(host)
+    r.raise_for_status()
     t = r.content.decode('utf-8-sig', errors='ignore')
     righe = list(csv.reader(io.StringIO(t), delimiter=';'))
     if not righe or len(righe[0]) < 3:
