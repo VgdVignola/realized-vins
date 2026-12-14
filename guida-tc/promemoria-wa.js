@@ -131,7 +131,7 @@ const PromemoriaWA = {
       <div class="pw-imp"><label class="interruttore"><input type="checkbox" disabled><span>Clienti: sempre con il tuo ok (fisso)</span></label></div>
       <div class="pw-imp">${sp('invioAutomatico', 'rubricaVgdV', 'Rubrica personale VgdV: invio senza controllo')}</div>
       <div class="pw-imp">${sp('prenotazione', 'beta', 'Pagina dell’appuntamento per il cliente (beta): link nella conferma e nei solleciti')}</div>
-      <div class="pw-imp">Indirizzo della pagina <input style="width:260px" value="${U.esc(a.prenotazione.url || 'http://100.123.10.71:9960')}" onchange="PromemoriaWA.impApp('prenotazione','url',this.value)">
+      <div class="pw-imp">Indirizzo della pagina <input style="width:260px" value="${U.esc(a.prenotazione.url || (location.protocol + '//' + location.hostname + ':9960'))}" onchange="PromemoriaWA.impApp('prenotazione','url',this.value)">
         <small class="cl-origine">oggi raggiungibile solo da Tailscale (prova tu); per i clienti serve un indirizzo pubblico (Oracle)</small></div></div>`;
   },
   async fasciaTel(i, cosa, a, b){
