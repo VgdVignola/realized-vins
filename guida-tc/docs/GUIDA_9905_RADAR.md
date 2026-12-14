@@ -12,7 +12,7 @@ La 9905 serve a trovare **i Comuni da chiamare per la fornitura di energia elett
 
 Poi ci sono pagine di servizio: **Comuni non censiti** (`/non-censiti`), **Giri di aggiornamento** (`/giri`), **Coda del lavoro a mano** (`/coda`) e **Aggiorna Comuni** (`/aggiorna-comuni`).
 
-**Cosa sapere subito:** la lista del Radar avvisi **non si ricalcola da sola**. I giri notturni raccolgono gli avvisi nuovi, ma la tabella e gli stati («attiva», «recente»…) cambiano solo quando qualcuno preme **⟳ Aggiorna il radar a oggi** o **solo ricalcola**. Guarda sempre la data in alto («radar aggiornato il …»): se è vecchia, premi **solo ricalcola** (dura pochi minuti) prima di fidarti degli stati.
+**Cosa sapere subito:** la lista del Radar avvisi si ricalcola **ogni notte** (dalla versione 2.20.0) e dopo ogni giro delle gare durante il giorno. Guarda sempre la data in alto («radar aggiornato il …»): se non è di oggi o di stanotte, il giro non è andato a buon fine; premi **solo ricalcola** (dura pochi minuti) prima di fidarti degli stati.
 
 ## Pagina 1 · Radar avvisi (`/`)
 
@@ -33,7 +33,7 @@ Poi ci sono pagine di servizio: **Comuni non censiti** (`/non-censiti`), **Giri 
 | scaduta | la scadenza letta è passata |
 | storica | più vecchia di 60 giorni e senza scadenza |
 
-I calcoli valgono **al giorno dell'ultimo ricalcolo** (vedi sopra).
+I calcoli valgono **al giorno dell'ultimo ricalcolo** (vedi la data in alto).
 
 ### Simboli accanto alle date
 
@@ -47,7 +47,7 @@ I calcoli valgono **al giorno dell'ultimo ricalcolo** (vedi sopra).
 
 **A. Vedere gli avvisi a cui si può ancora rispondere in Campania**
 
-1. Controlla la data in alto. Se non è di oggi, premi **solo ricalcola** e aspetta che accanto compaia «aggiornato il …».
+1. Controlla la data in alto. Se non è di oggi o di stanotte, premi **solo ricalcola** e aspetta che accanto compaia «aggiornato il …».
 2. Lascia acceso solo il pulsante **attiva**.
 3. In **tutte le regioni** spunta Campania.
 4. Clicca sull'intestazione **Scadenza / termine** per ordinare: in alto le più vicine.
@@ -151,13 +151,14 @@ Si tengono solo gli atti che parlano di fornitura di energia elettrica e si scar
 | Scadenze contratti, determine nuove, salvaguardia | mercoledì e sabato |
 | Albi delle altre piattaforme | mercoledì e sabato, a turno per provincia |
 | Indice PA, tabelle L. 190, fonti sorvegliate | primo e terzo sabato del mese |
-| **Lista del Radar avvisi** | **solo con il pulsante** ⟳ Aggiorna o solo ricalcola |
+| Lista del Radar avvisi (ricalcolo con verifica di date e termini) | ogni notte, passo «radar» del giro delle 2:30 |
+| Lista del Radar avvisi (ricalcolo veloce) | dopo ogni giro delle gare durante il giorno, e quando premi ⟳ Aggiorna o solo ricalcola |
 
 Tutti i dati **si aggiungono, non si sostituiscono**.
 
 ## Limiti noti (da sapere prima di fidarsi dei numeri)
 
-- **Il Radar avvisi non si ricalcola da solo** (vedi «In breve»). Un avviso può restare «attiva» anche dopo la scadenza, finché qualcuno non ricalcola.
+- **Fino alla versione 2.19 il Radar avvisi non si ricalcolava da solo**: gli stati potevano restare vecchi. Dalla 2.20.0 si ricalcola ogni notte; se la data in alto è vecchia, il passo «radar» della notte è fallito (lo vedi nella barra dei giri del 9903).
 - **I siti dei Comuni si leggono ogni giorno solo per la Campania**. Le altre regioni passano a turno, tre per volta, il mercoledì e il sabato: un avviso fuori Campania può arrivare con giorni di ritardo. Per una regione precisa premi Aggiorna scegliendola.
 - **Blocchi dei siti**: alcuni albi rifiutano le nostre richieste. I siti Halley chiudono la connessione allo scarico dei PDF; VenereWeb risponde 403 su molti Comuni (Piemonte in coda); www.servizipubblicaamministrazione.it rifiuta spesso (Calabria, Sicilia, Basilicata). Per quei Comuni avvisi e atti possono mancare.
 - **Storico VenereWeb**: l'albo VenereWeb mostra solo le pubblicazioni in corso; lo storico si costruisce fotografando l'albo ogni 3 giorni (dalla versione 2.18.0, 14/12/2026), quindi gli atti tolti dall'albo prima delle fotografie mancano.

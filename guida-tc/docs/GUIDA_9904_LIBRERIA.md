@@ -22,14 +22,14 @@ Dall'alto in basso:
 6. **Tempi di estrazione**: una tabella Comune per Comune (tempo, atti, PDF, MB) con la media e la stima per i Comuni rimasti.
 7. **Termini di selezione**: le parole con cui si sceglie se un atto interessa, la casella «Scarica tutto l'archivio» e il pulsante per filtrare l'archivio di Agerola.
 
-La pagina si aggiorna da sola ogni 2 secondi. In alto a sinistra c'è l'ora dell'ultimo aggiornamento; se compare «lo scaricatore non scrive da oltre 2 minuti» vuol dire che lo scaricatore è fermo o si è bloccato.
+La pagina si aggiorna da sola ogni 2 secondi. In alto a sinistra c'è l'ora dell'ultimo aggiornamento; se compare «lo scaricatore non scrive da oltre 2 minuti» vuol dire che lo scaricatore è fermo o si è bloccato. In quel caso (dalla versione 2.20.0) lo stato diventa rosso, «fermo · ultimo segnale …», e i numeri sotto sono quelli di quel momento, non di adesso.
 
 ## Tutorial passo passo
 
 ### 1. Controllare se lo scarico sta lavorando
 
 1. Apri la pagina 9904.
-2. Guarda lo **stato** in alto: verde «in corso» = sta lavorando.
+2. Guarda lo **stato** in alto: verde «in corso» = sta lavorando; rosso «fermo · ultimo segnale …» = non sta lavorando da quella data.
 3. Guarda la riga piccola in alto: se dice «lo scaricatore non scrive da oltre 2 minuti», non sta lavorando (oggi è il caso normale, perché lo scarico dei PDF è in pausa).
 4. Per sapere quando ha girato l'ultima volta, il registro è `dati/libreria-giro.log` sul server: ogni riga ha data, ora e durata.
 

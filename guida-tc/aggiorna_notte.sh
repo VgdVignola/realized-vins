@@ -58,6 +58,8 @@ esegui energia 4h bash -c 'python3 analisi_energia.py "$0" && for P in PZ,MT CB,
 esegui verifica 3h bash -c 'for R in campania basilicata molise calabria puglia lazio abruzzo umbria marche toscana emilia piemonte valledaosta lombardia trentino veneto friuli liguria sicilia sardegna; do for t in 1 2 3; do REGIONE=$R timeout -k 1m 20m python3 verifica_acquisto.py "$0" | grep -q Comuni && break; sleep 30; done; done' "$C"
 esegui pun     30m python3 aggiorna_pun.py
 esegui gare    3h bash -c 'python3 gare_energia.py 14 && python3 gare_siti_comuni.py Campania'   # agente gare energia: TED + siti dei Comuni della Campania
+# v2.20.0: ricalcolo del Radar avvisi (9905) ogni notte, anche quando le gare le fa la sentinella: prima la lista veniva rifatta solo dal pulsante della pagina
+esegui radar   2h bash -c 'python3 radar_gare.py 240 && python3 radar_atti.py verifica && python3 radar_atti.py termini 120 && python3 radar_gare.py 240'
 timeout -k 1m 3h python3 rotazione.py                                                # a rotazione, Campania per prima (si riprende al giro dopo)
 # v1.84.0: ogni lunedì fotografia degli albi Urbi (pubblicazioni in corso) e ricalcolo del radar scadenze
 # v1.93.0: lunedì e giovedì aggiorna albi Urbi, scadenze, Comuni non censiti e salvaguardia (scheda, mappa, lista xlsx)
