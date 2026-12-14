@@ -6,6 +6,9 @@ più quelli già recuperati da una ricetta (per tenerli aggiornati).
 
 Catalogo di ricette, provate IN ORDINE per ogni Comune; la ricetta che riesce si ricorda per Comune e la volta dopo si prova per prima.
   Rete (lente e dichiarate, una richiesta alla volta per sito, stop di un'ora dopo un 403 o una connessione chiusa: niente aggiramenti)
+    albo-dai-link       (v2.18.0) fotografia ogni 3 giorni delle pubblicazioni in corso Urbi e Hypersic, seguendo i link d'albo
+                        (spesso la home è WordPress o Halley ma l'albo vero è su un'altra piattaforma)
+    veneres-settimana   (v2.18.0) fotografia settimanale di VenereWeb, che non mostra lo storico: lo storico si costruisce da qui
     albo-rileggi        rilegge l'albo con il lettore della piattaforma (estrai_atti_energia): mai letti, letti da più di 30 giorni,
                         o falliti per errori di rete (non per blocchi)
     trasparenza         Amministrazione Trasparente › Provvedimenti / Bandi (percorso alternativo all'albo)
@@ -401,8 +404,66 @@ def r_wordpress(ctx, ipa):
     return len(atti), f'{len(atti)} risultati energia dalla ricerca di WordPress'
 
 
+# v2.18.0: fotografie degli albi che mostrano solo le pubblicazioni in corso (Urbi, Hypersic, Veneres): ogni 3 giorni
+# si salvano gli atti su energia, e lo storico si costruisce da qui in avanti (le pubblicazioni durano ~15 giorni)
+def link_di(ctx, ipa, rx):
+    return [l for l in ((ctx.P.get(ipa) or {}).get('link_albo') or []) if re.search(rx, l, re.I)]
+
+
+def _in_archivio(ctx, ipa, atti, fonte):
+    import estrai_atti_energia as E, archivio_atti
+    if not atti: return 0
+    atti = [E.analizza_atto(a) for a in atti]
+    ris = E._riepiloga({'ipa': ipa, 'nome': (ctx.R.get(ipa) or {}).get('nome'), 'provincia': (ctx.R.get(ipa) or {}).get('provincia'), 'atti': atti})
+    return archivio_atti.aggiungi(ris, fonte)
+
+
+def r_albo_dai_link(ctx, ipa):
+    """il lettore giusto è quello del link d'albo, non quello della home: Urbi e Hypersic linkati da siti WordPress, Halley o non riconosciuti"""
+    import ritmo_siti as RS, estrai_atti_energia as E, albo_urbi as U, albo_hypersic as AHYP
+    urbi = [l for l in link_di(ctx, ipa, r'/urbi/progs/urp/') if 'DB_NAME=' in l]
+    hyp = link_di(ctx, ipa, r'hypersicapp\.net/cms')
+    if not urbi and not hyp: return None, 'saltata: nessun link Urbi o Hypersic'
+    atti, note, letti = [], [], 0
+    for l in urbi[:1]:
+        h = host_di(l)
+        try: RS.aspetta(h)
+        except RS.SitoBloccato as e: raise Bloccato(str(e))
+        righe, n = U.in_corso(l); letti += len(righe); note += n
+        atti += [{'fonte': 'urbi', 'anno': int(a['data'][-4:]) if a['data'][-4:].isdigit() else None, 'numero': a['numero'], 'data': a['data'], 'oggetto': a['oggetto'],
+                  'ufficio': a['tipo'], 'responsabile': '', 'url_elenco': l, 'url_atto': a['url_atto']} for a in righe if E.pertinente(E._norm(a['oggetto']))]
+    for l in hyp[:1]:
+        h = host_di(l)
+        try: RS.aspetta(h)
+        except RS.SitoBloccato as e: raise Bloccato(str(e))
+        righe, n = AHYP.in_corso(l)
+        if n.startswith('403'): RS.segna_403(h); raise Bloccato(f'{h} risponde 403: rispettato')
+        letti += len(righe); note.append(n)
+        atti += [dict(a, fonte='hypersic') for a in righe if E.pertinente(E._norm(a['oggetto']))]
+    nuovi = _in_archivio(ctx, ipa, atti, 'ricetta-albo-dai-link')
+    return len(atti), f'{letti} pubblicazioni in corso lette, {len(atti)} su energia ({nuovi} nuove in archivio)' + (f'; {"; ".join(note)[:80]}' if note else '')
+
+
+def r_veneres_settimana(ctx, ipa):
+    """VenereWeb mostra solo gli atti in pubblicazione: la fotografia ripetuta ogni 3 giorni costruisce lo storico"""
+    import estrai_atti_energia as E, albo_veneres as AV, ritmo_siti as RS
+    l = next(iter(link_di(ctx, ipa, r'[?&](ce|codente)=')), '')
+    if not l: return None, 'saltata: nessun albo VenereWeb'
+    try: atti, _ = E.atti_veneres(l)
+    except RS.SitoBloccato as e: raise Bloccato(str(e))
+    except Exception as e:
+        if '403' in str(e): raise Bloccato('servizipubblicaamministrazione.it risponde 403: rispettato, pausa di un\'ora')
+        raise
+    nuovi = _in_archivio(ctx, ipa, atti, 'ricetta-veneres')
+    return len(atti), f'{len(atti)} atti su energia in pubblicazione ({nuovi} nuovi in archivio)'
+
+
 # ordine del catalogo: prima la rete (porta atti nuovi), poi le ricette senza rete che li leggono
+# fotografie: Urbi/Hypersic ogni 3 giorni (6 s a Comune); Veneres ogni 7 (un sito solo, 8 s tra le richieste: ~35 s a Comune, ~2 ore per tutti)
+RIPROVA_RICETTA = {'albo-dai-link': 3, 'veneres-settimana': 7}
 RICETTE = [
+    ('albo-dai-link', True, r_albo_dai_link),
+    ('veneres-settimana', True, r_veneres_settimana),
     ('albo-rileggi', True, r_albo_rileggi),
     ('trasparenza', True, r_trasparenza),
     ('wordpress-ricerca', True, r_wordpress),
@@ -419,7 +480,8 @@ SENZA_RETE = [x for x in RICETTE if not x[1]]
 def tocca_rete(st, nome):
     t = (st.get('tentativi') or {}).get(nome)
     if not t: return True
-    return t.get('quando', '') <= piu_giorni(O, -RIPROVA.get(t.get('esito'), 7))
+    giorni = RIPROVA['bloccato'] if t.get('esito') == 'bloccato' else RIPROVA_RICETTA.get(nome, RIPROVA.get(t.get('esito'), 7))
+    return t.get('quando', '') <= piu_giorni(O, -giorni)
 
 
 def prova_rete(ctx, ipa, st, scadenza):
@@ -433,7 +495,7 @@ def prova_rete(ctx, ipa, st, scadenza):
         except Exception as e: esito, nota = 'fallita', ('errore: ' + repr(e))[:200]
         if esito == 'saltata': continue
         with LOCK: st.setdefault('tentativi', {})[nome] = {'quando': O, 'esito': esito, 'nota': nota, 'sec': round(time.time() - t0, 1)}
-        if esito == 'bloccato': break   # sito che ci blocca: niente altre ricette di rete sullo stesso sito in questo giro
+        # un sito che ci blocca non ferma le altre ricette: lavorano su siti diversi e ognuna rispetta il ritmo del suo sito
 
 
 def prova_senza_rete(ctx, ipa, st):
@@ -505,7 +567,7 @@ def giro(senza_rete=False, solo=None):
     fasi.append(('ricette senza rete', time.time() - t0))
     dur = time.time() - t0
     per_ricetta = collections.Counter(st['risultato']['ricetta'] for st in ctx.S['comuni'].values() if st.get('risultato') and st['risultato'].get('fine'))
-    rete = collections.Counter((n, t.get('esito')) for st in ctx.S['comuni'].values() for n, t in (st.get('tentativi') or {}).items() if t.get('quando') == O and n in ('albo-rileggi', 'trasparenza', 'wordpress-ricerca'))
+    rete = collections.Counter((n, t.get('esito')) for st in ctx.S['comuni'].values() for n, t in (st.get('tentativi') or {}).items() if t.get('quando') == O and n in {x[0] for x in RICETTE if x[1]})
     rep = {'quando': datetime.datetime.now().isoformat(timespec='minutes'), 'bersaglio': len(B), 'conScadenza': rec, 'soloFornitore': parz, 'senzaNulla': len(B) - rec - parz,
            'perRicetta': dict(per_ricetta), 'reteOggi': {f'{n} {e}': v for (n, e), v in rete.items()}, 'comuniProvatiInRete': n_rete,
            'durataSec': round(dur), 'fasi': [(n, round(t)) for n, t in fasi], 'ritmo': f'{len(B) / max(dur, 1):.1f} Comuni/s',
@@ -536,6 +598,7 @@ def famiglia_dai_link(p):
 def causa(ctx, ipa):
     l = ctx.LET.get(ipa); n = str((l or {}).get('note') or '')
     if not l: return 'albo mai letto'
+    if (ctx.P.get(ipa) or {}).get('piattaforma') == 'egov-hbl': return 'portale Halley (determine nel modulo .php rifiutato dal firewall di Halley)'   # v2.18.0, verificato su 2 Comuni
     if re.search(r'403|Forbidden|denied', n): return 'il sito ci blocca (403)'
     if re.search(r'Connection|RemoteDisconnected|Timeout|timed out', n): return 'connessione chiusa o lenta'
     if 'solo gli atti ancora in pubblicazione' in n: return 'solo atti in pubblicazione (niente storico)'
