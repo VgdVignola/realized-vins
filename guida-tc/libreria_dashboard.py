@@ -15,7 +15,7 @@ h1{font-size:20px;margin:0 0 4px}small{color:#8b98a5}.k{background:#1a222c;borde
 .g{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.g div{background:#1a222c;border-radius:10px;padding:10px}.g b{display:block;font-size:20px}
 button{background:#2a3542;color:#e6e6e6;border:0;border-radius:8px;padding:8px 14px;margin:3px;cursor:pointer;font-size:14px}button.on{background:#3b9eff;color:#fff}
 .ok{color:#4cd964}.warn{color:#ffb020}.bad{color:#ff5d5d}</style>
-<h1>Libreria atti · scarico PDF</h1><small id=sub></small>
+<h1>Libreria atti · scarico PDF <a href="/guida" style="font-size:14px;font-weight:400;color:#6cb6ff;margin-left:10px">📘 Guida</a></h1><small id=sub></small>
 <div class=k><b id=stato></b> <span id=dove></span>
 <div>Comuni <span id=cn></span></div><div class=bar><i id=b1></i></div>
 <div>Comune in corso: <span id=cc></span></div><div class=bar><i id=b2></i></div></div>
@@ -77,6 +77,8 @@ class H(BaseHTTPRequestHandler):
         b = json.dumps(o).encode(); self.send_response(200); self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_GET(self):
         if self.path.startswith('/termini'): return self._j(T.carica())
+        if self.path.startswith('/guida'):   # v2.19.0: guida con tutorial e funzionamento (docs/GUIDA_9904_LIBRERIA.md)
+            b = __import__('guida_pagina').pagina('GUIDA_9904_LIBRERIA.md', '/').encode(); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(b))); self.end_headers(); return self.wfile.write(b)
         if self.path.startswith('/stato'): return self._j({'progresso': leggi(PROG, {}), 'controllo': leggi(CTRL, {'pausa': False, 'velocita': 1})})
         b = PAGINA.encode(); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_POST(self):
