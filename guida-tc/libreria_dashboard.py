@@ -47,15 +47,16 @@ async function ctrl(o){C={...C,...o};await fetch('/controllo',{method:'POST',bod
 function pausa(){ctrl({pausa:!C.pausa})}function vel(v){ctrl({velocita:v})}
 async function agg(){const p=await (await fetch('/stato')).json();C=p.controllo;const s=p.progresso||{};
 const el=(Date.now()/1000)-(s.inizio||0);const cf=s.comuni_fatti||0,ct=s.comuni_totali||0;
-document.getElementById('stato').textContent=C.pausa?'In pausa':((s.stato=='in pausa'?'in corso':s.stato)||'fermo');document.getElementById('stato').className=C.pausa?'warn':(s.stato=='in corso'?'ok':'');
+const vec=s.aggiornato&&Date.now()/1000-s.aggiornato>120;/* v2.20.0: senza segnali da 2 minuti lo scaricatore è fermo, non «in corso» */
+document.getElementById('stato').textContent=C.pausa?'In pausa':vec?'fermo · ultimo segnale '+new Date(s.aggiornato*1000).toLocaleString('it-IT')+' (lo stato sotto è di quel momento)':((s.stato=='in pausa'?'in corso':s.stato)||'fermo');document.getElementById('stato').className=C.pausa?'warn':vec?'bad':(s.stato=='in corso'?'ok':'');
 document.getElementById('dove').textContent=[s.comune,s.fase,s.anno].filter(Boolean).join(' · ');
 document.getElementById('cn').textContent=cf+' / '+ct;document.getElementById('b1').style.width=(ct?cf/ct*100:0)+'%';
 let pc=0;if(s.fase=='ricerca atti')pc=(s.ricerche_totali?s.ricerche_fatte/s.ricerche_totali*40:0);else if(s.fase=='scarico PDF')pc=40+(s.atti_trovati?Math.min(1,s.atti_fatti/s.atti_trovati)*60:0);
 document.getElementById('cc').textContent=Math.round(pc)+'% (ricerca 40% · scarico 60%)';document.getElementById('b2').style.width=pc+'%';
 document.getElementById('pdf').textContent=s.pdf||0;document.getElementById('mb').textContent=(s.mb||0).toFixed(1);
 document.getElementById('atti').textContent=(s.atti_trovati||s.atti_elenco_tipo||0)+' / '+(s.atti_fatti||0);document.getElementById('err').textContent=(s.doppioni||0)+' · '+(s.errori||0)+' · '+(s.bloccati||0);
-document.getElementById('el').textContent=s.inizio?fmt(el):'—';
-const eta=cf>0?el/cf*(ct-cf):NaN;document.getElementById('eta').textContent=cf>0?fmt(eta):'dopo il 1° Comune';
+document.getElementById('el').textContent=s.inizio&&!vec?fmt(el):'—';
+const eta=cf>0&&!vec?el/cf*(ct-cf):NaN;document.getElementById('eta').textContent=vec?'—':cf>0?fmt(eta):'dopo il 1° Comune';
 const g=s.libero_gb;const e=document.getElementById('sp');e.textContent=(g??'—')+' GB';e.className=g<6?'bad':g<12?'warn':'ok';
 document.getElementById('vel').textContent=C.velocita+'x';if(document.activeElement.id!='fr'){document.getElementById('fr').value=C.finestre||6;document.getElementById('fn').textContent=C.finestre||6}V.forEach(v=>document.getElementById('v'+v).className=C.velocita==v?'on':'');
 document.getElementById('pz').textContent=C.pausa?'▶ Riprendi':'⏸ Pausa';
