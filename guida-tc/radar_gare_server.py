@@ -107,6 +107,21 @@ async function st(){const s=await (await fetch('/stato')).json();document.getEle
 carica();st()</script></html>"""
 
 
+def stati_a_oggi(d):
+    """v2.20.0: lo stato di ogni avviso si ricalcola con la data di oggi a ogni lettura (stessa regola di radar_gare.stato_di),
+    così un avviso non resta «attiva» dopo la scadenza né «recente» oltre i 60 giorni se il radar non è stato ricostruito."""
+    import datetime
+    oggi = datetime.date.today()
+    for x in d.get('voci', []):
+        scad, pub = x.get('scadenza') or '', x.get('pubblicato') or ''
+        if scad: x['stato'] = 'attiva' if scad >= oggi.isoformat() else 'scaduta'
+        else:
+            try: x['stato'] = 'recente' if pub and (oggi - datetime.date.fromisoformat(pub[:10])).days <= 60 else 'storica'
+            except ValueError: pass
+    d['stati_al'] = oggi.isoformat()
+    return d
+
+
 def regioni_italia():
     R = json.load(open(os.path.join(DATI, 'rubrica-comuni.json')))['comuni']
     return ['Campania'] + sorted({c.get('regione') for c in R if c.get('regione')})
@@ -405,7 +420,7 @@ class H(BaseHTTPRequestHandler):
         self.send_response(200); self.send_header('Content-Type', t); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_GET(self):
         if self.path.startswith('/dati'):
-            try: return self._s(open(RADAR, 'rb').read(), 'application/json')
+            try: return self._s(json.dumps(stati_a_oggi(json.load(open(RADAR)))).encode(), 'application/json')
             except Exception: return self._s(b'{"voci":[]}', 'application/json')
         if self.path.startswith('/sintesi/'):          # v1.64.0: dati in sintesi del Comune (stessi della scheda 9903)
             return self._s(json.dumps(sintesi(self.path[9:].split('?')[0])).encode(), 'application/json')
