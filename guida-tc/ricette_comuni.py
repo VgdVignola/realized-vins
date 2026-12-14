@@ -484,6 +484,8 @@ def giro(senza_rete=False, solo=None):
         for ipa in B:
             p = ctx.P.get(ipa) or {}
             per_host[host_di((p.get('link_albo') or [''])[0] or p.get('sito') or (ctx.R.get(ipa) or {}).get('sito') or '') or ipa].append(ipa)
+        # i moduli di rete si importano qui, nel filo principale: importarli insieme da più fili blocca Python (import circolari di requests)
+        import requests, ritmo_siti, estrai_atti_energia, albo_trasparenza, archivio_atti, quadro_comuni  # noqa: F401
         ultimo = [time.time()]
         def coda(lista):
             n = 0
