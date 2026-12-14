@@ -147,6 +147,12 @@ def _sopra_html(SOP, R_AU, R_SIO):
     return t + ' <small>[stima a range, da verificare con le bollette]</small>'
 
 
+def _link_cig(x):
+    """v2.23.0: pagina ANAC del singolo CIG; senza CIG l'elenco dei dataset (i dataset annuali cig-2026/smartcig-2026 non esistono: 404)"""
+    cig = re.sub(r'[^A-Za-z0-9]', '', str(x.get('cig') or ''))
+    return ('https://dati.anticorruzione.it/superset/dashboard/dettaglio_cig/?cig=' + cig) if cig else 'https://dati.anticorruzione.it/opendata/dataset'
+
+
 def _tab_fornitori(contr, meta, rif):
     F = {}
     for x in contr:
@@ -156,7 +162,7 @@ def _tab_fornitori(contr, meta, rif):
         f = F.setdefault((n.upper(), tipo), {'nome': n, 'tipo': tipo, 'dal': x.get('data') or '', 'al': x.get('data') or '', 'rapporti': set(), 'rif': []})
         d_ = x.get('data') or ''; f['dal'] = min(f['dal'] or d_, d_); f['al'] = max(f['al'], x.get('scadenzaStimata') or d_)
         f['rapporti'].add('Consip' if x.get('consip') else ('in house' if INHOUSE.search(x.get('procedura') or '') else (x.get('procedura') or '').lower()[:30]))
-        f['rif'].append(rif('ANAC · %s %s' % (x.get('tipo') or 'CIG', x.get('cig') or ''), 'https://dati.anticorruzione.it/opendata/dataset/%s-%s' % ('smartcig' if x.get('tipo') == 'SmartCIG' else 'cig', (x.get('data') or '')[:4])))
+        f['rif'].append(rif('ANAC · %s %s' % (x.get('tipo') or 'CIG', x.get('cig') or ''), _link_cig(x)))
     for n in meta['fornitori']:
         if not any(k[0] == n.upper() for k in F): F[(n.upper(), '?')] = {'nome': n, 'tipo': 'citato negli atti', 'dal': '', 'al': '', 'rapporti': {'citato in atti'}, 'rif': []}
     L = sorted(F.values(), key=lambda f: f['al'] or '', reverse=True)[:LIM.get('forn', 999)]
@@ -327,7 +333,7 @@ def _html_base(c):
     contr = E.get('contratti') or []
     righe_c = ''.join('<tr%s><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>' % (
         ' class="ih"' if INHOUSE.search((x.get('procedura') or '') + ' ' + (x.get('fornitore') or '')) else '', e_(x.get('data')), e_(x.get('categoria')), e_(x.get('fornitore') or '—'),
-        e_((x.get('oggetto') or '')[:110]), e_(x.get('procedura')), _eur(x.get('importo')), e_((x.get('tipo') or '') + ' ' + (x.get('cig') or '')) + rif('ANAC · Open Data %s %s (anno %s): «%s»' % (x.get('tipo') or 'CIG', x.get('cig') or '', (x.get('data') or '')[:4], (x.get('oggetto') or '')[:70]), 'https://dati.anticorruzione.it/opendata/dataset/%s-%s' % ('smartcig' if x.get('tipo') == 'SmartCIG' else 'cig', (x.get('data') or '')[:4]))) for x in sorted(contr, key=lambda x: x.get('data') or '', reverse=True)[:LIM['contr']])
+        e_((x.get('oggetto') or '')[:110]), e_(x.get('procedura')), _eur(x.get('importo')), e_((x.get('tipo') or '') + ' ' + (x.get('cig') or '')) + rif('ANAC · Open Data %s %s (anno %s): «%s»' % (x.get('tipo') or 'CIG', x.get('cig') or '', (x.get('data') or '')[:4], (x.get('oggetto') or '')[:70]), _link_cig(x))) for x in sorted(contr, key=lambda x: x.get('data') or '', reverse=True)[:LIM['contr']])
     inh = [x for x in contr if INHOUSE.search((x.get('procedura') or '') + ' ' + (x.get('fornitore') or ''))]
     forn = sorted(set([x.get('fornitore') for x in contr if x.get('fornitore')] + list(meta['fornitori'])))
     op = [o for o in OP if str(o.get('anno') or '') >= '2025']
@@ -347,7 +353,7 @@ def _html_base(c):
            ('Contratti ANAC', '%d CIG energia (file 2026 non ancora scaricati)' % len(contr)), ('Opere OpenCUP', '%d dal 2025' % len(op)), ('COR (RNA aiuti)', 'non ancora tra le fonti')]
     FOGLI = (fogli_5_6(c, rif) + pagina_ganci(c, rif)) if LIM.get('fogli56', True) else ''
     return f'''<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Scheda {e_(c['nome'])}</title><style>
-@page{{size:A4;margin:12mm 11mm}} body{{font:10.5px/1.35 -apple-system,Helvetica,Arial;color:#111}} h1{{font-size:20px;margin:0;color:#0b1fd6}} h2{{font-size:13px;margin:14px 0 4px;color:#0b1fd6;border-bottom:1.5px solid #0b1fd6}}
+@page{{size:A4;margin:12mm 11mm}} body{{font:10.5px/1.4 'Noto Sans','DejaVu Sans',-apple-system,Helvetica,Arial,'Noto Color Emoji','Noto Sans Symbols 2',sans-serif;color:#111}} h1{{font-size:20px;margin:0;color:#0b1fd6}} h2{{font-size:13px;margin:14px 0 4px;color:#0b1fd6;border-bottom:1.5px solid #0b1fd6}}
 .int{{display:flex;justify-content:space-between;border-bottom:3px solid #0b1fd6;padding-bottom:6px}} .meta{{text-align:right;font-size:9.5px;color:#333}} table{{width:100%;border-collapse:collapse;margin:3px 0}} th,td{{border:1px solid #ccd;padding:2.5px 4px;text-align:left;vertical-align:top}} th{{background:#eef1ff}}
 .box{{border:1.5px solid #0b1fd6;border-radius:6px;padding:7px 9px;margin:6px 0}} .hl td{{background:#fff8d6}} .ih td{{background:#e9f7ee}} .pb{{page-break-before:always}} .riserv{{font-size:8.5px;color:#a00}} small{{color:#555}} .autore{{margin-top:8px;font-size:10px;border-top:1px solid #0b1fd6;padding-top:4px}} .note{{font-size:7.5px;column-count:2;column-gap:14px;padding-left:16px}} .note li{{break-inside:avoid}} .tel{{font-size:12px}} a.tel{{color:#0b1fd6;font-weight:700;text-decoration:none}} a{{color:#0b1fd6}} .bd{{display:inline-block;padding:1px 8px;border-radius:10px;font-weight:700;color:#111}} .b-ros{{background:#ffd6d6;color:#8a0000}} .b-ara{{background:#ffe7b8;color:#6b4000}} .b-ver{{background:#d7f5df;color:#0d5c24}} .b-gri{{background:#e8e8e8;color:#333}} .b-blu{{background:#dfe6ff;color:#0b1fd6}} .btn{{display:inline-block;background:#0b1fd6;color:#fff !important;padding:6px 12px;border-radius:8px;font-weight:700;text-decoration:none;font-size:12px}} .sint th{{width:22%}} .big{{font-size:13px;font-weight:700}} .gancio{{background:#fff3cd;border-color:#b58100}} .qr{{float:right;margin-left:8px;text-align:center;font-size:8.5px}}
 </style></head><body>

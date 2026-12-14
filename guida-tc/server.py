@@ -18852,7 +18852,7 @@ def _prenota_url(ch, cid, nome):
         tok = base64.urlsafe_b64encode(os.urandom(15)).decode().rstrip('=')
         tutte[tok] = {'ch': ch, 'clienteId': cid, 'nome': nome, 'creato': time.strftime('%Y-%m-%dT%H:%M:%S')}
         scrivi_json(PRENOTA_FILE, tutte, privato=True)
-    return (imp.get('url') or 'http://100.123.10.71:%d' % PRENOTA_PORTA).rstrip('/') + '/p/' + tok
+    return (imp.get('url') or __import__('piattaforma').base(PRENOTA_PORTA)).rstrip('/') + '/p/' + tok
 
 
 def _aggiungi_link_prenota(prog):
@@ -18957,7 +18957,7 @@ def auto_dati():
 
 def auto_link():
     imp = appuntamenti.impostazioni(leggi_json(APP_IMP, {}))['prenotazione']
-    return (imp.get('url') or 'http://100.123.10.71:%d' % PRENOTA_PORTA).rstrip('/') + '/auto/' + auto_dati()['token']
+    return (imp.get('url') or __import__('piattaforma').base(PRENOTA_PORTA)).rstrip('/') + '/auto/' + auto_dati()['token']
 
 
 AUTO_BASE = {0: 'tiziana', 1: 'tiziana', 2: 'vincenzo', 3: 'tiziana', 4: 'tiziana', 5: 'libera', 6: 'libera'}   # v1.171.0, decisione 04/10/2026
@@ -19104,7 +19104,7 @@ def telefonata_link(cid):
         tok = base64.urlsafe_b64encode(os.urandom(15)).decode().rstrip('=')
         tutte[tok] = {'tipo': 'tel', 'clienteId': cid, 'nome': c.get('nome', ''), 'creato': time.strftime('%Y-%m-%dT%H:%M:%S')}
         scrivi_json(PRENOTA_FILE, tutte, privato=True)
-    url = (imp['prenotazione'].get('url') or 'http://100.123.10.71:%d' % PRENOTA_PORTA).rstrip('/') + '/t/' + tok
+    url = (imp['prenotazione'].get('url') or __import__('piattaforma').base(PRENOTA_PORTA)).rstrip('/') + '/t/' + tok
     tu = c.get('tono') in recap_clienti.INFORMALI
     testo = (('Ciao %s, se vuoi sentirci scegli qui quando chiamarti: %s\nVincenzo' % ((c.get('nome') or '').split(' ')[0], url)) if tu else
              ('Buongiorno %s, se preferisce sentirci per telefono può scegliere qui l’orario più comodo: %s\nArch. Vincenzo Vignola — Realized S.r.l.' % (titoli.come_rivolgersi(c), url)))
@@ -19744,7 +19744,7 @@ def condividi(d):
         scrivi_json(CONDIVISI, L)
         imp = appuntamenti.impostazioni(leggi_json(APP_IMP, {}))['prenotazione']
         pub = (imp.get('url') or '').rstrip('/')
-        url = (pub + '/d/' + tok) if pub else ('http://100.123.10.71:%d/d/%s' % (PRENOTA_PORTA, tok))
+        url = (pub + '/d/' + tok) if pub else ('%s/d/%s' % (__import__('piattaforma').base(PRENOTA_PORTA), tok))
         q = qr_svg(url)
         _cond_storico(d.get('clienteId'), 'link a «%s» (valido 7 giorni)' % tit)
         return {'ok': True, 'url': url, 'qr': q.decode('utf-8') if isinstance(q, bytes) else q, 'scade': L[tok]['scade']}
@@ -20108,7 +20108,7 @@ def chiudi_incontro(chiave, nota):
 def funnel_dati():
     """v1.176.0 — 🌐 Funnel: tutte le pagine pubbliche (porta 9960, Tailscale Funnel) con link e impostazioni"""
     imp = appuntamenti.impostazioni(leggi_json(APP_IMP, {}))
-    base = (imp['prenotazione'].get('url') or 'http://100.123.10.71:%d' % PRENOTA_PORTA).rstrip('/')
+    base = (imp['prenotazione'].get('url') or __import__('piattaforma').base(PRENOTA_PORTA)).rstrip('/')
     clienti = {c.get('id'): c.get('nome', '') for c in leggi_json(os.path.join(DATI, 'clienti.json'), [])}
     links = []
     for tok, x in leggi_json(PRENOTA_FILE, {}).items():

@@ -7,7 +7,18 @@ MAC = sys.platform == 'darwin'
 _CAND = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome-stable', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser']
 CHROME = os.environ.get('VINS_CHROME') or next((p for p in _CAND if os.path.exists(p)), None) or shutil.which('google-chrome') or shutil.which('chromium') or _CAND[0]
 BIND = os.environ.get('VINS_BIND', '127.0.0.1')
-HOST = os.environ.get('VINS_HOST', '100.123.10.71')   # IP Tailscale del Mac (valore di prima)
+def _da_env_file(nome):
+    """v2.23.0: i programmi lanciati a mano o dagli script (non dal servizio) non hanno le variabili di ~/vins.env: le legge da lì"""
+    try:
+        for r in open(os.path.expanduser('~/vins.env'), encoding='utf-8'):
+            if r.strip().startswith(nome + '='): return r.split('=', 1)[1].strip().strip('"\'') or None
+    except OSError: pass
+    return None
+
+
+# v2.23.0: il server è il PC (Tailscale desktop-1hsp2e0 / 100.82.48.120); l'IP del Mac (100.123.10.71) nei link non apre nulla quando il Mac è spento
+SERVER_TAILNET = 'desktop-1hsp2e0'
+HOST = os.environ.get('VINS_HOST') or _da_env_file('VINS_HOST') or SERVER_TAILNET
 TELEGRAM = not os.environ.get('VINS_NO_TELEGRAM')
 _TAILNET = ipaddress.ip_network('100.64.0.0/10')
 
@@ -27,7 +38,7 @@ class ServerTailnet(ThreadingHTTPServer):
 # ---------------------------------------------------------------- v2.4.0: link nelle schede e nei PDF
 # I PDF si aprono sul telefono, su un altro computer o vengono inoltrati: un link relativo («/scheda/…»),
 # «127.0.0.1» o l'IP del Mac non portano da nessuna parte. Tutti gli href passano da qui prima della stampa.
-_HOST_LINK = os.environ.get('VINS_HOST_LINK') or HOST
+_HOST_LINK = os.environ.get('VINS_HOST_LINK') or _da_env_file('VINS_HOST_LINK') or HOST
 _VECCHI = re.compile(r'^https?://(?:127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\]|100\.123\.10\.71)(?::(\d+))?', re.I)
 _DOMINIO = re.compile(r'^(?:www\.)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?:[:/?#]|$)', re.I)
 _HREF = re.compile(r'(<a\b[^>]*?)\shref\s*=\s*(["\'])(.*?)\2', re.I | re.S)
