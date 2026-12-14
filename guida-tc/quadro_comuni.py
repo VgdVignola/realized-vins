@@ -205,6 +205,7 @@ def calcola():
     MADRI = (j('cig-madri.json', {}) or {}).get('madri', {})
     try: TAB = json.load(open(os.path.join(QUI, 'convenzioni_fornitori.json')))['lotti']
     except Exception: TAB = {}
+    RIC = (j('ricette-comuni.json', {}) or {}).get('comuni', {})   # v2.17.0: Comuni senza contratti nel radar recuperati dalle ricette
     fasi.append(('lettura dati', time.time() - t0))
     # abitanti
     pop, nomi, anno_pop = istat()
@@ -226,7 +227,19 @@ def calcola():
     def contratto(ipa, cat):
         L = [v for v in PER.get(ipa, []) if v['categoria'] == cat and v.get('natura') == 'contratto']
         salv = [v for v in PER.get(ipa, []) if v['categoria'] == cat and v.get('natura') == 'salvaguardia']
-        if not L: return {'stato': MANCA, 'salvaguardia': bool(salv)}
+        if not L:
+            rr = (RIC.get(ipa) or {}).get('risultato') if cat == 'elettrica' else None   # v2.17.0: dato ricavato dalle ricette (ricette_comuni.py)
+            if not rr: return {'stato': MANCA, 'salvaguardia': bool(salv)}
+            cv = rr.get('convenzione') or None
+            g = (datetime.date.fromisoformat(rr['fine']) - OGGI).days if rr.get('fine') else None
+            return {'stato': rr.get('stato') or 'scadenza non nota', 'tipo': ('Convenzione: ' + (cv.get('centrale') or 'da verificare')) if cv else 'Da verificare (dato dalle ricette)',
+                    'convenzionato': bool(cv), 'centraleTipo': 'convenzione' if cv else 'proprio', 'cig': rr.get('cig') or '', 'oggetto': rr.get('oggetto') or '',
+                    'procedura': '', 'importo': '', 'fornitore': rr.get('fornitore') or MANCA, 'fonteFornitore': ('ricetta ' + rr['ricetta']) if rr.get('fornitore') else '',
+                    'inizio': rr.get('inizio') or MANCA, 'inizioStimato': rr.get('livello') != 'A', 'fine': rr.get('fine') or MANCA, 'livello': rr.get('livello') or 'D',
+                    'comeFine': f"ricetta {rr['ricetta']}: {rr.get('aff') or ''}"[:160], 'giorni': g, 'finestra': '', 'primoContatto': '', 'linkAnac': rr.get('fonte') or '',
+                    'convenzione': ({'cig': cv.get('cig') or '', 'centrale': cv.get('centrale') or MANCA, 'gara': cv.get('gara') or MANCA, 'lotto': cv.get('lotto') or '',
+                                     'inizio': MANCA, 'fine': MANCA, 'aff': 'citata nell\'atto del Comune'} if cv else None),
+                    'nContratti': 0, 'salvaguardia': bool(salv), 'ricetta': rr['ricetta'], 'prova': rr.get('prova') or ''}
         attivi = [v for v in L if v.get('dataScadenza') and v['dataScadenza'] >= OGGI.isoformat()]
         # contratto principale: fra quelli in corso e quelli firmati nei 13 mesi prima dell'ultimo, il più grande per importo
         # (evita che un piccolo affidamento per una sola utenza nasconda l'adesione alla convenzione)

@@ -3,7 +3,8 @@ e stop automatico di 60 minuti dopo un 403 (il sito ci ha bloccato: insistere al
 Pause per sito in dati/pianificazione-aggiornamenti.json → pausaHost {host: secondi} (dashboard /aggiornamenti, Programma)."""
 import os, json, time, fcntl
 D = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dati')
-BASE = {'www.servizipubblicaamministrazione.it': 8}; STOP_403 = 3600
+# v2.17.0: anche i siti Halley condivisi da centinaia di Comuni (chiudevano la connessione alle letture troppo fitte)
+BASE = {'www.servizipubblicaamministrazione.it': 8, 'www.halleyweb.com': 3, 'halleyweb.com': 3}; STOP_403 = 3600
 
 
 class SitoBloccato(Exception): pass
@@ -12,7 +13,7 @@ class SitoBloccato(Exception): pass
 def _pausa(host):
     try: p = json.load(open(os.path.join(D, 'pianificazione-aggiornamenti.json'))).get('pausaHost')
     except Exception: p = None
-    return float((p if p is not None else BASE).get(host, 0))
+    return float(dict(BASE, **(p or {})).get(host, 0))   # v2.17.0: le pause della dashboard si aggiungono a quelle di base
 
 
 def aspetta(host):
