@@ -13418,7 +13418,7 @@ DR_GUIDA = ('👋 Benvenuto nel bot di lavoro Realized (v1.22.0).\n'
             '📝 NOTE: racconta cosa hai fatto o devi fare (anche «nota: …»). Senza scadenza = «da destinarsi»: torna ogni mattina.\n'
             '📄 MODULI: scrivi «modello» (o «modello Volla») → scegli Comune, fornitore e modulo → ricevi il PDF compilato in BOZZA.\n'
             '📍 POSIZIONE: mandala e ti dico i Comuni vicini.\n\n'
-            '⌨️ Comandi: /rettifica <Comune>: vecchio → nuovo (fonte) · «scheda» (scegli regione › provincia › Comune, o scrivi il nome) · /scheda <Comune> · /studio <Comune> (sintesi e ganci) · /oggi · /mese · /assegna <Comuni> · modello · /nota · /recap · /recapword · /comune <nome> · /giro <Comuni> · /annulla · /aiuto\n\n'
+            '⌨️ Comandi: /collaboratori (consulenti abbinati: scollega, nuovo codice) · /rettifica <Comune>: vecchio → nuovo (fonte) · «scheda» (scegli regione › provincia › Comune, o scrivi il nome) · /scheda <Comune> · /studio <Comune> (sintesi e ganci) · /oggi · /mese · /assegna <Comuni> · modello · /nota · /recap · /recapword · /comune <nome> · /giro <Comuni> · /annulla · /aiuto\n\n'
             '🛠 IN TARATURA (usali, ma controlla il risultato):\n'
             '• Moduli PDF: molti modelli sono «da controllare»: posizioni e campi vanno verificati prima della firma.\n'
             '• Vocali: Comuni, date e persone a volte vanno corretti con ✏️ Correggi.\n'
@@ -13827,6 +13827,60 @@ def _mf_callback(chat, dati, cb=None):
         _tg_documento(chat, r['file'], '📄 %s · %s · BOZZA da controllare e firmare: nulla viene inviato al fornitore.' % (st['nome'], st.get('mnome', '')))
         if r['mancanti']: _tg_testo(chat, '⚠️ Campi rimasti vuoti (da completare a mano): ' + ', '.join(r['mancanti'][:30]))
 
+
+# ---- v2.24.0 (14/12/2026) — /collaboratori: l'amministratore vede i consulenti abbinati e li scollega da Telegram (con conferma),
+# oppure cambia il codice consulenti (chi è già dentro resta; il vecchio codice non funziona più). Solo per le chat amministratore.
+def _co_admin(chat):
+    return str(chat) in [str(x) for x in ((config().get('telegram_bot') or {}).get('chatVgdV') or [])]
+
+def _co_schermo(chat, testo, tastiera, msg_id=None):
+    if msg_id:
+        r_ = _tg('editMessageText', {'chat_id': chat, 'message_id': msg_id, 'text': testo, 'reply_markup': {'inline_keyboard': tastiera}})
+        if r_.get('ok') or 'not modified' in str(r_.get('description', '')): return r_
+    return _tg('sendMessage', {'chat_id': chat, 'text': testo, 'reply_markup': {'inline_keyboard': tastiera}})
+
+def _co_nome(x): return (x.get('nome') or 'senza nome') + ((' @' + x['username']) if x.get('username') else '')
+
+def _co_elenco(chat, msg_id=None):
+    if not _co_admin(chat): return _tg_testo(chat, 'Funzione riservata all’amministratore.')
+    A = vgdv_abbinate(); U = [x for x in A if x['ruolo'] == 'utente']; n_ad = sum(1 for x in A if x['ruolo'] == 'amministratore')
+    t = '👥 Collaboratori abbinati al bot: %d consulenti · %d amministratori\n\n' % (len(U), n_ad)
+    t += '\n'.join('%d. %s' % (i + 1, _co_nome(x)) for i, x in enumerate(U)) if U else 'Nessun consulente abbinato.'
+    t += ('\n\nTocca «Scollega» per togliere l’accesso a una persona (ti chiedo conferma). Per escluderla davvero cambia anche il codice consulenti, '
+          'altrimenti con il vecchio codice può riabbinarsi.')
+    tast = [[{'text': '⛔ Scollega %d. %s' % (i + 1, (x.get('nome') or x.get('username') or 'senza nome')[:30]), 'callback_data': 'co:s:' + x['chat']}] for i, x in enumerate(U)]
+    tast.append([{'text': '🔄 Nuovo codice consulenti', 'callback_data': 'co:c'}])
+    tast.append([{'text': '✖ Chiudi', 'callback_data': 'co:x'}])
+    return _co_schermo(chat, t, tast, msg_id)
+
+def _co_callback(chat, dati, cb):
+    msg_id = (cb.get('message') or {}).get('message_id')
+    if not _co_admin(chat): return _tg_testo(chat, 'Funzione riservata all’amministratore.')
+    az, _, ch = dati[3:].partition(':'); ch = re.sub(r'[^0-9-]', '', ch)
+    if az == 'x': return _tg('editMessageText', {'chat_id': chat, 'message_id': msg_id, 'text': '👥 Elenco collaboratori chiuso. Riaprilo con /collaboratori.', 'reply_markup': {'inline_keyboard': []}})
+    if az == 'l': return _co_elenco(chat, msg_id)
+    if az in ('s', 'S'):
+        x = next((y for y in vgdv_abbinate() if y['chat'] == ch and y['ruolo'] == 'utente'), None)
+        if not x: return _co_schermo(chat, 'Questa persona non risulta più tra i consulenti abbinati.', [[{'text': '◀ Elenco', 'callback_data': 'co:l'}]], msg_id)
+        if az == 's':
+            return _co_schermo(chat, '⛔ Scollego %s?\nNon potrà più usare il bot finché non si riabbina con il codice consulenti.' % _co_nome(x),
+                               [[{'text': '✅ Sì, scollega', 'callback_data': 'co:S:' + ch}, {'text': '◀ No, torna all’elenco', 'callback_data': 'co:l'}]], msg_id)
+        r_ = vgdv_scollega(ch)
+        if r_.get('errore'): return _co_schermo(chat, '✗ ' + r_['errore'], [[{'text': '◀ Elenco', 'callback_data': 'co:l'}]], msg_id)
+        return _co_schermo(chat, '✅ %s scollegato.\nSe conosce il codice consulenti può riabbinarsi: per escluderlo davvero cambia il codice.' % _co_nome(x),
+                           [[{'text': '🔄 Nuovo codice consulenti', 'callback_data': 'co:c'}], [{'text': '◀ Elenco', 'callback_data': 'co:l'}]], msg_id)
+    if az == 'c':
+        return _co_schermo(chat, '🔄 Cambio il codice consulenti?\nChi è già abbinato resta; il vecchio codice smette di funzionare. Il nuovo codice va dato a voce o in privato ai nuovi colleghi.',
+                           [[{'text': '✅ Sì, nuovo codice', 'callback_data': 'co:C'}, {'text': '◀ No', 'callback_data': 'co:l'}]], msg_id)
+    if az == 'C':
+        import random
+        c_ = leggi_json(CONFIG, {}); b_ = c_.get('telegram_bot') or {}
+        nuovo = '%06d' % random.randint(0, 999999)
+        while nuovo == b_.get('codiceVgdV'): nuovo = '%06d' % random.randint(0, 999999)
+        b_['codiceUtenti'] = nuovo; c_['telegram_bot'] = b_; scrivi_json(CONFIG, c_)
+        return _co_schermo(chat, '✅ Nuovo codice consulenti: %s\nI colleghi si abbinano scrivendo al bot «/vgdv %s». Il vecchio codice non funziona più.' % (nuovo, nuovo),
+                           [[{'text': '◀ Elenco', 'callback_data': 'co:l'}]], msg_id)
+
 def _dr_comando(chat, testo):
     import diario_realized as DR
     cmd, _, arg = testo.partition(' '); cmd = cmd.lower().split('@')[0]
@@ -13841,6 +13895,7 @@ def _dr_comando(chat, testo):
         pf = BI.percorso(arg) if arg.strip() else ''
         if not pf: return _tg_testo(chat, '📄 File non trovato nel second brain: «%s».' % arg.strip())
         return _tg_documento(chat, pf, os.path.basename(pf))
+    if cmd in ('/collaboratori', '/consulenti', '/utenti'): return _co_elenco(chat)       # v2.24.0: solo amministratore (controllo dentro)
     if cmd in ('/impostascheda', '/scheda_impostazioni'):
         import scheda_config as SCF; _SC_BOZZA[str(chat)] = SCF.carica()
         return _tg('sendMessage', {'chat_id': chat, 'text': '🗂 Voci e impaginazione della scheda del Comune.\nTocca le caselle (✅ = nella scheda), scegli colonne, carattere e pagina, poi «Convalida e salva». Le scelte valgono per tutte le schede successive. Le stesse impostazioni sono nella pagina «Impostazioni scheda» del 9903.', 'reply_markup': _sc_tastiera()})
@@ -13910,6 +13965,7 @@ def _dr_callback(chat, cb):
     if dati.startswith('sc:'): return _sc_callback(chat, cb, dati)
     if dati.startswith('mf:'): return _mf_callback(chat, dati, cb)
     if dati.startswith('sk:'): return _sk_callback(chat, dati, cb)
+    if dati.startswith('co:'): return _co_callback(chat, dati, cb)
     if dati.startswith('ag:'):                                      # conferma/annulla operazione proposta dall'agente
         import agente_orchestratore as AG
         _, az, idn = (dati.split(':') + ['', ''])[:3]
