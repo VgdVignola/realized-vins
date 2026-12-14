@@ -323,18 +323,98 @@ def testo_contatti(d, n=4):
 def sez(titolo, corpo, agg=None, idn=''):
     return f'<section class="sez" id="{idn}"><h2><span>{titolo}</span>{f"<span class=agg>agg. {it(agg)}</span>" if agg else ""}</h2>{corpo}</section>'
 
+# ---------------------------------------------------------------- v2.16.0 quadro del Comune (quadro_comuni.py → dati/quadro-comuni.json)
+def _num(v, dec=1): return f'{float(v):,.{dec}f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
+def _m(v):
+    """«dato mancante» scritto in chiaro, mai una cella vuota"""
+    return '<span style="color:#b91c1c;font-style:italic">dato mancante</span>' if v in (None, '', 'dato mancante') else e(v)
+def _d(v): return _m(v) if v in (None, '', 'dato mancante') else e(it(v))
+AGG_COL = {'aderisce': ('Aderisce', '#7c3aed'), 'potrebbe': ('Potrebbe aderire', '#d97706'), 'nessuno': ('Nessun aggregatore', '#64748b')}
+def quadro_carte_sezioni(ipa):
+    """carte in testata e sezioni nuove: contratto attuale e convenzione con le date, soggetto aggregatore e prezzo da battere,
+    spesa elettrica per abitante e benchmark, segnali di rischio, referente. Niente dati: liste vuote."""
+    import quadro_comuni as QC
+    q = QC.per_comune(ipa)
+    if not q: return [], [], None
+    sp, ag, bm = q['spesa'], q['aggregatore'], q.get('benchmark') or {}
+    t, col = AGG_COL[ag['stato']]
+    carte = [f'<div class="carta"><small>Energia elettrica per abitante ({e(sp["anno"])})</small><b class="g">{(_num(sp["euroAb"]) + " €") if sp.get("euroAb") else "—"}</b>'
+             f'<small>{(_num(sp["pctCorrente"]) + "% della spesa corrente") if sp.get("pctCorrente") else "% spesa corrente: dato mancante"}'
+             + (f' · mediana fascia {_num(bm["medianaRegione"] or bm["medianaItalia"])} €' if (bm.get("medianaRegione") or bm.get("medianaItalia")) else '') + '</small></div>',
+             f'<div class="carta"><small>Soggetto aggregatore</small><b class="g" style="font-size:16px;color:{col}">{t}</b><small>{e(ag["ente"] or "solo Consip o gare proprie")}{" · Consip in corso" if ag.get("consip") else ""}</small></div>']
+    S = []
+    # ---- contratto attuale e convenzione
+    def riga(nome, k):
+        if not k or k.get('stato') == 'dato mancante':
+            return (f'<tr><td><b>{nome}</b></td><td colspan="6">{_m(None)}: nessun contratto di fornitura nei CIG ANAC'
+                    + (' · risultano atti di <b>salvaguardia</b>' if (k or {}).get('salvaguardia') else '') + '. Chiedere al Comune o leggere una bolletta.</td></tr>')
+        cv = k.get('convenzione')
+        conv = (f'{_m(cv["gara"])}<br><small class="nota">{_m(cv["centrale"])} · {_d(cv["inizio"])} → {_d(cv["fine"])} · {e(cv["aff"])}</small>' if cv else '—')
+        st = {'in corso': '#16a34a', 'scaduto': '#b91c1c'}.get(k['stato'], '#64748b')
+        return (f'<tr><td><b>{nome}</b><br><small class="nota">{e(k["tipo"])}</small></td><td>{_m(k["fornitore"])}<br><small class="nota">{e(k.get("fonteFornitore") or "")}</small></td>'
+                f'<td><a href="{e(k["linkAnac"])}" target="_blank">{e(k["cig"])}</a><br><small class="nota">{e(k["oggetto"][:110])}</small></td>'
+                f'<td>{_d(k["inizio"])}{"<br><small class=nota>stimata</small>" if k.get("inizioStimato") else ""}</td>'
+                f'<td><b>{_d(k["fine"])}</b><br><small style="color:{st};font-weight:700">{e(k["stato"] if k["stato"] != "scaduto" else "ultimo noto scaduto")}</small></td>'
+                f'<td>{e(k["livello"])}<br><small class="nota">{e(k.get("comeFine") or "")}</small></td><td>{conv}</td></tr>')
+    S.append(('📅 Contratto attuale e convenzione (date di inizio e fine)', '<table><tr><th>Fornitura</th><th>Fornitore</th><th>CIG</th><th>Inizio</th><th>Fine</th><th>Affidabilità</th><th>Convenzione (inizio → fine)</th></tr>'
+              + riga('⚡ Energia elettrica', q.get('elettrica')) + riga('🔥 Gas', q.get('gas')) + '</table>'
+              + '<p class="nota">Contratto principale = il più grande per importo fra quelli in corso e quelli firmati nell’ultimo anno (CIG ANAC). Affidabilità della data: A letta sull’atto · B perfezionamento ANAC + durata · C stima (convenzione, anno nell’oggetto) · C~ stima dalla cadenza dei rinnovi (±2–4 mesi) · D senza durata. '
+              '«Ultimo noto scaduto» = non risulta un CIG più recente: possibile proroga, salvaguardia o contratto non ancora pubblicato. Elenco di tutti i Comuni: <a href="/scadenze-comuni" target="_blank">scadenze dei contratti</a>.</p>', 'contrattoattuale'))
+    # ---- soggetto aggregatore e prezzo da battere
+    pot, cl = ag.get('potenziale'), ag.get('consipLotto')
+    ade = ''.join(f'<tr><td>{e(o["nome"])}</td><td>{e(", ".join(o["categorie"]))}</td><td>{o["n"]}</td><td>{_d(o["ultimo"])}</td><td>{_d(o["fine"])}</td><td>{"in corso" if o["fine"] and o["fine"] >= datetime.date.today().isoformat() else ("recente, copertura finita" if o["attuale"] else "passata")}</td></tr>' for o in ag.get('aderenze') or [])
+    prezzo = []
+    if pot and pot.get('offerta'): prezzo.append(f'<li><b>{e(pot["nome"])}</b>: {e(pot["offerta"])}{(" · <b>prezzo da battere " + e(pot["spread"]) + "</b>") if pot.get("spread") else " · spread non pubblicato"} <small class="nota">{e(pot["aff"])}{(" · <a href=" + chr(34) + e(pot["fonte"]) + chr(34) + " target=_blank>fonte</a>") if pot.get("fonte") else ""}</small></li>')
+    if cl: prezzo.append(f'<li><b>Consip</b>: {e(cl["convenzione"])} lotto {e(cl["lotto"])} ({e(cl["area"])}), fornitore <b>{e(cl["fornitore"])}</b> · spread da leggere sulla guida alla convenzione <small class="nota">[Probabile] tabella dei lotti · <a href="{e(cl["fonte"])}" target="_blank">fonte</a></small></li>')
+    S.append(('🤝 Soggetto aggregatore e prezzo da battere',
+              f'<p><b style="background:{col};color:#fff;padding:2px 8px;border-radius:8px">{t}</b> {e(ag["ente"])} <small class="nota">{e(ag["aff"])}</small></p>'
+              + (f'<table><tr><th>Convenzione</th><th>Forniture</th><th>CIG derivati</th><th>Ultima adesione</th><th>Copertura fino a</th><th>Stato</th></tr>{ade}</table>' if ade else '<p class="vuoto">Nessuna adesione a Consip o a un aggregatore nei CIG ANAC 2023–2026.</p>')
+              + ('<h3 style="margin:8px 0 2px;font-size:13px">Offerte disponibili oggi (prezzo da battere)</h3><ul style="margin:0;padding-left:18px">' + ''.join(prezzo) + '</ul>' if prezzo else '')
+              + '<p class="nota">Tre stati: «aderisce» = adesione in corso o degli ultimi 18 mesi letta nei CIG; «potrebbe aderire» = l’aggregatore della regione fa gare energia per i Comuni; «nessuno» = solo Consip o gare proprie. Per legge (art. 1 c. 7 DL 95/2012) il Comune compra tramite Consip o la centrale regionale, oppure fuori convenzione a prezzi più bassi [Probabile]. Nessuna promessa di risparmio.</p>', 'aggregatore'))
+    # ---- spesa per abitante e benchmark
+    ser = ''.join(f'<tr><td>{a}{" <small>parziale</small>" if int(a) >= datetime.date.today().year else ""}</td><td class="n">{eur(x.get("energia"))}</td><td class="n">{eur(x.get("corrente"))}</td>'
+                  f'<td class="n">{(_num(x["energia"] / x["corrente"] * 100, 2) + "%") if x.get("energia") and x.get("corrente") else "—"}</td>'
+                  f'<td class="n">{(_num(x["energia"] / q["abitanti"]) + " €") if x.get("energia") and q.get("abitanti") else "—"}</td></tr>' for a, x in sorted((sp.get('serie') or {}).items()))
+    bmt = (f'<p>Fascia <b>{e(bm.get("fascia"))}</b> abitanti: mediana <b>{(_num(bm["medianaRegione"]) + " €/ab") if bm.get("medianaRegione") else "n.d."}</b> in {e(q["regione"])} ({bm.get("nRegione", 0)} Comuni) · '
+           f'<b>{(_num(bm["medianaItalia"]) + " €/ab") if bm.get("medianaItalia") else "n.d."}</b> in Italia ({bm.get("nItalia", 0)} Comuni).'
+           + (f' Il Comune spende più del <b>{bm["posizione"]}%</b> dei Comuni simili della regione ({"+" if bm["scarto"] >= 0 else ""}{_num(bm["scarto"])}% sulla mediana).' if bm.get('posizione') is not None else '') + '</p>')
+    S.append(('💶 Spesa elettrica per abitante e confronto',
+              (f'<p><b>{_num(q["abitanti"], 0)}</b> abitanti ({e(q["fonteAbitanti"])}) · ' if q.get('abitanti') else f'<p>Abitanti: {_m(None)} · ')
+              + f'ultimo anno completo {e(sp["anno"])}: <b>{(_num(sp["euroAb"]) + " € per abitante") if sp.get("euroAb") else "€/abitante: dato mancante"}</b> · '
+              + f'<b>{(_num(sp["pctCorrente"], 2) + "% della spesa corrente") if sp.get("pctCorrente") else "% spesa corrente: dato mancante"}</b></p>'
+              + (f'<table><tr><th>Anno</th><th class="n">Energia elettrica</th><th class="n">Spesa corrente</th><th class="n">% energia</th><th class="n">€ per abitante</th></tr>{ser}</table>' if ser else '') + bmt
+              + '<p class="nota">SIOPE uscite (pagamenti di cassa, lordi IVA): energia elettrica = codice 1.03.02.05.004, spesa corrente = tutti i codici del titolo 1. Benchmark: mediana dei Comuni della stessa fascia di popolazione (almeno 5 Comuni). Il triennio mese per mese è nella sezione «Spesa per energia elettrica».</p>', 'perabitante'))
+    # ---- segnali di rischio dall'albo
+    al = q.get('albo') or {}
+    sg = al.get('segnali') or {}
+    fl = [n for k, n in (('salvaguardia', 'salvaguardia'), ('contenzioso', 'contenzioso'), ('debiti_fuori_bilancio', 'debiti fuori bilancio')) if sg.get(k)]
+    rr = ''.join(f'<tr><td><b>{e(r["tipo"])}</b></td><td class="n">{r["n"]}</td><td>{_d(r["ultimo"])}</td><td>{e(r["oggetto"])}{(" · <a href=" + chr(34) + e(r["url"]) + chr(34) + " target=_blank>albo</a>") if r.get("url") else ""}</td></tr>' for r in al.get('rischi') or [])
+    S.append(('⚠ Segnali di rischio dall’albo pretorio',
+              (f'<p>Segnali trovati: <b style="color:#b91c1c">{e(", ".join(fl))}</b></p>' if fl else '<p>Nessun segnale di salvaguardia, contenzioso o debiti fuori bilancio negli atti letti.</p>')
+              + (f'<table><tr><th>Segnale</th><th class="n">Atti</th><th>Ultimo</th><th>Oggetto dell’ultimo atto</th></tr>{rr}</table>' if rr else '')
+              + f'<p class="nota">{al.get("nAtti", 0)} atti letti dall’albo pretorio (aggiornato {e(it(al.get("aggiornato")))}). Se gli atti letti sono pochi, l’assenza di segnali non è una prova.</p>', 'rischi'))
+    # ---- referente
+    rup = al.get('rup')
+    S.append(('👤 Referente degli atti energia',
+              (f'<p><b>{e(rup["nome"])}</b>{(" · " + e(rup["ufficio"])) if rup.get("ufficio") else ""} · {rup["nAtti"]} atti firmati, l’ultimo il {e(it(rup["ultimo"]))}</p><p class="nota">Ultimo atto: {e(rup["oggetto"])}<br>{e(rup["aff"])}. Contattarlo tramite centralino o PEC dell’ufficio, mai su numeri personali.</p>')
+              if rup else f'<p>{_m(None)}: gli atti energia letti non riportano il responsabile. Chiedere al centralino chi è il RUP delle forniture di energia.</p>', 'referente'))
+    return carte, S, dict(q, creato=QC.quadro().get('creato'))
+
 def html(ipa, stampa=False):
     d = dati(ipa)
     if not d: return f'<!doctype html><meta charset=utf-8><body>Comune non trovato ({e(ipa)})'
-    c, E, S, TP, OC, P, G, prof, qual, ag = d['c'], d['E'], d['S'], d['TP'], d['OC'], d['P'], d['G'], d['prof'], d['qual'], d['agg']; OPT = d['OP']; OP, SN, SNJ = [o for o in d['OP'] if recente(o)], d['SN'], d['SNJ']
+    c, E, S, TP, OC, PL, G, prof, qual, ag = d['c'], d['E'], d['S'], d['TP'], d['OC'], d['P'], d['G'], d['prof'], d['qual'], d['agg']; OPT = d['OP']; OP, SN, SNJ = [o for o in d['OP'] if recente(o)], d['SN'], d['SNJ']   # v2.16.0: PL (prima P) copriva il modulo piattaforma e la scheda andava in errore su link_assoluto
     k = c['ruoliChiave']; oggi = datetime.date.today().isoformat(); regione = c.get('regione') or 'Campania'
     mappa_url = 'https://www.google.com/maps/dir/?api=1&destination=' + (f"{G['lat']},{G['lng']}" if G.get('lat') else urllib.parse.quote(c['indirizzo'] + ' ' + c['cap'] + ' ' + c['nome'])) + '&travelmode=driving'
     cen = (S.get('centralino') or [{}])[0].get('numero', '')
     bc = c.get('buonComune') or {}
+    try: QCARTE_, QSEZ_, QA_ = quadro_carte_sezioni(ipa)      # v2.16.0
+    except Exception as ex_: QCARTE_, QSEZ_, QA_ = [], [('📅 Contratto attuale e convenzione', f'<p class="vuoto">Quadro non disponibile ({e(repr(ex_)[:120])}).</p>', 'contrattoattuale')], None
+    QA_ = QA_ or {}
     # ---- testata
     t = [f'<div class="testata"><div class="sub">{e(regione)} · Provincia di {e(c["nomeProvincia"])} ({e(c["provincia"])})</div><h1>{e(c["denominazione"])}</h1>',
          '<div class="dati">',
-         f'<div><b>{c["abitanti"]:,}</b> abitanti (ISTAT 1/1/2025)</div>'.replace(',', '.'),
+         (f'<div><b>{QA_["abitanti"]:,}</b> abitanti ({QA_["fonteAbitanti"]})</div>'.replace(',', '.') if QA_.get('abitanti') else f'<div><b>{c["abitanti"]:,}</b> abitanti (ISTAT 1/1/2025)</div>'.replace(',', '.')),
          f'<div>Codici: IPA <b>{e(c["ipa"])}</b> · CF <b>{e(c["cf"])}</b> · ISTAT {e(c["istat"])}</div>',
          f'<div>📍 <a href="{mappa_url}" target="_blank" title="Apre il percorso su Google Maps">{e(c["indirizzo"])}, {e(c["cap"])} {e(c["nome"])}</a> · <a href="{mappa_url}" target="_blank">🧭 percorso</a></div>',
          f'<div>☎ {tel(cen) or "centralino: da cercare"} · ✉ PEC {ml(c["pec"])}</div>',
@@ -359,6 +439,7 @@ def html(ipa, stampa=False):
     else: fs_, fc_, fd_ = 'Gestione normale', '#16a34a', 'nessun dissesto o riequilibrio attivo al 31/12/2025'
     if comm_ and fin_.get('stato'): fd_ += ' · anche commissariato'
     carte.append(f'<div class="carta"><small>Stato finanziario</small><b class="g" style="font-size:16px;color:{fc_}">{fs_}</b><small>{e(fd_)}</small></div>')
+    carte += QCARTE_
     corpo = ['<div class="carte">' + ''.join(carte) + '</div>']
     # ---- avvisi
     avvisi = ''.join(f'<div class="avviso">{e(n.replace("**", ""))}</div>' for n in c.get('note', []) if n.startswith(('⚠', '💡')))
@@ -380,6 +461,7 @@ def html(ipa, stampa=False):
     tab = '<table><tr><th>Anno</th><th class="n">Spesa</th><th class="n">vs anno prima</th><th></th></tr>' + ''.join(f'<tr><td>{a}</td><td class="n"><b>{eur(v)}</b></td><td class="n">{var_html(x)}</td><td class="nota">{n}</td></tr>' for a, v, x, n in rig) + '</table>'
     tab += f'<p class="nota">Importi SIOPE lordi IVA (22%, split payment): imponibile ≈ ÷ 1,22. Pagamenti fino a {e(d["siopeFino"])}. La proiezione 2026 è una stima (i pagamenti SIOPE variano da mese a mese), non un dato.{" Segno ≈: la spesa 2023–25 varia al massimo del 10%." if d["stabile"] else ""}</p>'
     corpo.append(sez('⚡ Spesa per energia elettrica', tab + (f'<div>{grafico(E)}</div>' if E.get('siope') else ''), ag['energia'], 'energia'))
+    for t_, h_, id_ in QSEZ_: corpo.append(sez(t_, h_, (QA_ or {}).get('creato') or None, id_))      # v2.16.0
     # ---- simulazione PUN a consumi invariati (24/11/2026)
     import pun_simulazione as PS
     _sim = PS.simula(E)
@@ -538,10 +620,10 @@ def html(ipa, stampa=False):
         if vv: sb += f'<h3 style="margin:6px 0 2px;font-size:13px">{tit}</h3><ul style="margin:0;padding-left:18px">' + ''.join(f'<li>{(tel(x["numero"]) if x.get("numero") else ml(x["mail"]) if x.get("mail") else e(x.get("testo", "")[:140]))} <small class="nota">{e(x.get("pagina", ""))}</small></li>' for x in vv[:8]) + '</ul>'
     if sb: corpo.append(sez('🌐 Dal sito del Comune', sb + '<p class="nota">Estratto automatico: verificare prima dell’uso.</p>', ag['sito'], 'sito'))
     # ---- stato del lavoro
-    att = sorted(P.get('attivita', []), key=lambda a: a.get('data', ''))
-    sl = f'<p><b>Fase:</b> {e((P.get("fase") or "da_contattare").replace("_", " "))} · <b>Assegnato:</b> {e(P.get("assegnato") or "Vincenzo Vignola")} · <b>Prossima azione:</b> {e(P.get("prossima") or "—")}</p>'
+    att = sorted(PL.get('attivita', []), key=lambda a: a.get('data', ''))
+    sl = f'<p><b>Fase:</b> {e((PL.get("fase") or "da_contattare").replace("_", " "))} · <b>Assegnato:</b> {e(PL.get("assegnato") or "Vincenzo Vignola")} · <b>Prossima azione:</b> {e(PL.get("prossima") or "—")}</p>'
     if att: sl += '<table><tr><th>Data</th><th>Tipo</th><th>Esito</th></tr>' + ''.join(f'<tr><td>{it(a.get("data"))}</td><td>{e(a.get("tipo"))}</td><td>{e(a.get("esito"))}</td></tr>' for a in att[-6:]) + '</table>'
-    if P.get('note'): sl += f'<p class="nota">Note: {e(P["note"][:400])}</p>'
+    if PL.get('note'): sl += f'<p class="nota">Note: {e(PL["note"][:400])}</p>'
     corpo.append(sez('📌 Stato del lavoro (VinS)', sl, ag['lavoro'] or None, 'lavoro'))
     # ---- domande
     corpo.append(sez('❓ Da chiarire durante l’incontro', '<ul><li>Chi è il fornitore attuale di energia elettrica (e gas) e con quale atto (Consip, So.Re.Sa./centrale regionale, affidamento proprio)? Scadenza?</li><li>Chi è il RUP e chi decide la spesa? Responsabile tecnico e ragioneria?</li><li>Come mai la spesa è cambiata tra un anno e l’altro? Arretrati, cambio fornitore, altro codice di spesa?</li><li>Illuminazione pubblica: servizio luce a canone o utenze dirette? Quanti POD?</li><li>Ci sono debiti fuori bilancio, riequilibrio o dissesto?</li></ul>', None, 'domande'))
@@ -553,7 +635,7 @@ def html(ipa, stampa=False):
     # ---- barra (solo schermo)
     barra = ''
     if not stampa:
-        idx = ' '.join(f'<a href="#{i}">{n}</a>' for i, n in (('energia', 'Energia'), ('consipwhy', 'Consip?'), ('pun', 'PUN'), ('podpdr', 'POD/PDR'), ('ganci', 'Ganci'), ('contatti', 'Contatti'), ('cronostoria', 'Cronostoria'), ('opere', 'Opere'), ('spesenatura', 'Spesa per natura'), ('vertice', 'Chi decide'), ('referenti', 'Referenti'), ('contratti', 'Contratti'), ('pagamenti', 'Pagamenti'), ('opencup', 'OpenCUP'), ('lavoro', 'Lavoro'), ('fonti', 'Fonti')))
+        idx = ' '.join(f'<a href="#{i}">{n}</a>' for i, n in (('energia', 'Energia'), ('contrattoattuale', 'Scadenze'), ('aggregatore', 'Aggregatore'), ('perabitante', '€/abitante'), ('rischi', 'Rischi'), ('referente', 'RUP'), ('consipwhy', 'Consip?'), ('pun', 'PUN'), ('podpdr', 'POD/PDR'), ('ganci', 'Ganci'), ('contatti', 'Contatti'), ('cronostoria', 'Cronostoria'), ('opere', 'Opere'), ('spesenatura', 'Spesa per natura'), ('vertice', 'Chi decide'), ('referenti', 'Referenti'), ('contratti', 'Contratti'), ('pagamenti', 'Pagamenti'), ('opencup', 'OpenCUP'), ('lavoro', 'Lavoro'), ('fonti', 'Fonti')))
         f_ = M_tel(c, G, cen, bc, d)
         invio = ('<div id="velo" style="display:none;position:fixed;inset:0;background:rgba(17,24,39,.55);z-index:20;align-items:center;justify-content:center" class="noprint"><div style="background:#fff;border-radius:12px;max-width:560px;width:92%;padding:16px 18px;box-shadow:0 10px 40px rgba(0,0,0,.35)">'
                  '<h3 style="margin:0 0 6px">📲 Invia percorso + scheda PDF su WhatsApp</h3><p class="nota" style="margin:0 0 6px">Da: WhatsApp collegato a VinS · allegato: scheda A4 a colori. Parte solo quando premi «Invia».</p>'

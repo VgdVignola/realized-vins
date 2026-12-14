@@ -63,6 +63,7 @@ timeout -k 1m 3h python3 rotazione.py                                           
 # v1.93.0: lunedì e giovedì aggiorna albi Urbi, scadenze, Comuni non censiti e salvaguardia (scheda, mappa, lista xlsx)
 # v1.94.0: giri delle fonti nazionali con report ed esito (giro_fonti.py): mercoledì e sabato il settimanale, primo e terzo sabato il quindicinale
 esegui giri 5h python3 giro_fonti.py auto
+esegui quadro  30m python3 quadro_comuni.py           # v2.16.0: aggregatori, abitanti ISTAT, €/abitante, contratti e convenzioni con le date (scheda, mappa, elenco scadenze)
 esegui brain   1h python3 brain_indice.py            # indice di ricerca del second brain per il bot
 esegui stato   20m python3 stato_aggiornamenti.py
 # riavvio del 9903 solo se stava girando, per caricare i dati nuovi

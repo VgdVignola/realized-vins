@@ -121,4 +121,17 @@ def mappa():
     for o in out:
         x = _AN.get(o['ipa'])
         if x: o['cmp'] = {'p': x['punteggio'], 'l': x['livello'], 'm': x['motivoPrincipale'], 'a': x['azionePrincipale'], 'ar': x['areaPrincipale'], 'me': x['metodoPrincipale']}
+    # v2.16.0: soggetto aggregatore, € per abitante e contratto elettrico con le date (quadro_comuni.py → dati/quadro-comuni.json)
+    try:
+        import quadro_comuni as QC
+        for o in out:
+            q = QC.per_comune(o['ipa'])
+            if not q: continue
+            k = q.get('elettrica') or {}; a_ = q['aggregatore']
+            o['agg'] = {'s': a_['stato'], 'n': a_['ente'], 'cs': a_['consip'], 'conv': bool(k.get('convenzionato')), 'tipo': k.get('tipo') or 'dato mancante',
+                        'forn': k.get('fornitore') or 'dato mancante', 'ini': k.get('inizio') or 'dato mancante', 'fine': k.get('fine') or 'dato mancante', 'g': k.get('giorni'), 'liv': k.get('livello') or ''}
+            o['eurAbQ'] = q['spesa']['euroAb'] or 0; o['pctCorr'] = q['spesa']['pctCorrente']
+            if not o.get('abitanti') and q.get('abitanti'): o['abitanti'] = q['abitanti']
+    except Exception as ex:
+        print('quadro dei Comuni non letto:', ex)
     return {'aggiornamenti': agg, 'comuni': out, 'colleghi': _j('realized-colleghi.json', {}).get('elenco', []), 'partenza': {'nome': 'Realized · Centro Direzionale Isola G8', 'lat': 40.8597, 'lng': 14.2822}}
