@@ -630,6 +630,10 @@ def righe_priorita(categoria='', regione='', prov=''):
             elif k.get('fonte') == 'albo': fonte = 'atto d’albo (CIG non ancora in ANAC)'
             elif k.get('stato') in (None, MANCA): fonte = MANCA
             else: fonte = 'ANAC (CIG)'
+            ini = k.get('inizio') if k.get('inizio') not in (None, '', MANCA) else ''
+            ic = cv.get('inizio') if cv and cv.get('inizio') not in (None, '', MANCA) else ''
+            link = k.get('linkAnac') or ((k.get('albo') or {}).get('url') if k.get('fonte') == 'albo' else '') or ''
+            if not re.match(r'https?://', link): link = ''
 
             def sp(a):
                 x = serie.get(a) or {}
@@ -642,7 +646,10 @@ def righe_priorita(categoria='', regione='', prov=''):
                         'spesaPrec': s0, 'mesiPrec': m0, 'spesaAnno': s1, 'mesiAnno': m1, 'fonte': fonte,
                         'livello': LIVELLI.get(k.get('livello') or '', MANCA) if fine else MANCA, 'solidita': _solidita(k, fine),
                         'comeFine': (k.get('comeFine') or '')[:160], 'cig': k.get('cig') or '', 'salvaguardia': 'sì' if k.get('salvaguardia') else '',
-                        'precedente': ((k.get('precedente') or {}).get('fornitore') or '')})
+                        'precedente': ((k.get('precedente') or {}).get('fornitore') or ''),
+                        # v2.26.2: inizio del contratto/convenzione che scade (o è scaduto) e link alla fonte; senza indirizzo la cella resta vuota
+                        'inizio': ini, 'inizioStimato': bool(ini and k.get('inizioStimato')), 'link': link,
+                        'inizioConvenzione': ic})
     out.sort(key=lambda r: ({'scaduto': 0, 'in corso': 1}.get(r['gruppo'], 2), -(r['giorniDallaScadenza'] or 0), r['comune'] or '', r['commodity']))
     return out
 
@@ -650,9 +657,9 @@ def righe_priorita(categoria='', regione='', prov=''):
 def colonne_priorita():
     a1, a0 = OGGI.year, OGGI.year - 1; m = _mese_siope(a1)
     return [('comune', 'Comune', 24), ('regione', 'Regione', 16), ('prov', 'Prov.', 6), ('abitanti', 'Abitanti', 10), ('commodity', 'Luce/gas', 8),
-            ('gruppo', 'Situazione', 13), ('giorniDallaScadenza', 'Giorni dalla scadenza (+ scaduto, − attivo)', 12), ('fine', 'Data scadenza', 12),
+            ('gruppo', 'Situazione', 13), ('giorniDallaScadenza', 'Giorni dalla scadenza (+ scaduto, − attivo)', 12), ('inizio', 'Data inizio contratto', 12), ('fine', 'Data scadenza', 12),
             ('fornitore', 'Fornitore attuale', 28), ('tipo', 'Come compra', 28), ('convenzione', 'Convenzione', 36),
-            ('spesaPrec', f'Spesa {a0} € (SIOPE)', 13), ('spesaAnno', f'Spesa {a1} € (SIOPE, ' + (f'fino a {m})' if m else 'parziale)'), 15),
+            ('inizioConvenzione', 'Inizio convenzione', 12), ('link', 'Fonte (link)', 14), ('spesaPrec', f'Spesa {a0} € (SIOPE)', 13), ('spesaAnno', f'Spesa {a1} € (SIOPE, ' + (f'fino a {m})' if m else 'parziale)'), 15),
             ('fonte', 'Fonte della data', 24), ('livello', 'Livello della data', 26), ('solidita', 'Solidità', 10), ('salvaguardia', 'Salvaguardia', 8),
             ('cig', 'CIG', 12), ('comeFine', 'Come è calcolata la scadenza', 40)]
 
@@ -666,6 +673,7 @@ def xlsx_priorita(regione='', prov=''):
     from openpyxl.styles import Font, PatternFill, Alignment
     from openpyxl.utils import get_column_letter
     COL = colonne_priorita(); wb = openpyxl.Workbook(write_only=True); rosso = Font(color='B91C1C', italic=True)
+    DATE = ('fine', 'inizio', 'inizioConvenzione'); blu = Font(color='1D4ED8', underline='single')
     NUM = {'abitanti': '#,##0', 'giorniDallaScadenza': '0', 'spesaPrec': '#,##0.00', 'spesaAnno': '#,##0.00'}
     tutte = righe_priorita('', regione, prov)
     for nome, cat in (('Priorità luce e gas', ''), ('Luce', 'luce'), ('Gas', 'gas')):
@@ -681,10 +689,14 @@ def xlsx_priorita(regione='', prov=''):
             riga = []
             for k, _, _ in COL:
                 v = r[k]
-                if k in NUM or k == 'fine':
+                if k in NUM or k in DATE:
                     if v in (None, ''): riga.append(None); continue   # numero o data mancante: cella vuota (Excel ordina bene), il motivo è in «Situazione»
-                    c = WriteOnlyCell(ws, value=datetime.date.fromisoformat(v[:10]) if k == 'fine' else v)
-                    c.number_format = 'DD/MM/YYYY' if k == 'fine' else NUM[k]; riga.append(c); continue
+                    try: c = WriteOnlyCell(ws, value=datetime.date.fromisoformat(v[:10]) if k in DATE else v)
+                    except ValueError: riga.append(v); continue
+                    c.number_format = 'DD/MM/YYYY' if k in DATE else NUM[k]; riga.append(c); continue
+                if k == 'link':
+                    if not v: riga.append(None); continue
+                    c = WriteOnlyCell(ws, value='apri ' + ('ANAC' if 'anticorruzione' in v else 'fonte')); c.hyperlink = v; c.font = blu; riga.append(c); continue
                 if v == MANCA:
                     c = WriteOnlyCell(ws, value=v); c.font = rosso; riga.append(c)
                 else: riga.append(v)
@@ -698,6 +710,8 @@ def xlsx_priorita(regione='', prov=''):
               'ATTENZIONE: «scaduto» vuol dire che non abbiamo trovato il rinnovo, non che il Comune è senza contratto. Un Comune non resta senza luce: '
               'o ha rinnovato con un CIG che non vediamo, o è in salvaguardia (colonna Salvaguardia), o il dato è vecchio. Più è alto il numero di giorni, più è probabile che manchi un dato: verificare prima di chiamare.',
               'Fonte della data: ANAC (CIG) è la più solida; atto d’albo = adesione letta sull’albo pretorio quando il CIG non è ancora in ANAC (meno solida); ricetta = ricavata dagli atti del Comune (da verificare).',
+              'Data inizio contratto: firma (perfezionamento) del contratto che scade; «stimata» se ANAC non la riporta e l’abbiamo ricavata. Inizio convenzione: perfezionamento del CIG madre (Consip o aggregatore), vuota se non è una convenzione o non è pubblicata.',
+              'Fonte (link): pagina del CIG su ANAC, atto all’albo pretorio o documento usato dalla ricetta. Cella vuota = la fonte non ha un indirizzo (nessun link inventato).',
               'Livello: A data letta sull’atto · B perfezionamento ANAC + durata · C stima · C~ stima dalla cadenza dei rinnovi (±2–4 mesi) · D senza durata. Solidità riassume fonte e livello: alta, media, bassa.',
               f'Spesa: SIOPE, pagamenti di cassa lordi IVA, codice 1.03.02.05.004 (luce) e 1.03.02.05.006 (gas). L’anno {OGGI.year} è parziale'
               + (f' (fino a {m})' if m else '') + '. Sono pagamenti di cassa: una fattura di dicembre pagata a gennaio conta nell’anno dopo.',
@@ -735,6 +749,9 @@ function cella(x,k){const v=x[k];
   if(k==='comune')return `<a href="/scheda/${esc(x.ipa)}" target="_blank">${esc(v)}</a>`;
   if(k==='giorniDallaScadenza')return v==null?'<span class="m">—</span>':`<span class="${v>0?'sc':'ok'}">${v>0?'+':''}${v.toLocaleString('it-IT')}</span>`;
   if(k==='fine')return dt(v);
+  if(k==='inizio')return v?dt(v)+(x.inizioStimato?' <small>(stimata)</small>':''):'<span class="m">'+M+'</span>';
+  if(k==='inizioConvenzione')return v?dt(v):'';
+  if(k==='link')return v?`<a href="${esc(v)}" target="_blank" rel="noopener">${v.includes('anticorruzione')?'ANAC':'apri'} ↗</a>`:'';
   if(k==='abitanti')return v?Number(v).toLocaleString('it-IT'):'<span class="m">'+M+'</span>';
   if(k==='spesaPrec')return eur(v)+(v!=null&&x.mesiPrec&&x.mesiPrec<12?` <small>(${x.mesiPrec} mesi)</small>`:'');
   if(k==='spesaAnno')return eur(v)+(v!=null&&x.mesiAnno?` <small>(${x.mesiAnno} mesi)</small>`:'');
