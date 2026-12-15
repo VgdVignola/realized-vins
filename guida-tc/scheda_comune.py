@@ -78,7 +78,7 @@ def recente(o, da=2022):
 
 def impronta(d):
     """cambia solo se cambiano i dati: serve a non rifare il PDF inutilmente"""
-    return hashlib.sha1(json.dumps({'_modello': '2026-12-10-link', '_server': P.base(), **{k: d[k] for k in d if k not in ('G',)}}, sort_keys=True, default=str, ensure_ascii=False).encode()).hexdigest()[:16]
+    return hashlib.sha1(json.dumps({'_modello': '2026-12-15-vicini', '_server': P.base(), **{k: d[k] for k in d if k not in ('G',)}}, sort_keys=True, default=str, ensure_ascii=False).encode()).hexdigest()[:16]
 
 def grafico(E, h=190, w=680):
     """andamento mensile della spesa per anno (SVG)"""
@@ -129,6 +129,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px
  .testata{border-radius:6px;margin:0 0 8px;padding:12px 14px}.testata h1{font-size:22pt}
  section.sez{border-radius:6px;margin:8px 0;padding:8px 10px}section.sez>h2{font-size:12.5pt}table{font-size:9.5pt}.carte{grid-template-columns:repeat(5,1fr);gap:7px}.carte .carta{padding:8px 9px}.carte .carta b.g{font-size:15px!important}
  .griglia{grid-template-columns:repeat(2,1fr)}a{color:#0b4f8a;text-decoration:none}
+ #vicini{break-before:page}#vicini table.vic{min-width:0;font-size:7.5pt}#vicini th,#vicini td{padding:2px 3px}#vicini .leg{font-size:7pt}
 }
 """
 
@@ -494,7 +495,11 @@ def html(ipa, stampa=False):
     if k['vicesindaco']: v.append(('Vicesindaco', k['vicesindaco']['nome'], k['vicesindaco'].get('inCarica')))
     r = c.get('responsabileIPA') or {}
     if r.get('nome'): v.append(('Resp. (Indice PA)', f'{r["nome"]} · {r.get("titolo", "")}', None))
-    if not stampa:   # v2.27.0: mappa, distanze e 20 Comuni vicini come nel PDF del bot (scheda_modello.vicini_web), caricati dopo la pagina per non rallentarla
+    if stampa:       # v2.27.1: anche in stampa A4 e nel PDF (Vincenzo 15/12/2026), calcolata subito: il PDF ci mette di più
+        try: import scheda_modello as SM; vic_ = SM.vicini_web(ipa)
+        except Exception as ex_: vic_ = f'<p class="vuoto">Sezione non disponibile ({e(repr(ex_)[:120])}).</p>'
+        corpo.append(sez('📍 Dove si trova e i 20 Comuni vicini', vic_, None, 'vicini'))
+    else:            # v2.27.0: mappa, distanze e 20 Comuni vicini come nel PDF del bot (scheda_modello.vicini_web), caricati dopo la pagina per non rallentarla
         corpo.append(sez('📍 Dove si trova e i 20 Comuni vicini', '<div id="vic-corpo"><p class="nota">Carico mappa e distanze su strada…</p></div>'
                          f'<script>fetch("/scheda-vicini/{e(ipa)}").then(r=>r.text()).then(t=>{{document.getElementById("vic-corpo").innerHTML=t}}).catch(x=>{{document.getElementById("vic-corpo").innerHTML="<p class=vuoto>Sezione non disponibile: "+x+"</p>"}})</script>', None, 'vicini'))
     corpo.append(sez('🏛 Chi decide', ('<table>' + ''.join(f'<tr><td>{e(a)}</td><td><b>{e(b)}</b></td><td class="n">{("dal " + it(z)) if z else ""}</td></tr>' for a, b, z in v) + '</table>' if v else '<p class="vuoto">Nessun dato nell’anagrafe degli amministratori.</p>')
