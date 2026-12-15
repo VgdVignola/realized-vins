@@ -611,11 +611,13 @@ def _solidita(k, fine):
 
 def righe_priorita(categoria='', regione='', prov=''):
     """una riga per Comune e per commodity (luce, gas); giorniDallaScadenza > 0 = scaduto da N giorni, < 0 = ancora attivo.
-    Ordine: prima gli scaduti da più tempo, poi quelli in corso dalla scadenza più vicina, in fondo quelli senza data."""
+    Ordine: prima gli scaduti da più tempo, poi quelli in corso dalla scadenza più vicina, in fondo quelli senza data.
+    regione e prov: una o più, separate da virgola (v2.26.1: scelta di più regioni insieme)."""
     q_ = quadro(); a1, a0 = str(OGGI.year), str(OGGI.year - 1); out = []
+    REG = {x.strip() for x in (regione or '').split(',') if x.strip()}; PRV = {x.strip() for x in (prov or '').split(',') if x.strip()}
     for ipa, q in q_.get('comuni', {}).items():
-        if regione and q['regione'] != regione: continue
-        if prov and q['prov'] != prov: continue
+        if REG and q['regione'] not in REG: continue
+        if PRV and q['prov'] not in PRV: continue
         serie = (q.get('spesa') or {}).get('serie') or {}
         for cat, nome_c, campo in (('elettrica', 'luce', 'energia'), ('gas', 'gas', 'gas')):
             if categoria and categoria != nome_c: continue
@@ -689,7 +691,8 @@ def xlsx_priorita(regione='', prov=''):
             ws.append(riga); n += 1
         ws.auto_filter.ref = f'A1:{get_column_letter(len(COL))}{n}'
     lg = wb.create_sheet('Legenda'); lg.column_dimensions['A'].width = 150; qd = quadro(); m = _mese_siope(OGGI.year)
-    for t in [f'Elenco di TUTTI i Comuni censiti, una riga per la luce e una per il gas. Dati del {qd.get("creato", "")}, giorni calcolati al {OGGI.strftime("%d/%m/%Y")}.',
+    scelta = ' · '.join(x for x in ((f'Regioni scelte: {regione}' if regione else ''), (f'Province scelte: {prov}' if prov else '')) if x)
+    for t in ([scelta] if scelta else []) + [f'Elenco di TUTTI i Comuni censiti, una riga per la luce e una per il gas. Dati del {qd.get("creato", "")}, giorni calcolati al {OGGI.strftime("%d/%m/%Y")}.',
               'Ordine: prima i contratti scaduti da più giorni (priorità di contatto), poi quelli in corso dalla scadenza più vicina, in fondo quelli con «data non nota» (mai tolti).',
               'Giorni dalla scadenza: numero positivo = scaduto da tanti giorni; negativo = contratto ancora attivo per tanti giorni.',
               'ATTENZIONE: «scaduto» vuol dire che non abbiamo trovato il rinnovo, non che il Comune è senza contratto. Un Comune non resta senza luce: '
@@ -708,12 +711,15 @@ _PAGINA_P = r'''<!doctype html><html lang="it"><head><meta charset="utf-8"><meta
 select,input{font:inherit;padding:3px 6px}table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{border-bottom:1px solid #e5e7eb;padding:4px 6px;text-align:left;vertical-align:top}
 th{background:#0b1fd6;color:#fff;position:sticky;top:0;cursor:pointer;user-select:none}th:hover{background:#1e3af0}.m{color:#b91c1c;font-style:italic}.n{text-align:right;white-space:nowrap}
 .b{background:#0b1fd6;color:#fff;border-radius:8px;padding:5px 10px;text-decoration:none}.nota{color:#4b5563;font-size:12px}.avv{background:#fef3c7;color:#78350f;padding:8px 10px;border-radius:8px;font-size:12.5px}
+details{display:inline-block;position:relative}summary{list-style:none;cursor:pointer;border:1px solid #9ca3af;border-radius:4px;padding:3px 24px 3px 8px;min-width:120px;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#fff}
+summary::after{content:'▾';position:absolute;right:8px}.mcb{position:absolute;z-index:5;background:#fff;border:1px solid #9ca3af;border-radius:6px;padding:6px 8px;max-height:420px;overflow:auto;min-width:220px;box-shadow:0 4px 14px #0002}
+.mcb label{display:block;padding:2px 0;white-space:nowrap}.mcb .az{display:flex;gap:6px;margin-bottom:6px}.mcb button{font:inherit;font-size:12px;padding:2px 8px;cursor:pointer}
 .sc{color:#b91c1c;font-weight:700}.ok{color:#166534}.alta{color:#166534;font-weight:600}.media{color:#92400e}.bassa{color:#b91c1c}</style></head><body>
 <h1>📞 Priorità di contatto: Comuni per giorni dalla scadenza</h1>
 <p class="avv">«Scaduto» vuol dire che <b>non abbiamo trovato il rinnovo</b>, non che il Comune è senza contratto: un Comune non resta senza luce. Più alto è il numero di giorni, più è probabile che manchi un dato (rinnovo con un CIG che non vediamo, salvaguardia, dato vecchio). Guardare «Solidità» e la scheda del Comune prima di chiamare.</p>
 <div class="f"><label>Luce/gas <select id="cat"><option value="">entrambi</option><option value="luce">luce</option><option value="gas">gas</option></select></label>
-<label>Regione <select id="reg"><option value="">tutte</option></select></label>
-<label>Provincia <select id="prv"><option value="">tutte</option></select></label>
+<span class="mc">Regione <details id="reg"><summary>tutte</summary><div class="mcb"></div></details></span>
+<span class="mc">Provincia <details id="prv"><summary>tutte</summary><div class="mcb"></div></details></span>
 <label>Situazione <select id="gru"><option value="">tutte</option><option>scaduto</option><option>in corso</option><option>data non nota</option></select></label>
 <label>Solidità <select id="sol"><option value="">tutte</option><option>alta</option><option>media</option><option>bassa</option><option>nessuna data</option></select></label>
 <label>Cerca <input id="q" placeholder="Comune o fornitore"></label><a id="xl" class="b" href="/api/priorita-comuni.xlsx">⬇ Excel con filtri</a><a class="b" href="/scadenze-comuni">Elenco scadenze completo</a><span id="n" class="nota"></span></div>
@@ -741,18 +747,29 @@ function cmp(a,b){const k=ord.k,va=a[k],vb=b[k],na=va==null||va===''||va===M,nb=
   return (NUM.has(k)?va-vb:String(va).localeCompare(String(vb),'it'))*ord.d;}
 function testa(){$('h').innerHTML=COL.map(([k,t])=>`<th data-k="${k}" class="${NUM.has(k)?'n':''}">${esc(t)}${ord.k===k?(ord.d>0?' ▲':' ▼'):''}</th>`).join('');
   document.querySelectorAll('#h th').forEach(th=>th.onclick=()=>{const k=th.dataset.k; ord=ord.k===k?{k,d:-ord.d}:{k,d:NUM.has(k)?-1:1}; testa(); disegna();});}
+// v2.26.1: Regione e Provincia a scelta multipla (nessuna spunta = tutte); la scelta resta salvata nel browser
+const scelti=id=>new Set([...document.querySelectorAll('#'+id+' input:checked')].map(i=>i.value));
+function multi(id,valori,prima,dopo){const d=$(id), box=d.querySelector('.mcb');
+  box.innerHTML='<div class="az"><button type="button" data-a="1">tutte</button><button type="button" data-a="0">nessuna</button></div>'+valori.map(v=>`<label><input type="checkbox" value="${esc(v)}" ${prima.has(v)?'checked':''}> ${esc(v)}</label>`).join('');
+  const somm=()=>{const s=[...scelti(id)]; d.querySelector('summary').textContent=s.length?(s.length<=2?s.join(', '):s.length+' scelte'):'tutte'; try{localStorage.setItem('prio_'+id,JSON.stringify(s))}catch(e){}};
+  box.querySelectorAll('input').forEach(i=>i.onchange=()=>{somm();dopo();});
+  box.querySelectorAll('button').forEach(b=>b.onclick=()=>{box.querySelectorAll('input').forEach(i=>i.checked=b.dataset.a==='1');somm();dopo();});
+  somm();}
+const salvati=id=>{try{return new Set(JSON.parse(localStorage.getItem('prio_'+id)||'[]'))}catch(e){return new Set()}};
+document.addEventListener('click',e=>document.querySelectorAll('details[open]').forEach(d=>{if(!d.contains(e.target))d.open=false}));
 async function carica(){const r=await fetch('/api/priorita-comuni'); R=(await r.json()).righe||[];
-  const regs=[...new Set(R.map(x=>x.regione))].sort(); $('reg').innerHTML='<option value="">tutte</option>'+regs.map(x=>`<option>${esc(x)}</option>`).join(''); province(); testa(); disegna();}
-function province(){const reg=$('reg').value, pv=[...new Set(R.filter(x=>!reg||x.regione===reg).map(x=>x.prov))].sort(); $('prv').innerHTML='<option value="">tutte</option>'+pv.map(x=>`<option>${esc(x)}</option>`).join('');}
-function disegna(){const c=$('cat').value, reg=$('reg').value, pv=$('prv').value, g=$('gru').value, so=$('sol').value, q=$('q').value.toLowerCase();
-  let V=R.filter(x=>(!c||x.commodity===c)&&(!reg||x.regione===reg)&&(!pv||x.prov===pv)&&(!g||x.gruppo===g)&&(!so||x.solidita===so)&&(!q||(x.comune+' '+x.fornitore).toLowerCase().includes(q)));
+  multi('reg',[...new Set(R.map(x=>x.regione))].sort(),salvati('reg'),()=>{province();disegna();}); province(salvati('prv')); testa(); disegna();}
+function province(prima){const reg=scelti('reg'), pv=[...new Set(R.filter(x=>!reg.size||reg.has(x.regione)).map(x=>x.prov))].sort();
+  const vecchi=prima||scelti('prv'); multi('prv',pv,new Set([...vecchi].filter(x=>pv.includes(x))),disegna);}
+function disegna(){const c=$('cat').value, reg=scelti('reg'), pv=scelti('prv'), g=$('gru').value, so=$('sol').value, q=$('q').value.toLowerCase();
+  let V=R.filter(x=>(!c||x.commodity===c)&&(!reg.size||reg.has(x.regione))&&(!pv.size||pv.has(x.prov))&&(!g||x.gruppo===g)&&(!so||x.solidita===so)&&(!q||(x.comune+' '+x.fornitore).toLowerCase().includes(q)));
   if(ord.k)V=V.slice().sort(cmp);
   const sc=V.filter(x=>x.gruppo==='scaduto').length, nn=V.filter(x=>x.gruppo==='data non nota').length;
   $('n').textContent=`${V.length} righe · ${sc} scadute · ${V.length-sc-nn} in corso · ${nn} senza data`;
-  const qs=new URLSearchParams(); if(reg)qs.set('regione',reg); if(pv)qs.set('prov',pv); $('xl').href='/api/priorita-comuni.xlsx'+(qs.toString()?'?'+qs:'');
+  const qs=new URLSearchParams(); if(reg.size)qs.set('regione',[...reg].join(',')); if(pv.size)qs.set('prov',[...pv].join(',')); $('xl').href='/api/priorita-comuni.xlsx'+(qs.toString()?'?'+qs:'');
   $('t').innerHTML=V.slice(0,3000).map(x=>'<tr>'+COL.map(([k])=>`<td class="${NUM.has(k)?'n':''}">${cella(x,k)}</td>`).join('')+'</tr>').join('')
     +(V.length>3000?`<tr><td colspan="${COL.length}" class="nota">… altre ${V.length-3000} righe: usa i filtri o scarica l’Excel (contiene tutto).</td></tr>`:'');}
-['cat','prv','gru','sol'].forEach(i=>$(i).onchange=disegna); $('reg').onchange=()=>{province();disegna();}; $('q').oninput=disegna; carica();
+['cat','gru','sol'].forEach(i=>$(i).onchange=disegna); $('q').oninput=disegna; carica();
 </script></body></html>'''
 
 
