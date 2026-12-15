@@ -465,6 +465,14 @@ def html(ipa, stampa=False):
     tab += f'<p class="nota">Importi SIOPE lordi IVA (22%, split payment): imponibile ≈ ÷ 1,22. Pagamenti fino a {e(d["siopeFino"])}. La proiezione 2026 è una stima (i pagamenti SIOPE variano da mese a mese), non un dato.{" Segno ≈: la spesa 2023–25 varia al massimo del 10%." if d["stabile"] else ""}</p>'
     corpo.append(sez('⚡ Spesa per energia elettrica', tab + (f'<div>{grafico(E)}</div>' if E.get('siope') else ''), ag['energia'], 'energia'))
     for t_, h_, id_ in QSEZ_: corpo.append(sez(t_, h_, (QA_ or {}).get('creato') or None, id_))      # v2.16.0
+    # v2.27.2: subito dopo energia e scadenze (prima era in fondo, dopo i contatti, e nel pannello della Mappa dei Comuni non si vedeva)
+    if stampa:       # v2.27.1: anche in stampa A4 e nel PDF (Vincenzo 15/12/2026), calcolata subito: il PDF ci mette di più
+        try: import scheda_modello as SM; vic_ = SM.vicini_web(ipa)
+        except Exception as ex_: vic_ = f'<p class="vuoto">Sezione non disponibile ({e(repr(ex_)[:120])}).</p>'
+        corpo.append(sez('📍 Dove si trova e i 20 Comuni vicini', vic_, None, 'vicini'))
+    else:            # v2.27.0: mappa, distanze e 20 Comuni vicini come nel PDF del bot (scheda_modello.vicini_web), caricati dopo la pagina per non rallentarla
+        corpo.append(sez('📍 Dove si trova e i 20 Comuni vicini', '<div id="vic-corpo"><p class="nota">Carico mappa e distanze su strada…</p></div>'
+                         f'<script>fetch("/scheda-vicini/{e(ipa)}").then(r=>r.text()).then(t=>{{document.getElementById("vic-corpo").innerHTML=t}}).catch(x=>{{document.getElementById("vic-corpo").innerHTML="<p class=vuoto>Sezione non disponibile: "+x+"</p>"}})</script>', None, 'vicini'))
     # ---- simulazione PUN a consumi invariati (24/11/2026)
     import pun_simulazione as PS
     _sim = PS.simula(E)
@@ -495,13 +503,6 @@ def html(ipa, stampa=False):
     if k['vicesindaco']: v.append(('Vicesindaco', k['vicesindaco']['nome'], k['vicesindaco'].get('inCarica')))
     r = c.get('responsabileIPA') or {}
     if r.get('nome'): v.append(('Resp. (Indice PA)', f'{r["nome"]} · {r.get("titolo", "")}', None))
-    if stampa:       # v2.27.1: anche in stampa A4 e nel PDF (Vincenzo 15/12/2026), calcolata subito: il PDF ci mette di più
-        try: import scheda_modello as SM; vic_ = SM.vicini_web(ipa)
-        except Exception as ex_: vic_ = f'<p class="vuoto">Sezione non disponibile ({e(repr(ex_)[:120])}).</p>'
-        corpo.append(sez('📍 Dove si trova e i 20 Comuni vicini', vic_, None, 'vicini'))
-    else:            # v2.27.0: mappa, distanze e 20 Comuni vicini come nel PDF del bot (scheda_modello.vicini_web), caricati dopo la pagina per non rallentarla
-        corpo.append(sez('📍 Dove si trova e i 20 Comuni vicini', '<div id="vic-corpo"><p class="nota">Carico mappa e distanze su strada…</p></div>'
-                         f'<script>fetch("/scheda-vicini/{e(ipa)}").then(r=>r.text()).then(t=>{{document.getElementById("vic-corpo").innerHTML=t}}).catch(x=>{{document.getElementById("vic-corpo").innerHTML="<p class=vuoto>Sezione non disponibile: "+x+"</p>"}})</script>', None, 'vicini'))
     corpo.append(sez('🏛 Chi decide', ('<table>' + ''.join(f'<tr><td>{e(a)}</td><td><b>{e(b)}</b></td><td class="n">{("dal " + it(z)) if z else ""}</td></tr>' for a, b, z in v) + '</table>' if v else '<p class="vuoto">Nessun dato nell’anagrafe degli amministratori.</p>')
                      + '<p class="nota">Nessun numero personale: segreteria o centralino. Fonte: Ministero dell’Interno.</p>', ag['amministratori'], 'vertice'))
     # ---- referenti
