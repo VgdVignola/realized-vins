@@ -14673,6 +14673,13 @@ class Gestore(SimpleHTTPRequestHandler):
             import quadro_comuni as QC
             corpo = QC.pagina_priorita().encode('utf-8'); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.send_header('Content-Length', str(len(corpo))); self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(corpo); return
+        if p.path.startswith('/scheda-vicini/'):           # v2.27.0: sezione «Comuni vicini» della scheda a video (stessa del PDF del bot, scheda_modello.vicini_web)
+            import scheda_modello as SM
+            ipa = re.sub(r'[^a-z0-9_]', '', p.path[len('/scheda-vicini/'):])
+            try: corpo = SM.vicini_web(ipa)
+            except Exception as ex_: corpo = '<p class="vuoto">Sezione non disponibile: %s</p>' % SM.e_(repr(ex_)[:200])
+            corpo = corpo.encode('utf-8'); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.send_header('Content-Length', str(len(corpo))); self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(corpo); return
         if p.path.startswith('/scheda/'):                  # scheda dinamica del Comune (schermo; ?stampa=1 = versione A4 a colori)
             import scheda_comune as SCH
             ipa = re.sub(r'[^a-z0-9_]', '', p.path[len('/scheda/'):]); q = dict(urllib.parse.parse_qsl(p.query))

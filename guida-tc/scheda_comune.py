@@ -121,7 +121,9 @@ section.sez>h2{margin:0 0 8px;font-size:16px;color:var(--blu2);display:flex;just
 table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px solid #eef1f6;padding:4px 6px;text-align:left;vertical-align:top}th{background:#f1f5fb;font-size:12px;color:#374151}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .griglia{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:8px}.uff{border:1px solid var(--bordo);border-radius:10px;padding:7px 9px;break-inside:avoid;font-size:13px}.uff small{color:var(--grigio)}
 .avviso{background:#fff4e5;border-left:4px solid #f59e0b;padding:6px 9px;margin:6px 0;border-radius:6px;font-size:13px;break-inside:avoid}
-.nota{color:var(--grigio);font-size:12px}a{color:var(--blu2)}.vuoto{color:#b8bec9}
+.nota{color:var(--grigio);font-size:12px}
+#vicini h3{font-size:14px;color:var(--blu2);margin:12px 0 6px}#vicini table.vic{font-size:12px;min-width:860px}#vicini .leg{font-size:11px;border:1px solid var(--bordo);border-radius:8px;padding:6px 9px;margin:6px 0;background:#fafbff}#vicini small{color:var(--grigio)}
+#vicini .bd{display:inline-block;padding:1px 8px;border-radius:10px;font-weight:700;color:#111}#vicini .b-ros{background:#ffd6d6;color:#8a0000}#vicini .b-ara{background:#ffe7b8;color:#6b4000}#vicini .b-ver{background:#d7f5df;color:#0d5c24}#vicini .b-gri{background:#e8e8e8;color:#333}#vicini .btn{display:inline-block;background:var(--blu);color:#fff!important;padding:5px 11px;border-radius:8px;font-weight:700;text-decoration:none;font-size:12.5px}a{color:var(--blu2)}.vuoto{color:#b8bec9}
 @media print{
  body{background:#fff;font-size:10.5pt}.barra,.noprint{display:none!important}.pagina{max-width:none;padding:0}
  .testata{border-radius:6px;margin:0 0 8px;padding:12px 14px}.testata h1{font-size:22pt}
@@ -492,6 +494,9 @@ def html(ipa, stampa=False):
     if k['vicesindaco']: v.append(('Vicesindaco', k['vicesindaco']['nome'], k['vicesindaco'].get('inCarica')))
     r = c.get('responsabileIPA') or {}
     if r.get('nome'): v.append(('Resp. (Indice PA)', f'{r["nome"]} · {r.get("titolo", "")}', None))
+    if not stampa:   # v2.27.0: mappa, distanze e 20 Comuni vicini come nel PDF del bot (scheda_modello.vicini_web), caricati dopo la pagina per non rallentarla
+        corpo.append(sez('📍 Dove si trova e i 20 Comuni vicini', '<div id="vic-corpo"><p class="nota">Carico mappa e distanze su strada…</p></div>'
+                         f'<script>fetch("/scheda-vicini/{e(ipa)}").then(r=>r.text()).then(t=>{{document.getElementById("vic-corpo").innerHTML=t}}).catch(x=>{{document.getElementById("vic-corpo").innerHTML="<p class=vuoto>Sezione non disponibile: "+x+"</p>"}})</script>', None, 'vicini'))
     corpo.append(sez('🏛 Chi decide', ('<table>' + ''.join(f'<tr><td>{e(a)}</td><td><b>{e(b)}</b></td><td class="n">{("dal " + it(z)) if z else ""}</td></tr>' for a, b, z in v) + '</table>' if v else '<p class="vuoto">Nessun dato nell’anagrafe degli amministratori.</p>')
                      + '<p class="nota">Nessun numero personale: segreteria o centralino. Fonte: Ministero dell’Interno.</p>', ag['amministratori'], 'vertice'))
     # ---- referenti
@@ -658,6 +663,7 @@ def html(ipa, stampa=False):
                  f'<a href="/api/realized/scheda-pdf?ipa={e(ipa)}" target="_blank" title="PDF A4 pronto: si rifà solo se i dati sono cambiati">📄 PDF</a>'
                  f'<button onclick="inviaTel()" title="Invia sul telefono (WhatsApp collegato a VinS) il percorso e la scheda in PDF">📲 Invia scheda + percorso</button>'
                  f'<a href="{mappa_url}" target="_blank" title="Apre il navigatore verso il municipio">🧭 Naviga</a>'
+                 f'<a href="#vicini" title="Mappa, distanze e i 20 Comuni più vicini (clic sul nome = la sua scheda)">📍 Comuni vicini</a>'
                  f'<a href="/scheda-punteggio/{e(ipa)}" target="_blank" title="Scheda A4 da dare agli interlocutori del Comune: indice, Consip, possibilità, criticità, miglioramenti">📋 Scheda per il Comune</a>'
                  f'<button onclick="aggiorna()" id="bagg" title="Rilegge tutte le fonti per questo solo Comune">↻ Aggiorna questo Comune</button>{idx}<span class="agg" id="stato">dati al {it(d["ultimo"])}</span></div>'
                  '<script>async function aggiorna(){const b=document.getElementById("bagg"),s=document.getElementById("stato");b.disabled=true;s.textContent="aggiornamento in corso…";'

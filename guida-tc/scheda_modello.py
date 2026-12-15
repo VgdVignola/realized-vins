@@ -742,6 +742,24 @@ def fogli_5_6(c, rif):
     return f5 + f6 + f_nota
 
 
+def vicini_web(ipa):
+    """v2.27.0: la stessa sezione del PDF del bot (mappa, distanze e 20 Comuni vicini) dentro la scheda a video /scheda/<ipa> del 9903.
+    Riusa fogli_5_6: nessun calcolo nuovo. I link alle schede diventano relativi (si aprono dallo stesso server da cui si guarda)."""
+    c = comune(ipa)
+    if not c: return '<p class="vuoto">Comune non trovato.</p>'
+    NOTE = []
+    def rif(testo, url=''):
+        k = (testo, url)
+        if k not in NOTE: NOTE.append(k)
+        return '<sup>[%d]</sup>' % (NOTE.index(k) + 1)
+    h = fogli_5_6(c, rif).replace(P.base(9903) + '/scheda/', '/scheda/')
+    h = re.sub(r'<h2 class="pb">(.*?)</h2>', r'<h3>\1</h3>', h).replace('<h2>', '<h3>').replace('</h2>', '</h3>')
+    h = h.replace('Foglio 5 · ', '').replace('Foglio 6 · ', '').replace(' (foglio 6)', '').replace(' (serve Tailscale acceso: si apre dal server VinS)', '')
+    h = h.replace('<table style="font-size:8.5px">', '<div style="overflow-x:auto"><table class="vic">', 1).replace('</table>', '</table></div>', 1)
+    if NOTE: h += '<p class="nota">Fonti: ' + ' · '.join('[%d] %s' % (i, ('<a href="%s">%s</a>' % (e_(u), e_(t))) if u else e_(t)) for i, (t, u) in enumerate(NOTE, 1)) + '</p>'
+    return h
+
+
 def altri_dati(c, rif):
     m = dati_mappa(c['ipa'])
     if not m: return ''
