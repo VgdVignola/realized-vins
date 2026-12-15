@@ -14669,6 +14669,10 @@ class Gestore(SimpleHTTPRequestHandler):
             import quadro_comuni as QC
             corpo = QC.pagina().encode('utf-8'); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.send_header('Content-Length', str(len(corpo))); self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(corpo); return
+        if p.path == '/priorita-comuni':                   # v2.26.0: Comuni per giorni dalla scadenza (luce e gas), colonne ordinabili con un clic
+            import quadro_comuni as QC
+            corpo = QC.pagina_priorita().encode('utf-8'); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.send_header('Content-Length', str(len(corpo))); self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(corpo); return
         if p.path.startswith('/scheda/'):                  # scheda dinamica del Comune (schermo; ?stampa=1 = versione A4 a colori)
             import scheda_comune as SCH
             ipa = re.sub(r'[^a-z0-9_]', '', p.path[len('/scheda/'):]); q = dict(urllib.parse.parse_qsl(p.query))
@@ -14692,6 +14696,14 @@ class Gestore(SimpleHTTPRequestHandler):
                 self.send_header('Content-Length', str(len(dati_))); self.end_headers(); self.wfile.write(dati_); return
             cat_ = uno('cat', 'elettrica'); cat_ = cat_ if cat_ in ('elettrica', 'gas') else 'elettrica'
             return self.invia({'creato': QC.quadro().get('creato'), 'righe': QC.righe_scadenze(cat_, uno('regione'), uno('prov'))})
+        if p.path in ('/api/priorita-comuni', '/api/priorita-comuni.xlsx'):   # v2.26.0: priorità di contatto (quadro_comuni.py)
+            import quadro_comuni as QC
+            if p.path.endswith('.xlsx'):
+                dati_ = QC.xlsx_priorita(uno('regione'), uno('prov')); nome = time.strftime('%Y-%m-%d') + '_vins_priorita-comuni' + ''.join('_' + re.sub(r'[^A-Za-z]+', '-', uno(k)) for k in ('regione', 'prov') if uno(k)) + '.xlsx'
+                self.send_response(200); self.send_header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+                self.send_header('Content-Disposition', "attachment; filename*=UTF-8''" + urllib.parse.quote(nome))
+                self.send_header('Content-Length', str(len(dati_))); self.end_headers(); self.wfile.write(dati_); return
+            return self.invia({'creato': QC.quadro().get('creato'), 'righe': QC.righe_priorita(uno('cat'), uno('regione'), uno('prov'))})
         if p.path == '/api/estrazione/controllo':
             import monitor_estrazione as ME
             return self.invia(ME.controllo(d))
