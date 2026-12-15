@@ -14706,7 +14706,7 @@ class Gestore(SimpleHTTPRequestHandler):
         if p.path in ('/api/priorita-comuni', '/api/priorita-comuni.xlsx'):   # v2.26.0: priorità di contatto (quadro_comuni.py)
             import quadro_comuni as QC
             if p.path.endswith('.xlsx'):
-                dati_ = QC.xlsx_priorita(uno('regione'), uno('prov')); nome = time.strftime('%Y-%m-%d') + '_vins_priorita-comuni' + ''.join('_' + re.sub(r'[^A-Za-z]+', '-', uno(k)) for k in ('regione', 'prov') if uno(k)) + '.xlsx'
+                dati_ = QC.xlsx_priorita(uno('regione'), uno('prov')); nome = time.strftime('%Y-%m-%d') + '_vins_priorita-comuni' + ''.join('_' + re.sub(r'[^A-Za-z]+', '-', uno(k))[:60] for k in ('regione', 'prov') if uno(k)) + '.xlsx'
                 self.send_response(200); self.send_header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
                 self.send_header('Content-Disposition', "attachment; filename*=UTF-8''" + urllib.parse.quote(nome))
                 self.send_header('Content-Length', str(len(dati_))); self.end_headers(); self.wfile.write(dati_); return
