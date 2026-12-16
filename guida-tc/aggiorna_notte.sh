@@ -67,6 +67,7 @@ timeout -k 1m 3h python3 rotazione.py                                           
 esegui giri 5h python3 giro_fonti.py auto
 esegui ricette 150m python3 ricette_comuni.py        # v2.17.0: ricette per i Comuni senza scadenza (rete lenta max 2 ore, poi atti già in archivio)
 esegui quadro  30m python3 quadro_comuni.py           # v2.16.0: aggregatori, abitanti ISTAT, €/abitante, contratti e convenzioni con le date (scheda, mappa, elenco scadenze)
+esegui schede  40m python3 schede_xlsx.py salva       # v2.30.0: Excel unico delle schede dei Comuni (dati/schede-xlsx/, uno al giorno + ULTIMO)
 esegui brain   1h python3 brain_indice.py            # indice di ricerca del second brain per il bot
 esegui stato   20m python3 stato_aggiornamenti.py
 # riavvio del 9903 solo se stava girando, per caricare i dati nuovi
