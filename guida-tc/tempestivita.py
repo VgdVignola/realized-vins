@@ -11,7 +11,7 @@ Colori (Vincenzo, 16/12/2026): fino a 0 giorni verde, da 1 a 30 giallo, oltre 30
 
 Uso:
   python3 tempestivita.py sito <ipa>                     legge il sito di un Comune
-  python3 tempestivita.py siti [--max 200] [--regione R] [--provincia NA] mai letti o letti da oltre 30 giorni: prima Campania, Basilicata, Calabria, Puglia, poi le altre (sentinella, ogni 3 ore)
+  python3 tempestivita.py siti [--max 200] [--regione R] [--provincia NA] [--giorni 30] mai letti o letti da oltre 30 giorni: prima Campania, Basilicata, Calabria, Puglia, poi le altre (sentinella, ogni 3 ore)
   python3 tempestivita.py aggiorna [--tutti]             file PCC-MEF (tempi e debito scaduto): scarica solo i periodi nuovi (sentinella, ogni giorno)
   python3 tempestivita.py importa <file.xlsx> [url]      file PCC-MEF scaricato a mano (se il sito RGS rifiuta i programmi)
   python3 tempestivita.py vedi <ipa>                     quello che la scheda mostrerà per il Comune
@@ -331,7 +331,7 @@ def _indicatore(ipa_, TP=None):
     if pag or up:
         return {'stato': 'pubblicato', 'valore': None, 'colore': 'grigio', 'aggiornato': (S.get('letto') or (TP or {}).get('letto') or '')[:10],
                 'periodo': up.get('periodo') or '', 'fonte': 'sito del Comune', 'url': up.get('url') or (pag[0].get('url') if pag else '') or S.get('url') or '',
-                'testo': 'pubblicato sul sito del Comune: valore da leggere', 'mef': M}
+                'testo': 'n/d', 'motivo': 'pubblicato sul sito del Comune ma non leggibile in automatico (es. scansione)', 'mef': M}   # «n/d»: Vincenzo 16/12/2026, niente OCR
     if S: motivo = {'sito del Comune non noto': 'sito del Comune non noto', 'sito del Comune non raggiungibile': 'sito del Comune non raggiungibile il ' + _data(S.get('letto'))}.get(
         S.get('esito'), 'non trovato sul sito del Comune il ' + _data(S.get('letto')))
     elif TP: motivo = 'non trovato nella sezione Pagamenti del sito del Comune (letta il ' + _data(TP.get('letto')) + ')'
@@ -348,7 +348,7 @@ def html_riga(ind, esc=html.escape):
         corpo = (f'{lnk(esc(ind["testo"]))} <span>({esc(ind["giudizio"])})</span> · riferito a: <b>{esc(ind["periodo"])}</b>'
                  + (f' · letto il {_data(ind["aggiornato"])}' if ind.get('aggiornato') else '') + ' · fonte: sito del Comune')
     elif ind['stato'] == 'pubblicato':
-        corpo = lnk('pubblicato sul sito del Comune') + ' · valore da leggere sul documento' + (f' · ultimo periodo pubblicato: <b>{esc(ind["periodo"])}</b>' if ind.get('periodo') else '')
+        corpo = lnk('n/d') + ' <span style="font-size:.9em">(pubblicato sul sito del Comune, non leggibile in automatico: apri il documento)</span>' + (f' · ultimo periodo pubblicato: <b>{esc(ind["periodo"])}</b>' if ind.get('periodo') else '')
     else: corpo = '<b>dato non presente</b> <span style="font-size:.9em">(' + esc(ind.get('motivo') or '') + ')</span>'
     m = ind.get('mef')
     if m: corpo += (f'<br><span style="font-size:.88em">Confronto MEF (Piattaforma Crediti Commerciali): ritardo <a href="{esc(m["url"])}" target="_blank" '
@@ -365,7 +365,7 @@ def tg_riga(ind, esc=html.escape):
     lnk = lambda t: f'<a href="{u}">{t}</a>' if u else t
     if ind['stato'] == 'sito':
         s = f'{em} Tempestività pagamenti: <b>{lnk(esc(ind["testo"]))}</b> ({esc(ind["giudizio"])})\n   riferito a: {esc(ind["periodo"])}' + (f' · letto il {_data(ind["aggiornato"])}' if ind.get('aggiornato') else '') + ' · sito del Comune'
-    elif ind['stato'] == 'pubblicato': s = f'{em} Tempestività pagamenti: {lnk("pubblicata sul sito del Comune")} (valore da leggere' + (f', ultimo periodo: {esc(ind["periodo"])}' if ind.get('periodo') else '') + ')'
+    elif ind['stato'] == 'pubblicato': s = f'{em} Tempestività pagamenti: <b>{lnk("n/d")}</b> (pubblicato sul sito del Comune, non leggibile in automatico' + (f'; ultimo periodo: {esc(ind["periodo"])}' if ind.get('periodo') else '') + ')'
     else: s = f'{em} Tempestività pagamenti: <b>dato non presente</b> ({esc(ind.get("motivo") or "")})'
     m = ind.get('mef')
     if m: s += f'\n   confronto MEF: ritardo <a href="{esc(m["url"])}">{esc(m["testo"])}</a> ({esc(m["periodo"])})'
@@ -391,7 +391,7 @@ def riga_testo(ind):
     """una riga in testo semplice (WhatsApp, terminale)"""
     em = COLORI[ind.get('colore') or 'grigio'][2]
     if ind['stato'] == 'sito': s = f'{em} {ind["testo"]} · riferito a: {ind["periodo"]} · letto il {_data(ind["aggiornato"])} · fonte {ind["fonte"]} {ind["url"]}'
-    elif ind['stato'] == 'pubblicato': s = f'{em} {ind["testo"]} · {ind["url"]}'
+    elif ind['stato'] == 'pubblicato': s = f'{em} n/d ({ind["motivo"]}) · {ind["url"]}'
     else: s = f'{em} dato non presente ({ind["motivo"]})'
     m = ind.get('mef')
     if m: s += f' · MEF: {m["testo"]} ({m["periodo"]})'
@@ -647,6 +647,7 @@ if __name__ == '__main__':
         r = salva_sito(cerca_sito(c)); print(json.dumps({k: r.get(k) for k in ('esito', 'valore', 'periodo', 'url', 'secondi')}, ensure_ascii=False))
     elif a[0] == 'siti':
         giro_siti(int(a[a.index('--max') + 1]) if '--max' in a else 200, a[a.index('--regione') + 1] if '--regione' in a else '',
+                  giorni=int(a[a.index('--giorni') + 1]) if '--giorni' in a else 30,        # --giorni 0: rilegge anche quelli letti oggi
                   provincia=a[a.index('--provincia') + 1] if '--provincia' in a else '')
     elif a[0] == 'vedi' and len(a) > 1:
         i = indicatore(a[1]); print(json.dumps(i, ensure_ascii=False, indent=1)); print(riga_testo(i))
