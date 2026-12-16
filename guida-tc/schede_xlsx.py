@@ -1,4 +1,4 @@
-"""VinS Realized · EXCEL UNICO delle schede dei Comuni (v2.30.0, 16/12/2026; v2.30.1 data di aggiornamento in testa a ogni foglio e per Comune).
+"""VinS Realized · EXCEL UNICO delle schede dei Comuni (v2.30.0, 16/12/2026; v2.30.1 data di aggiornamento in testa a ogni foglio e per Comune; v2.31.1 dati MEF-PCC).
 
 Decisione di Vincenzo (16/12/2026): un solo Excel con i dati più importanti delle schede (web 9903, PDF, Telegram), con i link alle fonti,
 che SOSTITUISCE recap_xlsx.py, /api/scadenze-comuni.xlsx e /api/priorita-comuni.xlsx (prima erano 4 file che potevano non coincidere).
@@ -123,6 +123,7 @@ def riga_comune(F, ipa, completa=True):
     q = F.Q.get(ipa) or {}; c = F.R.get(ipa) or {}; m = F.M.get(ipa) or {}
     L = q.get('elettrica') or {}; G = q.get('gas') or {}; a = q.get('aggregatore') or {}; sp = q.get('spesa') or {}; b = q.get('benchmark') or {}
     al = q.get('albo') or {}; rup = al.get('rup') or {}; I = F.itp(ipa) if completa else {}; mef = I.get('mef') or {}
+    PC = I.get('pcc') or {}; PG = PC.get('pagamenti') or {}; DB = PC.get('debito') or {}
     sl, gl, fl = _situazione(L); sg, gg_, fg = _situazione(G); cv = L.get('convenzione') or {}
     rischi = ' · '.join('%s (%d, ultimo %s)' % (r.get('tipo'), r.get('n') or 0, (_data(r.get('ultimo')) or '').strftime('%d/%m/%Y') if _data(r.get('ultimo')) else '?') for r in (al.get('rischi') or []))
     agg = {'aderisce': 'aderisce', 'potrebbe': 'potrebbe aderire', 'nessuno': 'nessuno (solo Consip o gare proprie)'}.get(a.get('stato'), MANCA)
@@ -139,6 +140,9 @@ def riga_comune(F, ipa, completa=True):
         'itp_v': I.get('valore'), 'itp_col': I.get('colore') or 'grigio', 'itp_txt': I.get('testo') or 'dato non presente', 'itp_giud': I.get('giudizio') or I.get('motivo') or '',
         'itp_per': I.get('periodo') or '', 'itp_letto': _data(I.get('aggiornato')), 'itp_url': _link(I.get('url')),
         'mef_v': mef.get('valore'), 'mef_per': mef.get('periodo') or '', 'mef_url': _link(mef.get('url')),
+        # v2.31.1: altri dati MEF-PCC (tempestivita.pcc, v2.31.0): tempo medio, quota pagata, debito scaduto, ognuno col link al file RGS
+        'pcc_tm': PG.get('tempoMedio'), 'pcc_rit': PG.get('ritardo'), 'pcc_quota': PG.get('quotaPagata'), 'pcc_per': PG.get('periodo') or '', 'pcc_url': _link(PG.get('url')),
+        'deb': DB.get('importo'), 'deb_al': _data(DB.get('al')), 'deb_nota': DB.get('nota') or '', 'deb_url': _link(DB.get('url')),
         'rischi': rischi or ('nessuno tra %s atti letti' % al.get('nAtti') if al else 'albo non ancora letto'),
         'rup': (rup.get('nome') or '') + ((' · ' + rup['ufficio']) if rup.get('ufficio') else ''),
         'centralino': m.get('centralino') or '', 'pec': c.get('pec') or '', 'sito': _link(c.get('sito')),
@@ -241,8 +245,14 @@ class Scrittore:
             out = []
             for (t, w, fmt), v in zip(colonne, r):
                 if isinstance(v, tuple) and v and v[0] == 'link':
-                    if not v[2]: out.append(v[1] if v[1] not in ('apri', 'scheda', 'PDF') else None); continue
-                    c = self.C(ws, value=v[1]); c.hyperlink = v[2]; c.font = self.blu; out.append(c); continue
+                    if not v[2]:
+                        x = v[1] if v[1] not in ('apri', 'scheda', 'PDF') else None
+                        if fmt and isinstance(x, (int, float, datetime.date)) and not isinstance(x, bool): c = self.C(ws, value=x); c.number_format = fmt; out.append(c)
+                        else: out.append(x)
+                        continue
+                    c = self.C(ws, value=v[1]); c.hyperlink = v[2]; c.font = self.blu
+                    if fmt and isinstance(v[1], (int, float, datetime.date)) and not isinstance(v[1], bool): c.number_format = fmt
+                    out.append(c); continue
                 if isinstance(v, tuple) and v and v[0] == 'fill':
                     c = self.C(ws, value=self._pulito(v[1])); c.fill = self.Fill('solid', fgColor=v[2]); c.font = self.Font(color=SCURO)
                     nf = (v[3] if len(v) > 3 else None) or fmt
@@ -300,7 +310,7 @@ def costruisci(regione='', prov='', prec_data=None, prec=None):
         ('«scaduto»', 'Non abbiamo trovato il rinnovo, non vuol dire che il Comune è senza contratto: può aver rinnovato con un CIG che non vediamo, essere in salvaguardia o il dato è vecchio. Verificare prima di chiamare.'),
         ('Giorni dalla scadenza', 'Positivo = scaduto da tanti giorni; negativo = contratto ancora attivo per tanti giorni.'),
         ('Solidità della data', 'alta = CIG ANAC con data letta o durata (A/B); media = stima o atto d’albo; bassa = stima dalla cadenza dei rinnovi o dalle ricette. Da chiamare contiene solo alta e media.'),
-        ('Tempestività dei pagamenti', 'Dal sito del Comune (fonte principale); a fianco il valore MEF-PCC per confronto. Verde fino a 0 giorni, giallo da 1 a 30, rosso oltre 30, grigio = dato non presente. I due valori possono divergere molto: il MEF conta solo le fatture pagate.'),
+        ('Tempestività dei pagamenti', 'Dal sito del Comune (fonte principale); a fianco i dati MEF-PCC (ritardo, tempo medio di pagamento, quota pagata del dovuto, debito commerciale scaduto e non pagato), ogni numero cliccabile verso il file RGS. Verde fino a 0 giorni, giallo da 1 a 30, rosso oltre 30, grigio = dato non presente. I due valori possono divergere molto: il MEF conta solo le fatture pagate.'),
         ('Vicini', 'Fino a %d Comuni entro %d km in linea d’aria con il contratto luce scaduto o in scadenza entro %d giorni: servono a costruire un giro. I km su strada sono nella scheda.' % (N_VICINI, RAGGIO_KM, ENTRO)),
         ('Novità', 'Cosa è cambiato rispetto al file del %s (fornitore, scadenze, tempestività, rischi, aggregatore).' % (datetime.date.fromisoformat(prec_data).strftime('%d/%m/%Y') if prec_data else 'giorno prima: nessun file precedente, il foglio è vuoto')),
         ('Spesa', 'SIOPE, pagamenti di cassa lordi IVA. € per abitante su abitanti ISTAT; scarto = differenza dalla mediana dei Comuni della stessa fascia nella regione. Riferimento di confronto, non una promessa di risparmio.'),
@@ -334,14 +344,16 @@ def costruisci(regione='', prov='', prec_data=None, prec=None):
            ('Luce: convenzione', 30, None), ('Fine convenzione', 11, D_FMT), ('Solidità della data', 10, None), ('Fonte contratto luce', 10, None), ('Salvaguardia', 8, None),
            ('Gas: situazione', 12, None), ('Gas: scadenza', 11, D_FMT), ('Gas: fornitore', 24, None), ('Soggetto aggregatore', 28, None),
            ('Spesa luce: anno', 7, None), ('Spesa luce €', 12, '#,##0'), ('€ per abitante', 9, '0.00'), ('Scarto dalla mediana %', 9, '0'), ('% su spesa corrente', 9, '0.0'),
-           ('Tempestività (giorni)', 11, '0.00'), ('Tempestività: giudizio', 22, None), ('Tempestività: periodo', 22, None), ('Tempestività: fonte', 10, None), ('MEF (giorni)', 9, '0.00'),
+           ('Tempestività (giorni)', 11, '0.00'), ('Tempestività: giudizio', 22, None), ('Tempestività: periodo', 22, None), ('Tempestività: fonte', 10, None), ('Ritardo MEF (giorni)', 9, '0.00'), ('Tempo medio pagamento MEF (giorni)', 10, '0.0'), ('Quota pagata MEF %', 9, '0.0'),
+           ('Debito scaduto € (MEF)', 13, '#,##0'), ('Data debito', 11, D_FMT),
            ('Rischi dall’albo', 40, None), ('Referente (RUP, da verificare)', 28, None), ('Centralino', 14, None), ('PEC', 28, None), ('Sito', 10, None), ('Scheda', 8, None), ('PDF', 6, None)]
     def riga(r):
         return [r['regione'], r['prov'], r['comune'], r['aggiornato'], r['ipa'], r['abitanti'] or MANCA, r['fascia'], r['punteggio'],
                 sit(r['l_sit']), r['l_gg'], r['l_fine'], r['l_forn'], r['l_tipo'], r['l_conv'], r['l_conv_fine'], r['l_sol'], ('link', 'apri', r['l_link']), r['l_salv'],
                 sit(r['g_sit']), r['g_fine'], r['g_forn'], r['agg'],
                 r['sp_anno'], r['sp_luce'] if r['sp_luce'] is not None else MANCA, r['sp_ab'] if r['sp_ab'] is not None else MANCA, r['sp_scarto'], r['sp_pct'],
-                ('fill', r['itp_v'] if r['itp_v'] is not None else r['itp_txt'], FILL_ITP.get(r['itp_col'], 'F1F5F9'), '0.00'), r['itp_giud'], r['itp_per'], ('link', 'apri', r['itp_url']), r['mef_v'],
+                ('fill', r['itp_v'] if r['itp_v'] is not None else r['itp_txt'], FILL_ITP.get(r['itp_col'], 'F1F5F9'), '0.00'), r['itp_giud'], r['itp_per'], ('link', 'apri', r['itp_url']), ('link', r['mef_v'], r['mef_url'] or r['pcc_url']), ('link', r['pcc_tm'], r['pcc_url']), ('link', r['pcc_quota'], r['pcc_url']),
+                ('link', r['deb'], r['deb_url']), r['deb_al'],
                 r['rischi'], r['rup'] or MANCA, r['centralino'], r['pec'], ('link', 'sito', r['sito']), ('link', 'scheda', r['scheda']), ('link', 'PDF', r['pdf'])]
     W.foglio('Comuni', COL, (riga(r) for r in R), blocca='E2')
 
@@ -369,11 +381,14 @@ def costruisci(regione='', prov='', prec_data=None, prec=None):
     def diff(r):
         return round(r['itp_v'] - r['mef_v'], 2) if r['itp_v'] is not None and r['mef_v'] is not None else None
     W.foglio('Tempestività', [('Regione', 14, None), ('Prov.', 6, None), ('Comune', 24, None), ('Sito del Comune (giorni)', 11, '0.00'), ('Giudizio o motivo', 30, None), ('Periodo', 24, None),
-                              ('Letto il', 11, D_FMT), ('Fonte sito', 9, None), ('MEF-PCC (giorni)', 10, '0.00'), ('Periodo MEF', 30, None), ('Fonte MEF', 9, None),
-                              ('Differenza sito − MEF', 10, '0.00'), ('Valori molto diversi', 10, None)],
+                              ('Letto il', 11, D_FMT), ('Fonte sito', 9, None), ('Ritardo MEF (giorni)', 10, '0.00'), ('Periodo MEF', 30, None), ('Fonte MEF', 9, None),
+                              ('Differenza sito − MEF', 10, '0.00'), ('Valori molto diversi', 10, None),
+                              ('Tempo medio pagamento MEF (giorni)', 11, '0.0'), ('Quota pagata MEF %', 10, '0.0'), ('Periodo pagamenti MEF', 30, None),
+                              ('Debito scaduto € (MEF)', 14, '#,##0'), ('Data debito', 11, D_FMT), ('Nota debito', 26, None)],
              ([r['regione'], r['prov'], r['comune'], ('fill', r['itp_v'] if r['itp_v'] is not None else r['itp_txt'], FILL_ITP.get(r['itp_col'], 'F1F5F9'), '0.00'), r['itp_giud'], r['itp_per'],
-               r['itp_letto'], ('link', 'apri', r['itp_url']), r['mef_v'], r['mef_per'], ('link', 'apri', r['mef_url']), diff(r),
-               'sì: verificare' if diff(r) is not None and abs(diff(r)) > DIVERGE else ''] for r in R), blocca='D2')
+               r['itp_letto'], ('link', 'apri', r['itp_url']), ('link', r['mef_v'], r['mef_url']), r['mef_per'], ('link', 'apri', r['mef_url']), diff(r),
+               'sì: verificare' if diff(r) is not None and abs(diff(r)) > DIVERGE else '',
+               ('link', r['pcc_tm'], r['pcc_url']), ('link', r['pcc_quota'], r['pcc_url']), r['pcc_per'], ('link', r['deb'], r['deb_url']), r['deb_al'], r['deb_nota']] for r in R), blocca='D2')
 
     # ---- Vicini
     V = vicini(R_all, R); fasi.append(('vicini', time.time() - t0))
