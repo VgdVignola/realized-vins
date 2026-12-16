@@ -15,6 +15,13 @@ def testo(ipa):
     bc = c.get('buonComune') or {}; p = bc.get('punteggio') or 0; em, et = semaforo(p); it = lambda x: str(x).replace('.', ',')
     ab = ('{:,}'.format(c['abitanti'])).replace(',', '.'); nome_, prov_ = e(c['nome']), e(c['provincia'])
     R = [f'🏛 <b>{nome_}</b> ({prov_}) · {ab} abitanti', f'{em} Punteggio <b>{round(p)}</b> — {et}']
+    # v2.28.0 — indicatore di tempestività dei pagamenti, con periodo e data dei dati (o «non disponibile»)
+    I = d.get('ITP') or {'stato': 'nd', 'motivo': 'non calcolato'}
+    if I['stato'] in ('pcc', 'sito'):
+        R.append('⏱ Tempestività pagamenti: <b>' + e(I['testo']) + '</b>\n   ' + e(I['periodo']) + ((' · dati al ' + e(SC.it(I['aggiornato']))) if I.get('aggiornato') else '')
+                 + ' · fonte ' + ('<a href="' + e(I['url'], quote=True) + '">' + e(I['fonte']) + '</a>' if I.get('url') else e(I['fonte'])))
+    elif I['stato'] == 'pubblicato': R.append('⏱ Tempestività pagamenti: <a href="' + e(I['url'], quote=True) + '">pubblicata sul sito del Comune</a> (valore da leggere)')
+    else: R.append('⏱ Tempestività pagamenti: <b>non disponibile</b> (' + e(I.get('motivo') or '') + ')')
     # ultima spesa SIOPE
     s26 = d['sp26']; mesi = ['', 'gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic']
     riga = '⚡ Ultima spesa SIOPE: '

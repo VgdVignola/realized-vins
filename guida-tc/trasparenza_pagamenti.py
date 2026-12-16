@@ -4,6 +4,7 @@ indicatore di tempestività, elenco debiti/pagamenti), scarica i file pubblicati
 sul disco Crucial X9 e cerca le righe che riguardano l'energia elettrica (fornitori, «energia elettrica», «utenze», POD).
 Uso: python3 trasparenza_pagamenti.py <file-json-con-elenco-comuni> <cartella-base-crucial>"""
 import json, os, re, sys, html, time, datetime, subprocess, urllib.request, urllib.parse, ssl, zipfile, io
+import tempestivita as TEMP
 
 QUI = os.path.dirname(os.path.abspath(__file__)); DATI = os.path.join(QUI, 'dati')
 UA = 'Mozilla/5.0 (Macintosh) VinS-Realized/1.0 (lettura pagine pubbliche istituzionali)'
@@ -75,7 +76,7 @@ def comune(c, base):
             elif re.search(PAGAM, l + ' ' + t, re.I) and (ext == dom or re.search(TRASP, l, re.I)): coda.insert(0, (l, t))
         time.sleep(0.3)
     # 2) scarica i documenti e cerca le righe sull'energia
-    righe, scaricati = [], []
+    righe, scaricati, itp = [], [], []
     for l, t, da in list(dict.fromkeys(docs))[:40]:
         b, fin, ct = get(l, binario=True)
         if not b: continue
@@ -83,10 +84,15 @@ def comune(c, base):
         totale += len(b)
         if totale > 60_000_000: break      # tetto per Comune: 60 MB
         p = os.path.join(cart, nome); open(p, 'wb').write(b); scaricati.append({'file': nome, 'url': fin, 'titolo': t, 'pagina': da})
-        for r in testo_file(p).splitlines():
+        tx = testo_file(p)
+        if re.search(r'tempestiv', f'{t} {nome} {fin}', re.I):          # v2.28.0: valore dell'indicatore di tempestività
+            v_, per_ = TEMP.da_testo(tx)
+            if v_ is not None: itp.append({'valore': v_, 'periodo': per_ or t[:60], 'url': fin, 'file': nome})
+        for r in tx.splitlines():
             if ENERGIA.search(r) and len(r.strip()) > 8: righe.append({'riga': re.sub(r'\s+', ' ', r).strip()[:300], 'file': nome, 'url': fin})
     out = {'comune': e['nome'], 'ipa': e['ipa'], 'letto': datetime.datetime.now().isoformat(timespec='minutes'), 'pagine': trovate[:40],
            'documenti': scaricati, 'righeEnergia': righe[:400], 'cartella': cart,
+           'tempestivita': max(itp, key=lambda x: (re.findall(r'20\d\d', x['periodo'] + ' ' + x['file']) or ['0'])[-1]) if itp else None,
            'note': ([] if trovate else ['⚠ Sito non raggiungibile']) + ([] if docs else ['ℹ Nessun file sui pagamenti trovato automaticamente: la sezione può essere su un portale esterno o in pagine dinamiche; aprire Amministrazione trasparente › Pagamenti dell’amministrazione a mano.']),
            'avviso': 'Estratto automatico da documenti pubblici del Comune: da verificare.'}
     json.dump(out, open(os.path.join(cart, 'riepilogo.json'), 'w'), ensure_ascii=False, indent=1)
