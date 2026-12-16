@@ -8,6 +8,10 @@ Un campo del modello può essere:
   - una espressione regolare con un gruppo:  "Potenza impegnata\\s+([\\d,]+)\\s*kW"
   - oppure, più semplice:  {"dopo": "Potenza impegnata", "tipo": "numero"}   (tipi: numero, data, pod, piva, email, testo)
   - un campo che finisce con _2 si aggiunge in coda al campo senza _2 (es. indirizzo su due righe).
+  - un campo 'fornitore' (modelli generici, es. copia della fattura elettronica) sostituisce il fornitore scritto nel modello.
+Chiave facoltativa del modello 'dividi_per_pod': regola della riga dove comincia ogni utenza, per i PDF con tanti POD
+(es. Audax, Cip Lombardia, Unica per tanti siti): ogni utenza diventa una riga a sé (estrai_tutti).
+Se più modelli riconoscono la stessa fattura vince quello che trova più campi principali.
 Il testo si legge con pdftotext -layout (pacchetto poppler-utils); se manca si usa PyMuPDF (meno preciso con le colonne).
 Uso da riga di comando, per prova:  python3 fatture_estrai.py file1.pdf [file2.pdf ...]"""
 import glob, hashlib, json, os, re, shutil, subprocess, sys, time
@@ -83,12 +87,49 @@ def regex_campo(spec):
     return None
 
 
+CAMPI_PUNTEGGIO = ('pod', 'numero_fattura', 'data_fattura', 'cliente', 'potenza_impegnata', 'consumo_annuo', 'tensione', 'indirizzo_fornitura')
+
+
 def riconosci(testo, M):
+    """il modello che riconosce la fattura; se più modelli la riconoscono (es. bolletta 2026 e bolletta 2023 dello stesso fornitore,
+    oppure la copia della fattura elettronica) vince quello che trova più campi principali (a parità, il primo come prima)"""
+    trovati = []
     for m in M.values():
         try:
-            if all(re.search(x, testo) for x in m['riconosci']): return m
+            if all(re.search(x, testo) for x in m['riconosci']): trovati.append(m)
         except re.error: continue
-    return None
+    if len(trovati) <= 1: return trovati[0] if trovati else None
+    punti = lambda m: sum(1 for k, v in applica_campi(testo, m)[0].items() if v and k in CAMPI_PUNTEGGIO)
+    return max(trovati, key=punti)
+
+
+def dividi_per_pod(t, m):
+    """fatture con più POD nello stesso PDF: il modello indica con 'dividi_per_pod' la riga dove comincia ogni POD.
+    Ogni parte è il testo di quel POD seguito dalla prima pagina (numero, data, cliente valgono per tutti)."""
+    rx = m.get('dividi_per_pod')
+    if isinstance(rx, dict): rx = rx.get('inizio')
+    if not rx: return [t]
+    try: pos = [g.start() for g in re.finditer(rx, t, re.M)]
+    except re.error: return [t]
+    if len(pos) < 2: return [t]
+    testa = t[:pos[0]]
+    return [t[a:b] + '\n' + testa for a, b in zip(pos, pos[1:] + [len(t)])]
+
+
+def estrai_tutti(t, M, imp, modello=None):
+    """come estrai_testo, ma ritorna una lista: un elemento per ogni POD della fattura (di solito uno solo)"""
+    m = modello or riconosci(t, M)
+    parti = dividi_per_pod(t, m) if m and t.strip() else [t]
+    if len(parti) == 1: return [estrai_testo(t, M, imp, modello=m)]
+    R, visti = [], set()
+    for p in parti:
+        d = estrai_testo(p, M, imp, modello=m)
+        if d.get('pod') and d['pod'] in visti: continue
+        visti.add(d.get('pod')); R.append(d)
+    for i, d in enumerate(R, 1):
+        d['parte'], d['parti'] = i, len(R)
+        d['note'].insert(0, f'fattura con {len(R)} POD: questo è il {i}°')
+    return R
 
 
 # ---------- lettura ----------
@@ -123,7 +164,7 @@ def indirizzo(s):
     """'VIA ROMA,SN - 00100, ESEMPIO (RM)' -> toponimo VIA, via ROMA, civico SN, citta Esempio, cap 00100, prov RM"""
     r = dict(toponimo='', via='', civico='', citta='', cap='', prov='')
     if not s: return r
-    s = ' '.join(str(s).split())
+    s = re.sub(r'\b99999\b', 'SNC', ' '.join(str(s).split()))     # alcuni fornitori scrivono 99999 al posto di «senza numero civico»
     m = re.search(r'\b(\d{5})\b', s)
     if m:
         r['cap'] = m.group(1); prima, dopo = s[:m.start()], s[m.end():].strip(' ,-')
@@ -139,6 +180,15 @@ def indirizzo(s):
     if t: r['toponimo'] = t.group(1).upper(); prima = prima[t.end():]
     r['via'] = prima.strip().upper()
     return r
+
+
+def data_iso(s):
+    """'12/10/2026', '03.10.2025', '30-06-2026', '2025-07-03' -> '2026-10-12' ('' se non si capisce)"""
+    s = str(s or '')
+    g = re.search(r'\b(\d{4})-(\d{2})-(\d{2})\b', s)
+    if g: return f'{g.group(1)}-{g.group(2)}-{g.group(3)}'
+    g = re.search(r'\b(\d{2})[/.-](\d{2})[/.-](\d{4})\b', s)
+    return f'{g.group(3)}-{g.group(2)}-{g.group(1)}' if g else ''
 
 
 def classe(kw, tensione, tipologia, imp):
@@ -179,11 +229,16 @@ def estrai_testo(t, M, imp, modello=None):
                       'pods_nel_file': sorted(set(re.findall(r'IT\d{3}E\d{8}', t)))}
     d, err = applica_campi(t, m)
     note, ver = list(err), set()
-    d.update(modello=m['_nome'] if '_nome' in m else m.get('fornitore'), modello_versione=m.get('versione', 1), fornitore=m['fornitore'])
+    # il fornitore è quello del modello; un modello generico (copia della fattura elettronica) può leggerlo dal testo con il campo 'fornitore'
+    d.update(modello=m['_nome'] if '_nome' in m else m.get('fornitore'), modello_versione=m.get('versione', 1), fornitore=d.get('fornitore') or m['fornitore'])
     d['pods_nel_file'] = sorted(set(re.findall(r'IT\d{3}E\d{8}', t)))
     if len(d['pods_nel_file']) > 1: note.append('più POD nel file: ' + ', '.join(d['pods_nel_file']))
     d['kw_imp'] = num(d.get('potenza_impegnata')); d['kw_disp'] = num(d.get('potenza_disponibile'))
-    d['tensione'] = int(num(d['tensione'])) if num(d.get('tensione')) else None
+    tens_testo = d.get('tensione') or ''
+    d['tensione'] = int(num(tens_testo)) if num(tens_testo) else None
+    if d['tensione'] is None and tens_testo:     # «Bassa tensione Trifase», «Monofase», «Media tensione»: si usa il valore tipico
+        for rx, v in ((r'media', 15000), (r'trifase', 380), (r'monofase', 220)):
+            if re.search(rx, tens_testo, re.I): d['tensione'] = v; note.append(f'tensione {v} V dedotta da «{tens_testo.strip()}»'); break
     if d['kw_disp'] is None and d['kw_imp'] is not None:
         if d['kw_imp'] <= imp['soglia_kw_bt']:
             d['kw_disp'] = round(d['kw_imp'] * (1 + imp['pot_disp_percento'] / 100), 2)
@@ -201,6 +256,9 @@ def estrai_testo(t, M, imp, modello=None):
     if d['kwh'] is not None: d['kwh'] = int(round(d['kwh']))
     d['analisi'] = A = estrai_analisi(t, m)
     note += A.pop('_errori', [])
+    fa = A.get('fasce_annue') or []
+    if d['kwh'] is None and len(fa) == 3 and all(x is not None for x in fa):     # fattura che dà il consumo annuo solo per fasce
+        d['kwh'] = int(round(sum(fa))); note.append('consumo annuo = somma F1+F2+F3 del consumo annuo in fattura')
     mens = A.get('mensile') or {}
     if mens:     # tabella mese per mese: somma F1+F2+F3 degli ultimi 12 mesi
         ult = sorted(mens)[-12:]
@@ -222,11 +280,12 @@ def estrai_testo(t, M, imp, modello=None):
     if d['kw_imp'] and d['kw_imp'] > imp['soglia_kw_bt'] and d['classe'] != 'MEDIA TENSIONE':
         ver.add('classe'); note.append(f"oltre {imp['soglia_kw_bt']} kW in bassa tensione: classe da confermare")
     d['iva'] = int(num(d['iva'])) if num(d.get('iva')) else None
+    if not d.get('piva_cliente') and d.get('cf_cliente'):     # molti Comuni hanno solo il codice fiscale (numerico, 11 cifre)
+        d['piva_cliente'] = d['cf_cliente']; ver.add('piva_cliente'); note.append('P.IVA del Comune non in fattura: usato il codice fiscale')
     d['comune'] = nome_comune(d.get('cliente'))
     d.update(indirizzo(d.get('indirizzo_fornitura')))
     if not d['citta'] and d['comune']: d['citta'] = d['comune']; note.append('città presa dal nome del Comune')
-    g = re.search(r'(\d{2})/(\d{2})/(\d{4})', d.get('data_fattura') or '')
-    d['data_iso'] = f'{g.group(3)}-{g.group(2)}-{g.group(1)}' if g else ''
+    d['data_iso'] = data_iso(d.get('data_fattura'))
     for k, et in (('pod', 'POD'), ('kwh', 'consumo annuo'), ('kw_imp', 'potenza impegnata'), ('tensione', 'tensione'),
                   ('numero_fattura', 'numero fattura'), ('data_iso', 'data fattura'), ('comune', 'Comune'), ('piva_cliente', 'P.IVA del Comune')):
         if d.get(k) in (None, ''): ver.add(k); note.append(f'manca {et}')
@@ -357,7 +416,7 @@ def cartella_archivio(d):
 if __name__ == '__main__':
     cart = cartella_fatture(); M = modelli(cart); imp = impostazioni(cart); t0 = time.time()
     for f in sys.argv[1:]:
-        d = estrai_testo(testo_pdf(f), M, imp)
+      for d in estrai_tutti(testo_pdf(f), M, imp):
         print(f"{d['stato']:6} {os.path.basename(f)[:40]:40} {d.get('comune','')[:14]:14} {d.get('pod')} kWh={d.get('kwh')} kW={d.get('kw_imp')}/{d.get('kw_disp')} "
               f"{d.get('tensione')}V {d.get('classe')} IVA={d.get('iva')} | {'; '.join(d['note'])}")
     n = len(sys.argv) - 1

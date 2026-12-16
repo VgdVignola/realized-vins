@@ -1,0 +1,31 @@
+{
+  "fornitore": "Enel Energia S.p.A.",
+  "variante": "bolletta sintetica 2023 (salvaguardia)",
+  "versione": 1,
+  "riconosci": [
+    "Enel Energia S\\.p\\.A\\.",
+    "15844561009",
+    "Potenza contrattualmente impegnata"
+  ],
+  "note": "Bolletta Enel del 2023: potenza «contrattualmente impegnata», consumo annuo in una tabella F1 F2 F3 Totale consumo. Se più modelli Enel riconoscono la fattura, vince quello che trova più campi.",
+  "campi": {
+    "numero_fattura": "fattura elettronica n\\.\\s*(\\d+)",
+    "data_fattura": "fattura elettronica n\\.\\s*\\d+\\s+del\\s+(\\d{2}/\\d{2}/\\d{4})",
+    "cliente": "Gentile\\s+(.+?),",
+    "piva_cliente": "Codice Fiscale\\s+Partita IVA\\s+N° Cliente\\s+Codice POD\\s*\\n\\s*\\d+\\s+(\\d{11})",
+    "pod": "Codice Fiscale\\s+Partita IVA\\s+N° Cliente\\s+Codice POD\\s*\\n\\s*\\d+\\s+\\d+\\s+\\d+\\s+(IT\\d{3}E\\d{8})",
+    "indirizzo_fornitura": "La fornitura di energia elettrica è in:[^\\n]*\\n\\s*(.+?)(?:\\s{2,}|$)",
+    "potenza_impegnata": "Potenza contrattualmente impegnata:\\s*([\\d,]+)\\s*kW",
+    "potenza_disponibile": "Potenza disponibile:\\s*([\\d,]+)\\s*kW",
+    "tipologia": "Tipologia cliente:\\s*(.+?)(?:\\s{2,}|$)",
+    "tensione": "Tensione di fornitura:\\s*(\\d+)\\s*V",
+    "consumo_annuo": "Consumo annuo[\\s\\S]{0,400}?Totale consumo[^\\n]*\\n\\s*[\\d\\.]+ kWh\\s+[\\d\\.]+ kWh\\s+[\\d\\.]+ kWh\\s+([\\d\\.]+) kWh",
+    "iva": "\\s(\\d{2}),00\\s+Scissione dei pagamenti"
+  },
+  "analisi": {
+    "fasce_annue": "Consumo annuo[\\s\\S]{0,400}?Totale consumo[^\\n]*\\n\\s*([\\d\\.]+) kWh\\s+([\\d\\.]+) kWh\\s+([\\d\\.]+) kWh",
+    "kwh_periodo": "Consumo rilevato \\(dal[\\s\\S]{0,300}?Totale energia\\s*\\n.*?([\\d\\.]+) kWh\\s*$",
+    "periodo_fattura": "Periodo:\\s*(\\w{3}\\. \\d{4})",
+    "prezzo_medio_vendita": "vendita di energia elettrica\\s+([\\d,]+)\\s*€/kWh"
+  }
+}

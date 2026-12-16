@@ -1,0 +1,32 @@
+{
+  "fornitore": "Audax Energia S.r.l.",
+  "variante": "bolletta mensile 2024 (una o più utenze nello stesso PDF)",
+  "versione": 1,
+  "riconosci": [
+    "AUDAX ENERGIA SRL",
+    "10027190015",
+    "DATI CONTRATTO"
+  ],
+  "dividi_per_pod": "^\\s*DATI CONTRATTO\\s*$",
+  "note": "Una bolletta può contenere molte utenze (fino a 73 POD): ogni utenza comincia con il riquadro «DATI CONTRATTO» e diventa una riga a sé. I dati sono in tabella (etichetta sopra, valore sotto). Il consumo annuo è solo per fasce (F1=… F2=… F3=…): il totale è la somma. La potenza massima mese per mese è nella riga P* dello storico consumi.",
+  "campi": {
+    "numero_fattura": "Bolletta n\\.\\s*(\\S+)\\s+del",
+    "data_fattura": "Bolletta n\\.\\s*\\S+\\s+del\\s+(\\d{2}/\\d{2}/\\d{4})",
+    "cliente": "^\\s*(\\S.*?)\\s+IT\\d{3}E\\d{8}\\s{2,}\\S",
+    "piva_cliente": "Partita Iva[^\\n]*\\n\\s*(\\d{11})",
+    "cf_cliente": "Codice Fiscale\\s+Indirizzo[^\\n]*\\n(?:[^\\n]*\\n)?\\s*(\\d{11})",
+    "pod": "^\\s*\\S.*?\\s+(IT\\d{3}E\\d{8})\\s{2,}\\S",
+    "tariffa": "^\\s*\\S.*?\\s+IT\\d{3}E\\d{8}\\s{2,}(\\S+)",
+    "indirizzo_fornitura": "Indirizzo della fornitura[^\\n]*\\n\\s+(\\S.+?)(?:\\s{2,}|$)",
+    "indirizzo_fornitura_2": "Indirizzo della fornitura[^\\n]*\\n[^\\n]*\\n\\s*\\d{11}\\s+(\\d{5}\\s.+?)(?:\\s{2,}|$)",
+    "potenza_impegnata": "Potenza impegnata[^\\n]*\\n\\s*\\S+ del \\d{2}/\\d{2}/\\d{2}\\s+([\\d,]+)",
+    "tensione": "Tensione nominale[^\\n]*\\n(?:[^\\n]*\\n)?\\s*\\d{2}/\\d{2}/\\d{2}\\s+(\\d[\\d\\.]{2,6})(?!\\d)",
+    "tipologia": "Tipologia Cliente[^\\n]*\\n\\s*\\d{11}\\s+(.+?)(?:\\s{2,}|$)",
+    "periodo_consumo_annuo": "(Dal \\d{2}/\\d{2}/\\d{2} al \\d{2}/\\d{2}/\\d{2}) - Consumo",
+    "iva": "Totale IVA al (\\d+)%"
+  },
+  "analisi": {
+    "fasce_annue": "(?:Consumo Annuo|Annuo \\(kWh\\))[\\s\\S]{0,400}?F1=([\\d\\.,]+)\\s+F2=([\\d\\.,]+)[\\s\\S]{0,300}?F3=([\\d\\.,]+)",
+    "potenza_lista": "^\\s*P\\*\\s+(.+)$"
+  }
+}

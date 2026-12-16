@@ -1,0 +1,24 @@
+{
+  "fornitore": "Cip Energia S.r.l.",
+  "variante": "fattura PA a righe (senza riquadro POD) 2026",
+  "versione": 1,
+  "riconosci": [
+    "CIP ENERGIA S\\.R\\.L\\.",
+    "09328470159",
+    "Riepilogo Iva"
+  ],
+  "note": "Questa fattura è solo l'elenco delle voci: non riporta il POD, l'indirizzo di fornitura, la tensione e il consumo annuo. La riga resta rossa finché il POD non si scrive a mano (o si carica la bolletta con il dettaglio). Il consumo del mese è la quantità della riga «Modulazione Energia» o «Energia F1/F2/F3».",
+  "campi": {
+    "numero_fattura": "fattura\\s+(\\S+)\\s+del\\s+\\d{2}-\\d{2}-\\d{4}",
+    "data_fattura": "fattura\\s+\\S+\\s+del\\s+(\\d{2}-\\d{2}-\\d{4})",
+    "cliente": "Spett\\.le\\s*\\n.*?\\s{2,}(COMUNE DI .+?)\\s*$",
+    "piva_cliente": "^Codice.*?P\\.Iva\\s+(\\d{11})",
+    "cf_cliente": "^Codice.*?C\\.F\\.\\s+(\\d{11})",
+    "pod": "\\b(IT\\d{3}E\\d{8})\\b",
+    "potenza_impegnata": "Quota potenza\\s+kW\\s+([\\d\\.,]+)",
+    "iva": "Riepilogo Iva[\\s\\S]{0,200}?^\\s+(\\d+)\\s+[\\d\\.]+,\\d{2}\\s+[\\d\\.]+,\\d{2}\\s+S\\b"
+  },
+  "analisi": {
+    "kwh_periodo": "Energia F0\\s+kWh\\s+([\\d\\.]+),00"
+  }
+}

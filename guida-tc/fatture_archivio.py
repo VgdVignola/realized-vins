@@ -71,33 +71,57 @@ def elabora_file(cart, percorso_raw, nome_originale, lid, M=None, imp=None):
         if sha in I:
             voce = {'sha': sha, 'nome_originale': nome_originale, 'esito': 'doppione', 'stato': 'rosso', 'raw': os.path.relpath(percorso_raw, cart),
                     'note': [f"file già caricato il {I[sha].get('caricato', '')} (lotto {I[sha].get('lotto', '')})"], 'dati': I[sha]['dati']}
+            elenco = [voce]
         else:
             testo = FE.testo_pdf(percorso_raw)
-            d = FE.estrai_testo(testo, M, imp)
-            gemella = next((v for v in I.values() if d.get('pod') and v['dati'].get('pod') == d.get('pod')
-                            and v['dati'].get('numero_fattura') and v['dati'].get('numero_fattura') == d.get('numero_fattura')), None)
-            if gemella:
-                voce = {'sha': sha, 'nome_originale': nome_originale, 'esito': 'doppione', 'stato': 'rosso', 'dati': d, 'raw': os.path.relpath(percorso_raw, cart),
-                        'note': [f"stessa fattura ({d.get('numero_fattura')}, POD {d.get('pod')}) già in archivio come {gemella.get('nome_archivio')}"]}
-            else:
-                if d.get('fornitore') and d.get('pod'):
-                    dest_dir = os.path.join(P['archivio'], FE.cartella_archivio(d)); nome = FE.nome_archivio(d)
+            parti = FE.estrai_tutti(testo, M, imp)     # una voce per POD: di solito una sola, tante se il PDF ha più utenze
+            elenco, dest = [], None
+            for i, d in enumerate(parti):
+                k = chiave_parte(sha, i)
+                gemella = next((v for v in I.values() if d.get('pod') and v['dati'].get('pod') == d.get('pod')
+                                and v['dati'].get('numero_fattura') and v['dati'].get('numero_fattura') == d.get('numero_fattura')), None)
+                if gemella:
+                    voce = {'sha': k, 'nome_originale': nome_originale, 'esito': 'doppione', 'stato': 'rosso', 'dati': d, 'raw': os.path.relpath(percorso_raw, cart),
+                            'note': [f"stessa fattura ({d.get('numero_fattura')}, POD {d.get('pod')}) già in archivio come {gemella.get('nome_archivio')}"]}
                 else:
-                    dest_dir = os.path.join(P['archivio'], '_da_classificare'); nome = os.path.basename(percorso_raw)
-                os.makedirs(dest_dir, exist_ok=True)
-                dest = _nome_libero(os.path.join(dest_dir, nome)); shutil.copy2(percorso_raw, dest)
-                voce = {'sha': sha, 'nome_originale': nome_originale, 'raw': os.path.relpath(percorso_raw, cart),
-                        'archivio': os.path.relpath(dest, cart), 'nome_archivio': os.path.basename(dest), 'lotto': lid,
-                        'caricato': time.strftime('%Y-%m-%d %H:%M'), 'stato': d['stato'], 'note': d['note'], 'dati': d,
-                        'esito': 'riconosciuta' if d.get('fornitore') else 'non riconosciuta'}
-                I[sha] = voce; FE.scrivi_json(P['indice'], I)
-        voce['secondi'] = round(time.time() - t0, 2)
+                    if dest is None:     # il PDF si copia in archivio una volta sola, anche se ha tanti POD
+                        dest = copia_in_archivio(cart, percorso_raw, d, len(parti))
+                    voce = {'sha': k, 'nome_originale': nome_originale, 'raw': os.path.relpath(percorso_raw, cart),
+                            'archivio': os.path.relpath(dest, cart), 'nome_archivio': os.path.basename(dest), 'lotto': lid,
+                            'caricato': time.strftime('%Y-%m-%d %H:%M'), 'stato': d['stato'], 'note': d['note'], 'dati': d,
+                            'esito': 'riconosciuta' if d.get('fornitore') else 'non riconosciuta'}
+                    I[k] = voce
+                elenco.append(voce)
+            FE.scrivi_json(P['indice'], I)
+            voce = elenco[0]
+        sec = round(time.time() - t0, 2)
+        for v in elenco: v['secondi'] = sec
         if lid:
             pl = os.path.join(P['lotti'], lid + '.json'); L = FE.leggi_json(pl) or {'id': lid, 'voci': []}
-            L['voci'].append({k: voce.get(k) for k in ('sha', 'nome_originale', 'esito', 'stato', 'note', 'secondi', 'nome_archivio', 'raw')})
+            for v in elenco:
+                L['voci'].append({k: v.get(k) for k in ('sha', 'nome_originale', 'esito', 'stato', 'note', 'secondi', 'nome_archivio', 'raw')})
             L['fine'] = time.strftime('%Y-%m-%d %H:%M:%S'); L['durata'] = round(time.time() - L.get('t0', time.time()), 1)
             FE.scrivi_json(pl, L)
+    if len(elenco) > 1: voce = voce | {'parti': len(elenco)}
     return voce
+
+
+def chiave_parte(sha, i):
+    """chiave nell'indice: l'impronta del PDF per il primo POD, impronta-p002, -p003… per gli altri POD dello stesso PDF"""
+    return sha if i == 0 else f'{sha}-p{i + 1:03d}'
+
+
+def copia_in_archivio(cart, src, d, n_pod=1):
+    """copia il PDF in archivio/Comune/Anno/Fornitore/ (o _da_classificare) e ritorna il percorso; con più POD il nome dice quanti"""
+    P = percorsi(cart)
+    if d.get('fornitore') and d.get('pod'):
+        dest_dir = os.path.join(P['archivio'], FE.cartella_archivio(d))
+        nome = FE.nome_archivio(d if n_pod == 1 else d | {'pod': f'{n_pod}POD'})
+    else:
+        dest_dir = os.path.join(P['archivio'], '_da_classificare'); nome = os.path.basename(src)
+    os.makedirs(dest_dir, exist_ok=True)
+    dest = _nome_libero(os.path.join(dest_dir, nome)); shutil.copy2(src, dest)
+    return dest
 
 
 def salva_caricato(cart, lid, nome, dati):
@@ -128,17 +152,22 @@ def rielabora(cart, solo_non_riconosciute=True):
     P = percorsi(cart); M = FE.modelli(cart); imp = FE.impostazioni(cart); n = 0; t0 = time.time()
     with BLOCCO:
         I = indice(cart)
-        for sha, v in I.items():
+        for sha in [k for k in I if '-p' not in k]:     # un PDF alla volta (le voci -p002… sono gli altri POD dello stesso PDF)
+            v = I[sha]
             if solo_non_riconosciute and v['dati'].get('fornitore'): continue
             src = os.path.join(cart, v.get('archivio') or v.get('raw') or '')
             if not os.path.isfile(src): continue
-            d = FE.estrai_testo(FE.testo_pdf(src), M, imp)
-            if d.get('fornitore') and d.get('pod') and '_da_classificare' in (v.get('archivio') or ''):
-                dest_dir = os.path.join(P['archivio'], FE.cartella_archivio(d)); os.makedirs(dest_dir, exist_ok=True)
-                dest = _nome_libero(os.path.join(dest_dir, FE.nome_archivio(d))); shutil.copy2(src, dest)
-                v['archivio'] = os.path.relpath(dest, cart); v['nome_archivio'] = os.path.basename(dest)
-            v.update(dati=d, stato=d['stato'], note=d['note'], esito='riconosciuta' if d.get('fornitore') else 'non riconosciuta',
-                     rielaborata=time.strftime('%Y-%m-%d %H:%M')); n += 1
+            parti = FE.estrai_tutti(FE.testo_pdf(src), M, imp)
+            archivio = v.get('archivio') or ''
+            if parti[0].get('fornitore') and parti[0].get('pod') and '_da_classificare' in archivio:
+                archivio = os.path.relpath(copia_in_archivio(cart, src, parti[0], len(parti)), cart)     # la copia in _da_classificare resta
+            for i, d in enumerate(parti):
+                k = chiave_parte(sha, i)
+                w = I.get(k) or {x: v.get(x) for x in ('nome_originale', 'raw', 'lotto', 'caricato')} | {'sha': k}
+                if archivio: w.update(archivio=archivio, nome_archivio=os.path.basename(archivio))
+                w.update(dati=d, stato=d['stato'], note=d['note'],
+                         esito='riconosciuta' if d.get('fornitore') else 'non riconosciuta', rielaborata=time.strftime('%Y-%m-%d %H:%M'))
+                I[k] = w; n += 1
         FE.scrivi_json(P['indice'], I)
     return n, round(time.time() - t0, 1)
 
@@ -231,7 +260,8 @@ def compila_xlsx(cart, comune, offerta=None):
     for k, w in zip('ABCDEFGHIJ', (17, 22, 16, 12, 30, 40, 60, 14, 18, 70)): c.column_dimensions[k].width = w
     for v in righe:     # fatture lette prima dell'analisi: si rilegge il PDF archiviato
         pdf = os.path.join(cart, v.get('archivio') or '')
-        if ('analisi' not in v['dati'] or 'iva_euro' not in v['dati']['analisi']) and v.get('archivio') and os.path.isfile(pdf):
+        if ('analisi' not in v['dati'] or 'iva_euro' not in v['dati']['analisi']) and v.get('archivio') and os.path.isfile(pdf) \
+                and (v['dati'].get('parti') or 1) == 1:     # un PDF con più POD non si rilegge intero: mescolerebbe i dati dei POD
             m = FE.modelli(cart).get(v['dati'].get('modello'))
             if m: v['dati']['analisi'] = FE.estrai_analisi(FE.testo_pdf(pdf), m)
     try:

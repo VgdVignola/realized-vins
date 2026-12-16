@@ -1,0 +1,35 @@
+{
+  "fornitore": "Cip Lombardia S.r.l.",
+  "variante": "bolletta Cip Gas & Luce 2024 (più POD nello stesso PDF)",
+  "versione": 1,
+  "riconosci": [
+    "Cip Lombardia",
+    "09328470159",
+    "Codice POD:"
+  ],
+  "dividi_per_pod": "^\\s*POD\\s{5,}OFFERTA\\s*$",
+  "note": "Una bolletta per più punti presa: ogni POD comincia con il riquadro «POD … OFFERTA» e diventa una riga a sé. Se il contratto è cominciato da poco, il «Consumo annuo» è in realtà il consumo da inizio fornitura (lo dice la riga sotto): in quel caso il consumo si riporta a 12 mesi usando il periodo della «Spesa annua sostenuta» e la riga resta gialla da controllare.",
+  "campi": {
+    "numero_fattura": "N\\. FATTURA\\s+(\\S+)\\s+del",
+    "data_fattura": "N\\. FATTURA\\s+\\S+\\s+del\\s+(\\d{2}/\\d{2}/\\d{4})",
+    "cliente": "Intestatario:\\s*(.+?)(?:\\s{2,}|$)",
+    "piva_cliente": "Partita Iva:\\s*(\\d{11})",
+    "cf_cliente": "Codice Fiscale:\\s*(\\d{11})",
+    "pod": "Codice POD:\\s*(IT\\d{3}E\\d{8})",
+    "indirizzo_fornitura": "Indirizzo di Fornitura:\\s*(.+?)(?:\\s{2,}|\\s+Inizio |$)",
+    "indirizzo_fornitura_2": "Indirizzo di Fornitura:[^\\n]*\\n\\s+((?:\\d{5}\\s+)?[A-Z][A-Z'\\. ]*?\\s*\\([A-Z]{2}\\))",
+    "potenza_impegnata": "Potenza impegnata \\(kW\\):\\s*([\\d,\\.]+)",
+    "potenza_disponibile": "Potenza disp\\. \\(kW\\):\\s*([\\d,\\.]+)",
+    "tensione": "Tensione \\(V\\):\\s*([\\d,\\.]+)",
+    "tipologia": "Tipo cliente:\\s*(.+?)(?:\\s{2,}|$)",
+    "tariffa": "Tariffa distr:\\s*(\\S+)",
+    "consumo_annuo": "Consumo annuo:\\s*([\\d\\.]+)\\s*KWh(?![^\\n]*\\n\\s*\\(Consumo da inizio)",
+    "periodo_consumo_annuo": "Spesa annua sostenuta:[^\\n]*?(\\d{2}/\\d{2}/\\d{4}\\s*-\\s*\\d{2}/\\d{2}/\\d{4})",
+    "iva": "IVA (\\d+)% split payment",
+    "consumo_da_inizio": "Consumo annuo:\\s*([\\d\\.]+)\\s*KWh(?=[^\\n]*\\n\\s*\\(Consumo da inizio)"
+  },
+  "analisi": {
+    "periodo_fattura": "RIEPILOGO DATI DI CONSUMO \\w+ - (\\w+ \\d{4})",
+    "kwh_periodo": "ENERGIA ATTIVA \\(kWh\\)\\s+[\\d\\.]+\\s+[\\d\\.]+\\s+[\\d\\.]+\\s+[\\d\\.]+\\s+([\\d\\.]+)\\s*$"
+  }
+}

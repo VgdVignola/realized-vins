@@ -1,11 +1,12 @@
 {
   "fornitore": "Unica SpA",
   "variante": "bolletta mensile 2026",
-  "versione": 4,
+  "versione": 5,
   "riconosci": [
     "P\\.IVA:\\s*IT\\s*07881061217"
   ],
-  "note": "Il riquadro «Consumo Annuo» riporta gli ultimi 12 mesi (es. ottobre-settembre), come Sorgenia ed Enel. La tabella «CONSUMO ANNUO … TOTALE» in fondo invece somma TUTTI i mesi mostrati (di solito 18): non è un consumo annuo. Si usa il riquadro e lo si controlla con la somma F1+F2+F3 degli ultimi 12 mesi della tabella mensile.",
+  "dividi_per_pod": "^\\s*Indirizzo di fornitura\\s{3,}\\S",
+  "note": "Il riquadro «Consumo Annuo» riporta gli ultimi 12 mesi (es. ottobre-settembre), come Sorgenia ed Enel. La tabella «CONSUMO ANNUO … TOTALE» in fondo invece somma TUTTI i mesi mostrati (di solito 18): non è un consumo annuo. Si usa il riquadro e lo si controlla con la somma F1+F2+F3 degli ultimi 12 mesi della tabella mensile. Fatture con più siti nello stesso PDF (es. 33 POD): ogni sito comincia con la riga «Indirizzo di fornitura» e diventa una riga a sé.",
   "campi": {
     "numero_fattura": "Numero fattura:\\s*(\\S+)",
     "data_fattura": "Data emissione:\\s*(\\d{2}/\\d{2}/\\d{4})",
