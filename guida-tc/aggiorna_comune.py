@@ -63,7 +63,11 @@ def p3():
     lancia([sys.executable, 'scarica_anac_regione.py', FIPA, os.path.join(BASE, 'fonti', 'anac'), str(datetime.date.today().year - 1), str(datetime.date.today().year)], {'REGIONE': REG, 'SOLO_CF': CF, 'ULTIMI_MESI': '3'})
     return lancia([sys.executable, 'analisi_energia.py', BASE], {'ENERGIA_COMUNE': IPA})
 def p4(): return lancia([sys.executable, 'arricchisci_siti_comuni.py', NOME], timeout=900)
-def p5(): return lancia([sys.executable, 'trasparenza_pagamenti.py', '--ipa', IPA, ICLOUD], {'FORZA': '1'}, 900)
+def p5():
+    r = lancia([sys.executable, 'trasparenza_pagamenti.py', '--ipa', IPA, ICLOUD], {'FORZA': '1'}, 900)
+    try: r += ' · tempestività: ' + lancia([sys.executable, 'tempestivita.py', 'sito', IPA], timeout=400)[-80:]   # v2.29.0: indicatore dal sito del Comune
+    except Exception as ex: r += f' · tempestività non letta ({type(ex).__name__})'
+    return r
 def p6():
     r = lancia([sys.executable, 'studio_provincia.py', PROV, BASE]); lancia([sys.executable, 'lista_lavoro_xlsx.py'], {'REGIONE': REG})
     return 'punteggio e Lista di lavoro rifatti'

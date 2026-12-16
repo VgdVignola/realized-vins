@@ -70,7 +70,7 @@ def dati(ipa):
           'lavoro': max([a.get('data', '') for a in P.get('attivita', [])] or [''])}
     import tempestivita as TEMP
     try: ITP = TEMP.indicatore(ipa, TP)                     # v2.28.0: indicatore di tempestività dei pagamenti (PCC-MEF, riserva sito del Comune)
-    except Exception as ex_: ITP = {'stato': 'nd', 'valore': None, 'testo': 'non disponibile', 'motivo': f'errore nella lettura ({type(ex_).__name__})', 'fonte': '', 'url': '', 'aggiornato': ''}
+    except Exception as ex_: ITP = {'stato': 'nd', 'valore': None, 'colore': 'grigio', 'testo': 'dato non presente', 'motivo': f'errore nella lettura ({type(ex_).__name__})', 'fonte': '', 'url': '', 'aggiornato': '', 'mef': None}
     agg['tempestivita'] = ITP.get('aggiornato') or None
     letti = [v for k, v in agg.items() if v and k not in ('abitanti', 'lavoro') and re.match(r'\d{4}-\d\d-\d\d', str(v)[:10])]
     return {'c': c, 'E': E, 'S': S, 'TP': TP, 'ITP': ITP, 'OC': OC, 'OP': OP, 'SN': SN, 'SNJ': {k: SNJ.get(k) for k in ('gruppi', 'chiave', 'anni', 'ultimoMese')}, 'P': P, 'G': G, 'prof': prof, 'qual': qual, 'sp': sp, 'var': [pc(sp['2023'], sp['2024']), pc(sp['2024'], sp['2025'])],
@@ -82,7 +82,7 @@ def recente(o, da=2022):
 
 def impronta(d):
     """cambia solo se cambiano i dati: serve a non rifare il PDF inutilmente"""
-    return hashlib.sha1(json.dumps({'_modello': '2026-12-16-tempestivita', '_server': P.base(), **{k: d[k] for k in d if k not in ('G',)}}, sort_keys=True, default=str, ensure_ascii=False).encode()).hexdigest()[:16]
+    return hashlib.sha1(json.dumps({'_modello': '2026-12-16-tempestivita-sito', '_server': P.base(), **{k: d[k] for k in d if k not in ('G',)}}, sort_keys=True, default=str, ensure_ascii=False).encode()).hexdigest()[:16]
 
 def grafico(E, h=190, w=680):
     """andamento mensile della spesa per anno (SVG)"""
@@ -115,7 +115,6 @@ CSS = """
 .testata{background:linear-gradient(135deg,#0b1fd6,#0b4f8a);color:#fff;border-radius:14px;padding:18px 20px;margin:14px 0}
 .testata h1{margin:0;font-size:28px;line-height:1.15}.testata .sub{opacity:.9;margin-top:3px}
 .testata .dati{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:4px 18px;margin-top:10px;font-size:13px}.testata a{color:#fff}
-.testata .itp{margin-top:8px;font-size:13.5px;background:rgba(255,255,255,.12);border-radius:8px;padding:5px 10px}
 .agg-box{margin-top:10px;display:inline-block;background:rgba(255,255,255,.16);border-radius:8px;padding:4px 10px;font-size:12.5px}
 .carte{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:12px 0}
 .carta{background:#fff;border:1px solid var(--bordo);border-radius:12px;padding:10px 12px;break-inside:avoid}.carta small{color:var(--grigio);display:block}.carta b.g{font-size:22px;display:block;line-height:1.2}
@@ -409,22 +408,9 @@ def quadro_carte_sezioni(ipa):
     return carte, S, dict(q, creato=QC.quadro().get('creato'))
 
 def riga_itp(I):
-    """v2.28.0 — riga in testata: indicatore di tempestività dei pagamenti con periodo e data dei dati (o «non disponibile» e perché)"""
-    if I.get('stato') in ('pcc', 'sito'):
-        col = '#bbf7d0' if I['valore'] <= 0 else '#fde68a' if I['valore'] <= 30 else '#fecaca'
-        dett = f'{e(I["periodo"])}' + (f' · dati al {it(I["aggiornato"])}' if I.get('aggiornato') else '')
-        fonte = f'<a href="{e(I["url"])}" target="_blank">{e(I["fonte"])}</a>' if I.get('url') else e(I['fonte'])
-        return (f'<div class="itp">⏱ Indicatore di tempestività dei pagamenti: <b style="color:{col}">{e(I["testo"])}</b> · {dett} · fonte {fonte}'
-                + (f' · {e(I["annuale"]["periodo"])}: {e(_gg_(I["annuale"]["valore"]))}' if I.get('annuale') else '') + '</div>')
-    if I.get('stato') == 'pubblicato':
-        return (f'<div class="itp">⏱ Indicatore di tempestività dei pagamenti: <a href="{e(I["url"])}" target="_blank"><b>pubblicato sul sito del Comune</b></a>'
-                f' (valore da leggere sul documento{", sito letto il " + it(I["aggiornato"]) if I.get("aggiornato") else ""})</div>')
-    return f'<div class="itp">⏱ Indicatore di tempestività dei pagamenti: <b>non disponibile</b> <span style="opacity:.85">({e(I.get("motivo") or "")})</span></div>'
-
-
-def _gg_(v):
+    """v2.29.0 — riga in testata: indicatore di tempestività dal sito del Comune, sfondo verde/giallo/rosso, numero cliccabile verso la fonte"""
     import tempestivita as TEMP
-    return TEMP._gg(v)
+    return TEMP.html_riga(I, e)
 
 
 def html(ipa, stampa=False):

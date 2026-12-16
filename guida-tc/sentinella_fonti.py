@@ -58,6 +58,8 @@ FONTI = {
             'comando': lambda: ['python3', 'aggiorna_pun.py']},
     'tempestivita': {'nome': 'Indicatore di tempestività dei pagamenti (PCC-MEF)', 'sito': 'rgs', 'tempo': '30m', 'minOre': 24, 'maxOre': 24,
                      'comando': lambda: ['python3', 'tempestivita.py', 'aggiorna']},   # v2.28.0: scarica solo i periodi nuovi
+    'itp_siti': {'nome': 'Indicatore di tempestività dai siti dei Comuni', 'sito': 'comuni', 'tempo': '2h', 'minOre': 6, 'maxOre': 6,
+                 'comando': lambda: ['python3', 'tempestivita.py', 'siti', '--max', '150']},   # v2.29.0: 150 Comuni a giro, i più vecchi prima
     'gare': {'nome': 'Gare energia (TED) e siti dei Comuni della Campania', 'sito': 'gare', 'tempo': '3h', 'minOre': 12, 'maxOre': 24,
              'comando': lambda: ['bash', '-c', 'python3 gare_energia.py 14 && python3 gare_siti_comuni.py Campania && python3 radar_gare.py 240']},   # v2.20.0: radar 9905 ricalcolato
 }
