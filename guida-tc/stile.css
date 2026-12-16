@@ -1101,6 +1101,14 @@ tr.cliccabile:hover td{background:#f4f6fa}
 .tour-invito{position:fixed; left:22px; bottom:22px; z-index:160; width:300px; background:#fff; border:2px solid var(--giallo);
   border-radius:14px; padding:12px 14px; box-shadow:0 10px 30px rgba(7,28,69,.3); font-size:13.5px}
 .tour-invito p{margin:4px 0 8px}
+/* v2.27.3 — «Prima volta qui?» si sposta tenendo premuto; X di chiusura in alto a destra */
+.tour-invito{cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none}
+.tour-invito.trascino{cursor:grabbing; box-shadow:0 18px 44px rgba(7,28,69,.45)}
+.tour-invito button, .tour-invito a{cursor:pointer}
+.tour-invito-testa{display:flex; justify-content:space-between; align-items:center; gap:8px; margin:-4px -6px 0 0}
+.tour-invito-testa b{color:var(--blu)}
+.tour-invito-testa .tour-x{width:30px; height:30px; border-radius:8px; flex:none}
+.tour-invito-testa .tour-x:hover{background:#eef1f6; color:var(--blu)}
 .tour-riga{display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--bordo)}
 .tour-riga small{display:block; color:var(--tenue)}
 .tour-sez{margin:14px 0 4px; font-size:12px; text-transform:uppercase; letter-spacing:.7px; color:var(--tenue)}

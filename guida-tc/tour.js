@@ -304,14 +304,42 @@ const Tour = {
       if(visto || this.fatti().includes('primi')) return;
       const d = document.createElement('div');
       d.className = 'tour-invito'; d.id = 'tour-invito';
-      d.innerHTML = `<b>Prima volta qui?</b><p>Un giro guidato di un minuto: ti mostro dove sono gli strumenti.</p>
+      d.innerHTML = `<div class="tour-invito-testa" title="Tieni premuto e trascina per spostare"><b>Prima volta qui?</b>
+          <button class="tour-x" title="Chiudi" aria-label="Chiudi" onclick="Tour.chiudiInvito()">×</button></div>
+        <p>Un giro guidato di un minuto: ti mostro dove sono gli strumenti.</p>
         <div class="azioni"><button class="b primario piccolo" onclick="Tour.chiudiInvito();Tour.avvia('primi')">Giro di 1 minuto</button>
         <button class="b piccolo" onclick="Tour.chiudiInvito();Tour.avvia('percorso')">Percorso completo</button>
         <button class="b fantasma piccolo" onclick="Tour.chiudiInvito()">Più tardi</button></div>`;
       document.body.appendChild(d);
+      this.spostabile(d);
     }, 2500);
   },
-  chiudiInvito(){ try { localStorage.setItem('guida-tc-tour-invito', '1'); } catch(e){} const d = document.getElementById('tour-invito'); if(d) d.remove(); },
+  chiudiInvito(){ try { localStorage.setItem('guida-tc-tour-invito', '1'); } catch(e){} const d = document.getElementById('tour-invito'); if(d) d.remove();
+    if(this._invitoResize){ window.removeEventListener('resize', this._invitoResize); this._invitoResize = null; } },
+
+  /* v2.27.3 — il riquadro «Prima volta qui?» si sposta tenendo premuto (mouse, dito o penna) in un punto
+     qualsiasi che non sia un pulsante; resta sempre dentro lo schermo, anche se la finestra si rimpicciolisce. */
+  spostabile(d){
+    const dentro = (x, y) => {
+      const W = window.innerWidth, H = window.innerHeight, w = d.offsetWidth, h = d.offsetHeight;
+      d.style.left = Math.round(Math.max(4, Math.min(W - w - 4, x))) + 'px';
+      d.style.top = Math.round(Math.max(4, Math.min(H - h - 4, y))) + 'px';
+      d.style.bottom = 'auto'; d.style.right = 'auto';
+    };
+    let via = null;
+    d.addEventListener('pointerdown', e => {
+      if(e.button > 0 || e.target.closest('button, a, input, select, textarea')) return;
+      const r = d.getBoundingClientRect();
+      via = {id:e.pointerId, dx:e.clientX - r.left, dy:e.clientY - r.top};
+      d.setPointerCapture(e.pointerId); d.classList.add('trascino'); e.preventDefault();
+    });
+    d.addEventListener('pointermove', e => { if(via && e.pointerId === via.id) dentro(e.clientX - via.dx, e.clientY - via.dy); });
+    const fine = e => { if(!via || e.pointerId !== via.id) return; via = null; d.classList.remove('trascino');
+      try { d.releasePointerCapture(e.pointerId); } catch(_){} };
+    d.addEventListener('pointerup', fine); d.addEventListener('pointercancel', fine);
+    this._invitoResize = () => { if(d.style.top) { const r = d.getBoundingClientRect(); dentro(r.left, r.top); } };
+    window.addEventListener('resize', this._invitoResize);
+  },
 
   apriElenco(){
     const f = this.fatti(), qui = Object.entries(this.GUIDE).find(([, g]) => g.pagina && g.pagina === vistaCorrente);
