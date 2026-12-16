@@ -1,0 +1,16 @@
+[Unit]
+OnFailure=vins-avviso@%n.service
+Description=VinS Realized porta 9906 (Excel dei Comuni)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=__UTENTE__
+WorkingDirectory=__G__
+EnvironmentFile=/home/__UTENTE__/vins.env
+ExecStart=/home/__UTENTE__/vins-venv/bin/python schede_server.py 9906
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
