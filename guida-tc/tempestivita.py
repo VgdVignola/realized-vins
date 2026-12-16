@@ -270,7 +270,7 @@ def riga_testo(ind):
 
 
 # ------------------------------------------------------------------ dal sito del Comune
-NUM = r'([-−–]?\s?\d{1,4}(?:[.,]\d{1,4})?)'
+NUM = r'([-−–]?\d{1,4}(?:[.,]\d{1,4})?)'
 ROM = {'i': 1, 'ii': 2, 'iii': 3, 'iv': 4, 'primo': 1, 'secondo': 2, 'terzo': 3, 'quarto': 4, '1': 1, '2': 2, '3': 3, '4': 4}
 RX_TRI = re.compile(r'\b(iv|iii|ii|i|primo|secondo|terzo|quarto|[1-4])\s*°?\s*trimestre(?:\s*(?:dell\'anno|del|anno|-|/)?\s*(20\d\d))?'
                     r'|trimestre\s*(?:n\.?\s*)?([1-4]|iv|iii|ii|i)\b(?:\s*(?:dell\'anno|del|anno|-|/)?\s*(20\d\d))?', re.I)
@@ -281,6 +281,9 @@ def _periodo(blocco):
     """→ (chiave ordinabile, testo) del periodo citato nel blocco: (2026, 3) «3° trimestre 2026», (2025, 5) «anno 2025»"""
     m = RX_TRI.search(blocco)
     anni = [int(x) for x in re.findall(r'\b(20[12]\d)\b', blocco)]
+    m2 = re.search(r'\b(20[12]\d)\s*-\s*([1-4])\b(?!\s*[-/]\s*\d)', blocco)          # «2026-3» (Consultazione ITP della PCC)
+    if m2: return (int(m2[1]), int(m2[2])), f'{m2[2]}° trimestre {m2[1]}'
+    if re.match(r'\s*(20[12]\d)\s+[-–]\s+[-−]?\d', blocco): return (int(re.match(r'\s*(20[12]\d)', blocco)[1]), 5), 'anno ' + re.match(r'\s*(20[12]\d)', blocco)[1]
     if m:
         q = ROM.get((m[1] or m[3] or '').lower()); a = int(m[2] or m[4] or (max(anni) if anni else 0))
         if q and a: return (a, q), f'{q}° trimestre {a}'
@@ -296,12 +299,14 @@ def candidati(testo):
     if not re.search(r'tempestivit', t, re.I): return out
     testa = _periodo(t[:1500])                                    # periodo nel titolo del documento (es. «III° TRIMESTRE 2026»)
     for i, r in enumerate(righe):
-        intorno = ' '.join(righe[max(0, i - 3): i + 1])
-        if not re.search(r'tempestivit|indicatore|giorni|\bgg\b|trimestre|annual', intorno, re.I): continue
+        sopra = [x for x in righe[max(0, i - 12): i] if x.strip()][-4:]           # le 4 righe non vuote sopra
+        intorno = ' '.join(sopra + [r])
+        if not re.search(r'tempestivit|indicatore|giorni|\bgg\b|trimestre|annual|\bITP\b', intorno, re.I): continue
         for n in re.finditer(NUM + r'\s*(gg|giorni)?', r):
             pre, dopo = r[max(0, n.start() - 1): n.start()], r[n.end(1): n.end(1) + 2]
             if re.match(r'[\d/.,]', pre) or re.match(r'[-/.]\d', dopo) or re.search(r'\d[-–]$', r[:n.start() + 1]): continue   # date (22-09-2014), codici
             s_ = n[1].replace('−', '-').replace('–', '-').replace(' ', '')
+            if not s_.startswith('-') and re.search(r'(pari a|:|=|giorni)\s*[-−–]\s$', r[max(0, n.start() - 20): n.start()], re.I): s_ = '-' + s_   # «pari a giorni - 3,10»
             if re.fullmatch(r'-?(19|20)\d\d', s_): continue                               # anni
             if not (re.search(r'[.,]', s_) or s_.startswith('-') or n[2]): continue        # interi senza segno né «giorni»: no
             if re.search(r'[.,]\d{3}$', s_) and not s_.startswith('-'): continue          # 1.234 = importo, non giorni
@@ -311,7 +316,7 @@ def candidati(testo):
             except ValueError: continue
             if not -365 <= v <= 1000: continue
             k, per = (0, 0), ''
-            for blk in [r] + righe[max(0, i - 4): i][::-1]:          # prima la riga stessa, poi le righe sopra, dalla più vicina
+            for blk in [r] + sopra[::-1]:                              # prima la riga stessa, poi le righe sopra, dalla più vicina
                 k2, p2 = _periodo(blk)
                 if k2[1]: k, per = k2, p2; break
                 if k2[0] and not k[0]: k, per = k2, p2
@@ -319,6 +324,11 @@ def candidati(testo):
 
             forte = bool(re.search(r'tempestiv|indicatore|valore|giorni|\bgg\b', r, re.I))
             out.append({'valore': round(v, 2), 'periodo': per, 'chiave': list(k), 'forte': forte})
+    # anno in corso senza 4° trimestre: è un valore parziale, conta meno dei trimestri dello stesso anno
+    for x in out:
+        a, q = x['chiave']
+        if q == 5 and not any(y['chiave'] == [a, 4] for y in out) and a >= datetime.date.today().year:
+            x.update(chiave=[a, 0], periodo=f'anno {a} (parziale)')
     return out
 
 
