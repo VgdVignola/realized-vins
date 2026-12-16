@@ -9,7 +9,7 @@ Colori (Vincenzo, 16/12/2026): fino a 0 giorni verde, da 1 a 30 giallo, oltre 30
 
 Uso:
   python3 tempestivita.py sito <ipa>                     legge il sito di un Comune
-  python3 tempestivita.py siti [--max 200] [--regione R] mai letti o letti da oltre 30 giorni: prima Campania, Basilicata, Calabria, Puglia, poi le altre (sentinella, ogni 3 ore)
+  python3 tempestivita.py siti [--max 200] [--regione R] [--provincia NA] mai letti o letti da oltre 30 giorni: prima Campania, Basilicata, Calabria, Puglia, poi le altre (sentinella, ogni 3 ore)
   python3 tempestivita.py aggiorna [--tutti]             file PCC-MEF: scarica solo i periodi nuovi (sentinella, ogni giorno)
   python3 tempestivita.py importa <file.xlsx> [url]      file PCC-MEF scaricato a mano (se il sito RGS rifiuta i programmi)
   python3 tempestivita.py vedi <ipa>                     quello che la scheda mostrerà per il Comune
@@ -467,16 +467,21 @@ def _rubrica():
 ORDINE_REGIONI = ['campania', 'basilicata', 'calabria', 'puglia']
 
 
-def giro_siti(quanti=200, regione='', giorni=30):
+PRIMA_PROVINCIA = ['NA']            # Vincenzo 16/12/2026: si parte dai Comuni della provincia di Napoli
+
+
+def giro_siti(quanti=200, regione='', giorni=30, provincia=''):
     """legge i Comuni mai letti o letti da più di «giorni» giorni, i più vecchi prima"""
-    t0 = datetime.datetime.now(); R = [c for c in _rubrica() if not regione or (c.get('regione') or '').lower() == regione.lower()]
+    t0 = datetime.datetime.now(); R = [c for c in _rubrica() if (not regione or (c.get('regione') or 'Campania').lower() == regione.lower())
+                                      and (not provincia or (c.get('provincia') or '').upper() == provincia.upper())]
     def eta(c):
         v = leggi_sito(c['ipa']) or {}; return v.get('letto', '')
     lim = (datetime.datetime.now() - datetime.timedelta(days=giorni)).isoformat()
     # ordine deciso da Vincenzo il 16/12/2026: prima tutta la Campania, poi Basilicata, Calabria, Puglia, poi le altre regioni
     reg = lambda c: (c.get('regione') or 'Campania').lower()
     prima = {r: i for i, r in enumerate(ORDINE_REGIONI)}
-    da = sorted([c for c in R if eta(c) < lim], key=lambda c: (eta(c)[:10] if eta(c) else '', prima.get(reg(c), len(prima)), reg(c), c.get('nome', '')))[:quanti]
+    da = sorted([c for c in R if eta(c) < lim], key=lambda c: (eta(c)[:10] if eta(c) else '', prima.get(reg(c), len(prima)), reg(c),
+                                                                       0 if (c.get('provincia') or '').upper() in PRIMA_PROVINCIA else 1, c.get('provincia') or '', c.get('nome', '')))[:quanti]
     print(f'{len(da)} Comuni da leggere su {len(R)} (tetto {quanti})', flush=True); es = {}
     for i, c in enumerate(da, 1):
         try: r = salva_sito(cerca_sito(c))
@@ -500,7 +505,8 @@ if __name__ == '__main__':
         if not c: sys.exit('Comune non trovato nella rubrica: ' + a[1])
         r = salva_sito(cerca_sito(c)); print(json.dumps({k: r.get(k) for k in ('esito', 'valore', 'periodo', 'url', 'secondi')}, ensure_ascii=False))
     elif a[0] == 'siti':
-        giro_siti(int(a[a.index('--max') + 1]) if '--max' in a else 200, a[a.index('--regione') + 1] if '--regione' in a else '')
+        giro_siti(int(a[a.index('--max') + 1]) if '--max' in a else 200, a[a.index('--regione') + 1] if '--regione' in a else '',
+                  provincia=a[a.index('--provincia') + 1] if '--provincia' in a else '')
     elif a[0] == 'vedi' and len(a) > 1:
         i = indicatore(a[1]); print(json.dumps(i, ensure_ascii=False, indent=1)); print(riga_testo(i))
     else: print(__doc__)
