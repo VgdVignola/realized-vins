@@ -5,12 +5,14 @@ Indicatore di tempestività. cerca_sito() trova la pagina, legge il valore nella
 più recente. Dati: dati/tempestivita-siti/<ipa>.json (con la storia dei valori già letti).
 SECONDA FONTE, per confronto: Ragioneria Generale dello Stato (MEF), «Dati per singola amministrazione», Piattaforma dei Crediti
 Commerciali (PCC): un Excel per periodo con tutte le PA e il tempo medio ponderato di ritardo. Dati: dati/tempestivita-pcc.json.
+Dalla stessa fonte PCC (v2.31.0, sì di Vincenzo 16/12/2026): tempo medio di pagamento, quota pagata sul dovuto, importi, e il DEBITO
+COMMERCIALE SCADUTO E NON PAGATO (file «Debito scaduto al …»): pcc(ipa) li dà alla scheda e all'Excel unico; sono sotto l'indicatore.
 Colori (Vincenzo, 16/12/2026): fino a 0 giorni verde, da 1 a 30 giallo, oltre 30 rosso. Se il dato non si trova: «dato non presente».
 
 Uso:
   python3 tempestivita.py sito <ipa>                     legge il sito di un Comune
   python3 tempestivita.py siti [--max 200] [--regione R] [--provincia NA] mai letti o letti da oltre 30 giorni: prima Campania, Basilicata, Calabria, Puglia, poi le altre (sentinella, ogni 3 ore)
-  python3 tempestivita.py aggiorna [--tutti]             file PCC-MEF: scarica solo i periodi nuovi (sentinella, ogni giorno)
+  python3 tempestivita.py aggiorna [--tutti]             file PCC-MEF (tempi e debito scaduto): scarica solo i periodi nuovi (sentinella, ogni giorno)
   python3 tempestivita.py importa <file.xlsx> [url]      file PCC-MEF scaricato a mano (se il sito RGS rifiuta i programmi)
   python3 tempestivita.py vedi <ipa>                     quello che la scheda mostrerà per il Comune
 """
@@ -75,6 +77,8 @@ def leggi_xlsx(dati_xlsx):
                 elif 'ritardo' in v: col['rit'] = i
                 elif v.startswith('no. fatture') or v == 'n. fatture': col['n'] = i
                 elif 'importo fatture' in v: col['imp'] = i
+                elif 'commerciale dovuto' in v: col['dov'] = i
+                elif 'commerciale pagato' in v: col['pagato'] = i
                 elif 'rapporto' in v: col['rapp'] = i
                 elif 'tipologia' in v: col['tipo'] = i
             if 'rit' not in col: col = {}
@@ -82,13 +86,17 @@ def leggi_xlsx(dati_xlsx):
         m = re.search(r'\((C_[A-Z]\d{3})\)\s*$', str(r[0] or ''), re.I)      # solo i Comuni (codice IPA c_xxxx)
         if not m: continue
         num = lambda k: (round(float(r[col[k]]), 2) if k in col and isinstance(r[col[k]], (int, float)) else None)
-        out[m[1].lower()] = {'ritardo': num('rit'), 'pagamento': num('pag'), 'fatture': num('n'), 'pagatoSuDovuto': num('rapp')}
+        out[m[1].lower()] = {'ritardo': num('rit'), 'pagamento': num('pag'), 'fatture': num('n'), 'pagatoSuDovuto': num('rapp'),
+                             'importo': num('imp'), 'dovuto': num('dov'), 'pagato': num('pagato')}      # importi in euro (v2.31.0)
     oss = re.search(r'osservazione:\s*(\d{1,2})\s+(\w+)\s+(20\d\d)', titolo, re.I)
     osserv = ''
     if oss and oss[2].lower() in MESI: osserv = f'{oss[3]}-{MESI.index(oss[2].lower()):02d}-{int(oss[1]):02d}'
     pag_al = re.search(r'pagamenti al (\d{1,2})\s+(\w+)\s+(20\d\d)', titolo, re.I)
     pagal = f'{pag_al[3]}-{MESI.index(pag_al[2].lower()):02d}-{int(pag_al[1]):02d}' if pag_al and pag_al[2].lower() in MESI else ''
     return {'titolo': re.sub(r'\s+', ' ', titolo).strip()[:400], 'osservazione': osserv, 'pagamentiAl': pagal}, out
+
+
+FORMATO = 2          # v2.31.0: anche importo fatture, dovuto e pagato (i periodi letti prima si riscaricano una volta)
 
 
 def salva(chiave, etichetta, url, dati_xlsx):
@@ -99,9 +107,68 @@ def salva(chiave, etichetta, url, dati_xlsx):
     with open(FILE + '.lock', 'w') as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)
         tutto = _leggi() or {'periodi': {}, 'comuni': {}}
-        tutto['periodi'][chiave] = dict(testa, etichetta=etichetta, url=url, letto=datetime.datetime.now().isoformat(timespec='minutes'), comuni=len(righe))
+        tutto['periodi'][chiave] = dict(testa, etichetta=etichetta, url=url, letto=datetime.datetime.now().isoformat(timespec='minutes'), comuni=len(righe), formato=FORMATO)
         for ipa, v in righe.items(): tutto['comuni'].setdefault(ipa, {})[chiave] = v
         tutto['aggiornato'] = datetime.datetime.now().isoformat(timespec='minutes'); tutto.pop('rifiutato', None)
+        t = FILE + '.tmp'; json.dump(tutto, open(t, 'w'), ensure_ascii=False, separators=(',', ':')); os.replace(t, FILE)
+    return len(righe)
+
+
+# ------------------------------------------------------------------ debito commerciale scaduto e non pagato (v2.31.0)
+def chiave_debito(testo):
+    """«Debito-scaduto-al-30-giugno-2026.xlsx» → ('2026-06-30', '30/06/2026')"""
+    t = urllib.parse.unquote(testo).lower().replace('-', ' ')
+    m = re.search(r'\bal\s+(\d{1,2})\s+([a-z]+)\s+(20\d\d)', t)
+    if not m or m[2] not in MESI: return None
+    k = f'{m[3]}-{MESI.index(m[2]):02d}-{int(m[1]):02d}'
+    return k, _data(k)
+
+
+def file_debito():
+    """[(url, chiave, etichetta)] dei file «Debito scaduto al …» (solo Excel: i più vecchi in PDF si saltano)"""
+    s = _get(PAGINA, binario=False); out = []
+    for h in re.findall(r'href=["\']([^"\']+\.xlsx)["\']', s, re.I):
+        u = urllib.parse.urljoin(PAGINA, html.unescape(h))
+        if '/Debito/' not in u: continue
+        k = chiave_debito(u.rsplit('/', 1)[-1])
+        if k and all(x[1] != k[0] for x in out): out.append((u, k[0], k[1]))
+    return out
+
+
+def leggi_debito(dati_xlsx):
+    """→ {ipa: {'importo': euro, 'nota': 'Importo calcolato dalla PCC' | 'Importo comunicato dall'ente'}} solo Comuni"""
+    import openpyxl
+    wb = openpyxl.load_workbook(io.BytesIO(dati_xlsx), read_only=True, data_only=True)
+    ws = wb[wb.sheetnames[0]]; out = {}; col = {}
+    for r in ws.iter_rows(values_only=True):
+        r = list(r)
+        if not col:
+            for i, v in enumerate(r):
+                v = re.sub(r'\s+', ' ', str(v or '')).lower()
+                if v.startswith('codice'): col['cod'] = i
+                elif 'importo debito' in v: col['imp'] = i
+                elif v.startswith('note'): col['nota'] = i
+            if not {'cod', 'imp'} <= set(col): col = {}
+            continue
+        cod = str(r[col['cod']] or '').strip()
+        if not re.fullmatch(r'C_[A-Z]\d{3}', cod, re.I): continue
+        v = r[col['imp']]
+        if not isinstance(v, (int, float)): continue
+        out[cod.lower()] = {'importo': round(float(v), 2), 'nota': str(r[col['nota']] or '').strip()[:80] if 'nota' in col else ''}
+    return out
+
+
+def salva_debito(chiave, etichetta, url, dati_xlsx):
+    righe = leggi_debito(dati_xlsx)
+    if len(righe) < 1000: raise ValueError(f'nel file del debito ci sono solo {len(righe)} Comuni: formato cambiato?')
+    os.makedirs(D, exist_ok=True)
+    with open(FILE + '.lock', 'w') as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        tutto = _leggi() or {'periodi': {}, 'comuni': {}}
+        tutto.setdefault('debitoPeriodi', {})[chiave] = {'etichetta': etichetta, 'url': url, 'comuni': len(righe),
+                                                         'letto': datetime.datetime.now().isoformat(timespec='minutes')}
+        deb = tutto.setdefault('debito', {})
+        for ipa, v in righe.items(): deb.setdefault(ipa, {})[chiave] = v
         t = FILE + '.tmp'; json.dump(tutto, open(t, 'w'), ensure_ascii=False, separators=(',', ':')); os.replace(t, FILE)
     return len(righe)
 
@@ -118,7 +185,7 @@ def aggiorna(tutti=False):
     except Exception as ex:
         segna_rifiuto(f'pagina RGS non raggiungibile ({getattr(ex, "code", "") or type(ex).__name__})'); return 0
     if not elenco: segna_rifiuto('nessun file «Tempi di pagamento» trovato sulla pagina RGS (pagina cambiata?)'); return 0
-    nuovi = [x for x in elenco if tutti or x[1] not in gia or gia[x[1]].get('url') != x[0]]
+    nuovi = [x for x in elenco if tutti or x[1] not in gia or gia[x[1]].get('url') != x[0] or gia[x[1]].get('formato') != FORMATO]
     print(f'{len(elenco)} periodi pubblicati · {len(nuovi)} da scaricare', flush=True)
     for u, k, et in nuovi:
         t1 = datetime.datetime.now()
@@ -126,6 +193,16 @@ def aggiorna(tutti=False):
         except Exception as ex:
             segna_rifiuto(f'{et}: {getattr(ex, "code", "") or ex}'); continue
         print(f'  {et}: {n} Comuni ({(datetime.datetime.now() - t1).seconds} s)', flush=True)
+    gd = (_leggi() or {}).get('debitoPeriodi') or {}
+    try: ed = file_debito()
+    except Exception as ex: ed = []; print('⚠ elenco debito scaduto non letto:', ex, flush=True)
+    nd = [x for x in ed if tutti or x[1] not in gd or gd[x[1]].get('url') != x[0]]
+    print(f'debito scaduto: {len(ed)} date pubblicate · {len(nd)} da scaricare', flush=True)
+    for u, k, et in nd:
+        t1 = datetime.datetime.now()
+        try: n = salva_debito(k, et, u, _get(u))
+        except Exception as ex: print(f'  ⚠ debito al {et}: {getattr(ex, "code", "") or ex}', flush=True); continue
+        print(f'  debito al {et}: {n} Comuni ({(datetime.datetime.now() - t1).seconds} s)', flush=True)
     print(f'fatto in {(datetime.datetime.now() - t0).seconds} s', flush=True)
     return 0
 
@@ -183,15 +260,63 @@ def _mef(ipa_):
             'url': pp.get('url') or PAGINA, 'fonte': 'PCC · MEF-RGS', 'colore': colore(v['ritardo']), 'testo': _gg(v['ritardo'])}, P, per
 
 
+def _euro(v):
+    return '' if v is None else f'{v:,.0f}'.replace(',', '.') + ' €'
+
+
+def pcc(ipa):
+    """altri dati della Piattaforma Crediti Commerciali (MEF-RGS) per scheda ed Excel (v2.31.0, approvato da Vincenzo il 16/12/2026):
+      pagamenti: periodo più recente con tempo medio di pagamento (giorni), quota pagata (% pagato/dovuto), fatture, importi
+      debito: debito commerciale scaduto e non pagato alla data più recente. None se il Comune non c'è nei file."""
+    ipa_ = (ipa or '').lower(); P = _pcc() or {}; out = {}
+    per = (P.get('comuni') or {}).get(ipa_) or {}
+    cand = sorted((k for k, v in per.items() if isinstance(v, dict) and (v.get('pagamento') is not None or v.get('pagatoSuDovuto') is not None)),
+                  key=lambda k: (k[:4], ORDINE.get(k[5:], 0)))
+    if cand:
+        k = cand[-1]; v = per[k]; pp = (P.get('periodi') or {}).get(k) or {}
+        q = v.get('pagatoSuDovuto')
+        out['pagamenti'] = {'chiave': k, 'periodo': 'fatture ' + (pp.get('etichetta') or k) + (f' pagate entro il {_data(pp["pagamentiAl"])}' if pp.get('pagamentiAl') else ''),
+                            'tempoMedio': v.get('pagamento'), 'ritardo': v.get('ritardo'), 'quotaPagata': round(q * 100, 1) if q is not None else None,
+                            'fatture': v.get('fatture'), 'importo': v.get('importo'), 'dovuto': v.get('dovuto'), 'pagato': v.get('pagato'),
+                            'url': pp.get('url') or PAGINA, 'aggiornato': pp.get('osservazione') or (pp.get('letto') or '')[:10]}
+    deb = (P.get('debito') or {}).get(ipa_) or {}
+    if deb:
+        k = max(deb); dp = (P.get('debitoPeriodi') or {}).get(k) or {}
+        out['debito'] = dict(deb[k], al=k, url=dp.get('url') or PAGINA)
+    if out: out['fonte'] = 'Piattaforma Crediti Commerciali · MEF-RGS'
+    return out or None
+
+
+def pcc_testo(p, esc=html.escape, link=True):
+    """«tempo medio di pagamento 25,5 gg · pagato 93% del dovuto · debito scaduto al 30/06/2026: 13.881.751 €» (HTML, numeri cliccabili)"""
+    if not p: return ''
+    a = (lambda u, t: f'<a href="{esc(u)}" target="_blank" style="color:inherit">{t}</a>') if link else (lambda u, t: t)
+    pz = []; g = p.get('pagamenti') or {}
+    if g.get('tempoMedio') is not None:
+        pz.append('tempo medio di pagamento ' + a(g['url'], '<b>' + f'{g["tempoMedio"]:.1f}'.replace('.', ',') + ' giorni</b>'))
+    if g.get('quotaPagata') is not None:
+        pz.append('pagato ' + a(g['url'], f'<b>{g["quotaPagata"]:.0f}%</b>') + ' del dovuto'
+                  + (f' ({_euro(g["pagato"])} su {_euro(g["dovuto"])})' if g.get('pagato') is not None and g.get('dovuto') else ''))
+    if g: pz[-1:] = [pz[-1] + f' · {esc(g["periodo"])}'] if pz else []
+    d = p.get('debito')
+    if d: pz.append('debito scaduto non pagato al ' + _data(d['al']) + ': ' + a(d['url'], f'<b>{_euro(d["importo"])}</b>')
+                    + (f' ({esc(d["nota"][:1].lower() + d["nota"][1:])})' if d.get('nota') else ''))
+    return ' · '.join(pz)
+
+
 def indicatore(ipa, TP=None):
     """dizionario per la scheda (v2.29.0: FONTE PRINCIPALE = sito del Comune, come chiesto da Vincenzo il 16/12/2026):
       stato: 'sito' (valore letto sul sito del Comune), 'pubblicato' (pagina trovata, valore non letto), 'nd' (dato non presente)
       valore (giorni, negativo = paga in anticipo), colore (verde/giallo/rosso/grigio), testo, periodo (data di riferimento),
       aggiornato (quando l'abbiamo letto), fonte, url (pagina o file da aprire cliccando sul numero), motivo (se nd),
       mef: stesso indicatore dalla Piattaforma Crediti Commerciali (confronto), o None"""
-    ipa_ = (ipa or '').lower(); M, P, per = _mef(ipa_)
+    ipa_ = (ipa or '').lower(); ind = _indicatore(ipa_, TP); ind['pcc'] = pcc(ipa_); return ind
+
+
+def _indicatore(ipa_, TP=None):
+    M, P, per = _mef(ipa_)
     S = leggi_sito(ipa_) or {}
-    TP = TP if TP is not None else _tp(ipa)
+    TP = TP if TP is not None else _tp(ipa_)
     ts = (TP or {}).get('tempestivita') or {}
     if S.get('valore') is not None or ts.get('valore') is not None:
         x = S if S.get('valore') is not None else dict(ts, letto=(TP or {}).get('letto'))
@@ -226,8 +351,10 @@ def html_riga(ind, esc=html.escape):
         corpo = lnk('pubblicato sul sito del Comune') + ' · valore da leggere sul documento' + (f' · ultimo periodo pubblicato: <b>{esc(ind["periodo"])}</b>' if ind.get('periodo') else '')
     else: corpo = '<b>dato non presente</b> <span style="font-size:.9em">(' + esc(ind.get('motivo') or '') + ')</span>'
     m = ind.get('mef')
-    if m: corpo += (f'<br><span style="font-size:.88em">Confronto MEF (Piattaforma Crediti Commerciali): <a href="{esc(m["url"])}" target="_blank" '
+    if m: corpo += (f'<br><span style="font-size:.88em">Confronto MEF (Piattaforma Crediti Commerciali): ritardo <a href="{esc(m["url"])}" target="_blank" '
                     f'style="color:{tx}">{esc(m["testo"])}</a> · {esc(m["periodo"])}' + (f' · dati al {_data(m["aggiornato"])}' if m.get('aggiornato') else '') + '</span>')
+    pt = pcc_testo(ind.get('pcc'), esc)
+    if pt: corpo += f'<br><span style="font-size:.88em">Dati MEF-PCC: {pt}</span>'
     return (f'<div class="itp" style="background:{sf};color:{tx};border-radius:8px;padding:6px 10px;margin-top:8px;font-size:13px;line-height:1.4;'
             f'-webkit-print-color-adjust:exact;print-color-adjust:exact">⏱ Indicatore di tempestività dei pagamenti: {corpo}</div>')
 
@@ -241,7 +368,9 @@ def tg_riga(ind, esc=html.escape):
     elif ind['stato'] == 'pubblicato': s = f'{em} Tempestività pagamenti: {lnk("pubblicata sul sito del Comune")} (valore da leggere' + (f', ultimo periodo: {esc(ind["periodo"])}' if ind.get('periodo') else '') + ')'
     else: s = f'{em} Tempestività pagamenti: <b>dato non presente</b> ({esc(ind.get("motivo") or "")})'
     m = ind.get('mef')
-    if m: s += f'\n   confronto MEF: <a href="{esc(m["url"])}">{esc(m["testo"])}</a> ({esc(m["periodo"])})'
+    if m: s += f'\n   confronto MEF: ritardo <a href="{esc(m["url"])}">{esc(m["testo"])}</a> ({esc(m["periodo"])})'
+    pt = pcc_testo(ind.get('pcc'), esc)
+    if pt: s += '\n   MEF-PCC: ' + re.sub(r'<a href="([^"]*)"[^>]*>', r'<a href="\1">', pt)      # Telegram non accetta target/style
     return s
 
 
@@ -266,6 +395,8 @@ def riga_testo(ind):
     else: s = f'{em} dato non presente ({ind["motivo"]})'
     m = ind.get('mef')
     if m: s += f' · MEF: {m["testo"]} ({m["periodo"]})'
+    pt = pcc_testo(ind.get('pcc'), lambda x: x, link=False)
+    if pt: s += ' · ' + re.sub(r'<[^>]+>', '', pt)
     return s
 
 

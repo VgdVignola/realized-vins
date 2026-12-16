@@ -82,7 +82,7 @@ def recente(o, da=2022):
 
 def impronta(d):
     """cambia solo se cambiano i dati: serve a non rifare il PDF inutilmente"""
-    return hashlib.sha1(json.dumps({'_modello': '2026-12-16-tempestivita-sito', '_server': P.base(), **{k: d[k] for k in d if k not in ('G',)}}, sort_keys=True, default=str, ensure_ascii=False).encode()).hexdigest()[:16]
+    return hashlib.sha1(json.dumps({'_modello': '2026-12-16-pcc-debito', '_server': P.base(), **{k: d[k] for k in d if k not in ('G',)}}, sort_keys=True, default=str, ensure_ascii=False).encode()).hexdigest()[:16]
 
 def grafico(E, h=190, w=680):
     """andamento mensile della spesa per anno (SVG)"""
