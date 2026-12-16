@@ -1,19 +1,18 @@
-"""VinS Realized · INDICATORE DI TEMPESTIVITÀ DEI PAGAMENTI dei Comuni (v2.28.0, 16/12/2026). Nessun modello di linguaggio.
+"""VinS Realized · INDICATORE DI TEMPESTIVITÀ DEI PAGAMENTI dei Comuni (v2.28.0 · v2.29.0 16/12/2026). Nessun modello di linguaggio.
 
-Fonte PRINCIPALE: Ragioneria Generale dello Stato (MEF), «Dati per singola amministrazione», dati della Piattaforma dei Crediti
-Commerciali (PCC), art. 1 c. 869 lett. a) L. 145/2018. Un file Excel per periodo (trimestre, semestre, nove mesi, anno) con TUTTE
-le PA, Comuni compresi, e per ognuna: n. fatture, importi, tempo medio ponderato di pagamento e TEMPO MEDIO PONDERATO DI RITARDO
-(è l'indicatore di tempestività: negativo = paga prima della scadenza, positivo = giorni di ritardo medi).
-Fonte di RISERVA: sito del Comune (Amministrazione trasparente › Pagamenti dell'amministrazione › Indicatore di tempestività),
-letta da trasparenza_pagamenti.py, che salva il valore trovato in dati/rubrica-pagamenti/<ipa>.json (voce «tempestivita»).
+FONTE PRINCIPALE (v2.29.0, decisione di Vincenzo): il SITO DEL COMUNE, Amministrazione trasparente › Pagamenti dell'amministrazione ›
+Indicatore di tempestività. cerca_sito() trova la pagina, legge il valore nella pagina o nei file (PDF, Excel, CSV) e tiene il periodo
+più recente. Dati: dati/tempestivita-siti/<ipa>.json (con la storia dei valori già letti).
+SECONDA FONTE, per confronto: Ragioneria Generale dello Stato (MEF), «Dati per singola amministrazione», Piattaforma dei Crediti
+Commerciali (PCC): un Excel per periodo con tutte le PA e il tempo medio ponderato di ritardo. Dati: dati/tempestivita-pcc.json.
+Colori (Vincenzo, 16/12/2026): fino a 0 giorni verde, da 1 a 30 giallo, oltre 30 rosso. Se il dato non si trova: «dato non presente».
 
-Dati: dati/tempestivita-pcc.json  {periodi: {chiave: {titolo, osservazione, url, letto}}, comuni: {ipa: {chiave: {...}}}}
-      I periodi si AGGIUNGONO: un periodo già letto non si cancella mai (si aggiorna solo se il MEF ripubblica lo stesso file).
 Uso:
-  python3 tempestivita.py aggiorna            legge la pagina RGS e scarica solo i file dei periodi nuovi (sentinella, ogni giorno)
-  python3 tempestivita.py aggiorna --tutti    riscarica tutti i periodi pubblicati
-  python3 tempestivita.py importa <file.xlsx> [url]   se il sito RGS rifiuta lo scaricamento automatico: file scaricato a mano
-  python3 tempestivita.py vedi <ipa>          quello che la scheda mostrerà per il Comune
+  python3 tempestivita.py sito <ipa>                     legge il sito di un Comune
+  python3 tempestivita.py siti [--max 150] [--regione R] i Comuni mai letti o letti da oltre 30 giorni (sentinella, ogni 6 ore)
+  python3 tempestivita.py aggiorna [--tutti]             file PCC-MEF: scarica solo i periodi nuovi (sentinella, ogni giorno)
+  python3 tempestivita.py importa <file.xlsx> [url]      file PCC-MEF scaricato a mano (se il sito RGS rifiuta i programmi)
+  python3 tempestivita.py vedi <ipa>                     quello che la scheda mostrerà per il Comune
 """
 import os, re, sys, io, json, html, datetime, urllib.request, urllib.parse, ssl, subprocess, fcntl
 
@@ -155,7 +154,7 @@ def _pcc():
 
 def _gg(v):
     if v is None: return ''
-    s = f'{abs(v):.1f}'.replace('.', ',').replace(',0', '')
+    s = f'{abs(v):.2f}'.rstrip('0').rstrip('.').replace('.', ',')
     return ('−' if v < 0 else '+' if v > 0 else '') + s + ' giorni'
 
 
@@ -164,45 +163,86 @@ def giudizio(v):
     return 'paga in anticipo sulla scadenza' if v < 0 else 'paga in tempo' if v == 0 else 'paga in ritardo' if v <= 30 else 'paga con forte ritardo'
 
 
-def indicatore(ipa, TP=None):
-    """dizionario per la scheda:
-      stato: 'pcc' (dato MEF), 'sito' (dato letto sul sito del Comune), 'pubblicato' (pagina trovata, valore non letto), 'nd' (non disponibile)
-      valore (giorni di ritardo, negativo = in anticipo), testo (riga breve), periodo, aggiornato (data), fonte, url, motivo (se nd)"""
-    ipa_ = (ipa or '').lower(); P = _pcc() or {}
-    per = (P.get('comuni') or {}).get(ipa_) or {}
+COLORI = {'verde': ('#dcfce7', '#14532d', '🟢'), 'giallo': ('#fef9c3', '#713f12', '🟡'), 'rosso': ('#fee2e2', '#7f1d1d', '🔴'), 'grigio': ('#f1f5f9', '#334155', '⚪')}
+
+
+def colore(v):
+    """soglie decise da Vincenzo il 16/12/2026: fino a 0 giorni verde, da 1 a 30 giallo, oltre 30 rosso"""
+    if v is None: return 'grigio'
+    return 'verde' if v <= 0 else 'giallo' if v <= 30 else 'rosso'
+
+
+def _mef(ipa_):
+    """dato PCC-MEF del periodo più recente (seconda fonte, per confronto)"""
+    P = _pcc() or {}; per = (P.get('comuni') or {}).get(ipa_) or {}
     cand = sorted((k for k, v in per.items() if v.get('ritardo') is not None), key=lambda k: (k[:4], ORDINE.get(k[5:], 0)))
-    if cand:
-        k = cand[-1]; v = per[k]; pp = (P.get('periodi') or {}).get(k) or {}
-        anno = [x for x in cand if x.endswith('-A')]
-        ann = per[anno[-1]] if anno and anno[-1] != k else None
-        per_t = 'fatture ' + (pp.get('etichetta') or k) + (f' pagate entro il {_data(pp["pagamentiAl"])}' if pp.get('pagamentiAl') else '')
-        return {'stato': 'pcc', 'valore': v['ritardo'], 'pagamento': v.get('pagamento'), 'periodo': per_t,
-                'aggiornato': pp.get('osservazione') or (pp.get('letto') or '')[:10], 'pagamentiAl': pp.get('pagamentiAl', ''),
-                'fatture': v.get('fatture'), 'giudizio': giudizio(v['ritardo']),
-                'annuale': ({'periodo': ((P.get('periodi') or {}).get(anno[-1]) or {}).get('etichetta') or anno[-1], 'valore': ann['ritardo']} if ann else None),
-                'fonte': 'PCC · MEF-RGS', 'url': PAGINA,
-                'testo': f'{_gg(v["ritardo"])} ({giudizio(v["ritardo"])})'}
-    # riserva: sito del Comune (trasparenza_pagamenti.py)
+    if not cand: return None, P, per
+    k = cand[-1]; v = per[k]; pp = (P.get('periodi') or {}).get(k) or {}
+    per_t = 'fatture ' + (pp.get('etichetta') or k) + (f' pagate entro il {_data(pp["pagamentiAl"])}' if pp.get('pagamentiAl') else '')
+    return {'valore': v['ritardo'], 'periodo': per_t, 'aggiornato': pp.get('osservazione') or (pp.get('letto') or '')[:10],
+            'url': pp.get('url') or PAGINA, 'fonte': 'PCC · MEF-RGS', 'colore': colore(v['ritardo']), 'testo': _gg(v['ritardo'])}, P, per
+
+
+def indicatore(ipa, TP=None):
+    """dizionario per la scheda (v2.29.0: FONTE PRINCIPALE = sito del Comune, come chiesto da Vincenzo il 16/12/2026):
+      stato: 'sito' (valore letto sul sito del Comune), 'pubblicato' (pagina trovata, valore non letto), 'nd' (dato non presente)
+      valore (giorni, negativo = paga in anticipo), colore (verde/giallo/rosso/grigio), testo, periodo (data di riferimento),
+      aggiornato (quando l'abbiamo letto), fonte, url (pagina o file da aprire cliccando sul numero), motivo (se nd),
+      mef: stesso indicatore dalla Piattaforma Crediti Commerciali (confronto), o None"""
+    ipa_ = (ipa or '').lower(); M, P, per = _mef(ipa_)
+    S = leggi_sito(ipa_) or {}
     TP = TP if TP is not None else _tp(ipa)
     ts = (TP or {}).get('tempestivita') or {}
-    pagine = [x for x in ((TP or {}).get('pagine') or []) + ((TP or {}).get('documenti') or [])
-              if re.search(r'tempestiv', (x.get('etichetta') or x.get('titolo') or '') + ' ' + (x.get('url') or ''), re.I)]
-    if ts.get('valore') is not None:
-        return {'stato': 'sito', 'valore': ts['valore'], 'periodo': ts.get('periodo') or 'periodo non indicato', 'aggiornato': (TP.get('letto') or '')[:10],
-                'giudizio': giudizio(ts['valore']), 'fonte': 'sito del Comune (estratto automatico, da verificare)', 'url': ts.get('url') or '',
-                'testo': f'{_gg(ts["valore"])} ({giudizio(ts["valore"])})'}
-    if pagine:
-        return {'stato': 'pubblicato', 'valore': None, 'aggiornato': (TP.get('letto') or '')[:10], 'fonte': 'sito del Comune',
-                'url': pagine[0].get('url') or '', 'testo': 'pubblicato sul sito del Comune: valore da leggere sul documento',
-                'motivo': 'non nei dati PCC del MEF' if P.get('periodi') else 'dati PCC del MEF non ancora scaricati'}
-    if per: motivo = 'nei file PCC del MEF il Comune non ha pagamenti con tempi calcolati'
-    elif P.get('periodi'): motivo = 'il Comune non è nei file PCC del MEF'
-    elif P.get('rifiutato'): motivo = 'file PCC del MEF non scaricati (sito RGS non raggiungibile)'
-    else: motivo = 'file PCC del MEF non ancora scaricati'
-    if not TP: motivo += '; sito del Comune non ancora letto'
-    else: motivo += '; non trovato sul sito del Comune (Amministrazione trasparente)'
-    return {'stato': 'nd', 'valore': None, 'testo': 'non disponibile', 'motivo': motivo, 'fonte': '', 'url': '',
-            'aggiornato': (TP.get('letto') or '')[:10] if TP else ''}
+    if S.get('valore') is not None or ts.get('valore') is not None:
+        x = S if S.get('valore') is not None else dict(ts, letto=(TP or {}).get('letto'))
+        v = x['valore']
+        return {'stato': 'sito', 'valore': v, 'colore': colore(v), 'testo': _gg(v), 'giudizio': giudizio(v),
+                'periodo': x.get('periodo') or 'periodo non indicato', 'aggiornato': (x.get('lettoValore') or x.get('letto') or '')[:10],
+                'fonte': 'sito del Comune', 'url': x.get('url') or S.get('sito') or '', 'mef': M,
+                'nota': 'letto in automatico dalla pagina o dal file del Comune: da verificare cliccando sul numero'}
+    pag = [y for y in (S.get('pagine') or []) + (S.get('documenti') or []) + ((TP or {}).get('pagine') or []) + ((TP or {}).get('documenti') or [])
+           if re.search(r'tempestiv', (y.get('etichetta') or y.get('titolo') or '') + ' ' + (y.get('url') or ''), re.I)]
+    up = S.get('ultimoPubblicato') or {}
+    if pag or up:
+        return {'stato': 'pubblicato', 'valore': None, 'colore': 'grigio', 'aggiornato': (S.get('letto') or (TP or {}).get('letto') or '')[:10],
+                'periodo': up.get('periodo') or '', 'fonte': 'sito del Comune', 'url': up.get('url') or (pag[0].get('url') if pag else '') or S.get('url') or '',
+                'testo': 'pubblicato sul sito del Comune: valore da leggere', 'mef': M}
+    if S: motivo = {'sito del Comune non noto': 'sito del Comune non noto', 'sito del Comune non raggiungibile': 'sito del Comune non raggiungibile il ' + _data(S.get('letto'))}.get(
+        S.get('esito'), 'non trovato sul sito del Comune il ' + _data(S.get('letto')))
+    elif TP: motivo = 'non trovato nella sezione Pagamenti del sito del Comune (letta il ' + _data(TP.get('letto')) + ')'
+    else: motivo = 'sito del Comune non ancora letto'
+    return {'stato': 'nd', 'valore': None, 'colore': 'grigio', 'testo': 'dato non presente', 'motivo': motivo, 'fonte': '',
+            'url': S.get('sito') or '', 'aggiornato': (S.get('letto') or (TP or {}).get('letto') or '')[:10], 'mef': M}
+
+
+def html_riga(ind, esc=html.escape):
+    """riga in testa alla scheda (web, stampa, PDF): sfondo verde/giallo/rosso, testo scuro, numero cliccabile verso la fonte"""
+    sf, tx, _ = COLORI[ind.get('colore') or 'grigio']; u = esc(ind.get('url') or '')
+    lnk = lambda t: f'<a href="{u}" target="_blank" style="color:{tx};font-weight:800">{t}</a>' if u else f'<b>{t}</b>'
+    if ind['stato'] == 'sito':
+        corpo = (f'{lnk(esc(ind["testo"]))} <span>({esc(ind["giudizio"])})</span> · riferito a: <b>{esc(ind["periodo"])}</b>'
+                 + (f' · letto il {_data(ind["aggiornato"])}' if ind.get('aggiornato') else '') + ' · fonte: sito del Comune')
+    elif ind['stato'] == 'pubblicato':
+        corpo = lnk('pubblicato sul sito del Comune') + ' · valore da leggere sul documento' + (f' · ultimo periodo pubblicato: <b>{esc(ind["periodo"])}</b>' if ind.get('periodo') else '')
+    else: corpo = '<b>dato non presente</b> <span style="font-size:.9em">(' + esc(ind.get('motivo') or '') + ')</span>'
+    m = ind.get('mef')
+    if m: corpo += (f'<br><span style="font-size:.88em">Confronto MEF (Piattaforma Crediti Commerciali): <a href="{esc(m["url"])}" target="_blank" '
+                    f'style="color:{tx}">{esc(m["testo"])}</a> · {esc(m["periodo"])}' + (f' · dati al {_data(m["aggiornato"])}' if m.get('aggiornato') else '') + '</span>')
+    return (f'<div class="itp" style="background:{sf};color:{tx};border-radius:8px;padding:6px 10px;margin-top:8px;font-size:13px;line-height:1.4;'
+            f'-webkit-print-color-adjust:exact;print-color-adjust:exact">⏱ Indicatore di tempestività dei pagamenti: {corpo}</div>')
+
+
+def tg_riga(ind, esc=html.escape):
+    """riga per Telegram (HTML di Telegram: niente sfondi, il colore è il pallino)"""
+    em = COLORI[ind.get('colore') or 'grigio'][2]; u = esc(ind.get('url') or '')
+    lnk = lambda t: f'<a href="{u}">{t}</a>' if u else t
+    if ind['stato'] == 'sito':
+        s = f'{em} Tempestività pagamenti: <b>{lnk(esc(ind["testo"]))}</b> ({esc(ind["giudizio"])})\n   riferito a: {esc(ind["periodo"])}' + (f' · letto il {_data(ind["aggiornato"])}' if ind.get('aggiornato') else '') + ' · sito del Comune'
+    elif ind['stato'] == 'pubblicato': s = f'{em} Tempestività pagamenti: {lnk("pubblicata sul sito del Comune")} (valore da leggere' + (f', ultimo periodo: {esc(ind["periodo"])}' if ind.get('periodo') else '') + ')'
+    else: s = f'{em} Tempestività pagamenti: <b>dato non presente</b> ({esc(ind.get("motivo") or "")})'
+    m = ind.get('mef')
+    if m: s += f'\n   confronto MEF: <a href="{esc(m["url"])}">{esc(m["testo"])}</a> ({esc(m["periodo"])})'
+    return s
 
 
 def _tp(ipa):
@@ -219,33 +259,227 @@ def _data(d):
 
 
 def riga_testo(ind):
-    """una riga in testo semplice (Telegram, WhatsApp): valore, periodo, aggiornamento"""
-    if ind['stato'] in ('pcc', 'sito'):
-        s = f'{ind["testo"]} · {ind["periodo"]}'
-        if ind.get('aggiornato'): s += f' · dati al {_data(ind["aggiornato"])}'
-        return s + f' · fonte {ind["fonte"]}'
-    if ind['stato'] == 'pubblicato': return ind['testo'] + (f' (letto il {_data(ind["aggiornato"])})' if ind.get('aggiornato') else '')
-    return 'non disponibile (' + ind['motivo'] + ')'
+    """una riga in testo semplice (WhatsApp, terminale)"""
+    em = COLORI[ind.get('colore') or 'grigio'][2]
+    if ind['stato'] == 'sito': s = f'{em} {ind["testo"]} · riferito a: {ind["periodo"]} · letto il {_data(ind["aggiornato"])} · fonte {ind["fonte"]} {ind["url"]}'
+    elif ind['stato'] == 'pubblicato': s = f'{em} {ind["testo"]} · {ind["url"]}'
+    else: s = f'{em} dato non presente ({ind["motivo"]})'
+    m = ind.get('mef')
+    if m: s += f' · MEF: {m["testo"]} ({m["periodo"]})'
+    return s
 
 
-# ------------------------------------------------------------------ dal sito del Comune (usato da trasparenza_pagamenti.py)
-NUM = r'([-−–]?\s?\d{1,3}(?:[.,]\d{1,4})?)'
-def da_testo(testo):
-    """cerca nel testo di un documento «Indicatore … tempestività … <numero>» → (valore, periodo) o (None, '')"""
-    t = re.sub(r'[ \t]+', ' ', testo or '')
-    for m in re.finditer(r'tempestivit[àa][^\n]{0,160}', t, re.I):
-        blocco = t[m.start(): m.start() + 500]
-        for n in re.finditer(NUM + r'\s*(?:gg|giorni)?', blocco[12:]):
-            s = n[1].replace('−', '-').replace('–', '-').replace(' ', '')
-            if re.fullmatch(r'-?(19|20)\d\d', s) or not re.search(r'[.,]|^-', s): continue   # anni e numeri interi senza segno: no
-            try: v = float(s.replace('.', '').replace(',', '.') if ',' in s else s)
+# ------------------------------------------------------------------ dal sito del Comune
+NUM = r'([-−–]?\s?\d{1,4}(?:[.,]\d{1,4})?)'
+ROM = {'i': 1, 'ii': 2, 'iii': 3, 'iv': 4, 'primo': 1, 'secondo': 2, 'terzo': 3, 'quarto': 4, '1': 1, '2': 2, '3': 3, '4': 4}
+RX_TRI = re.compile(r'\b(iv|iii|ii|i|primo|secondo|terzo|quarto|[1-4])\s*°?\s*trimestre(?:\s*(?:dell\'anno|del|anno|-|/)?\s*(20\d\d))?'
+                    r'|trimestre\s*(?:n\.?\s*)?([1-4]|iv|iii|ii|i)\b(?:\s*(?:dell\'anno|del|anno|-|/)?\s*(20\d\d))?', re.I)
+RX_ANNO = re.compile(r'\b(?:anno|annuale|esercizio)\s*(20\d\d)\b|\b(20\d\d)\b', re.I)
+
+
+def _periodo(blocco):
+    """→ (chiave ordinabile, testo) del periodo citato nel blocco: (2026, 3) «3° trimestre 2026», (2025, 5) «anno 2025»"""
+    m = RX_TRI.search(blocco)
+    anni = [int(x) for x in re.findall(r'\b(20[12]\d)\b', blocco)]
+    if m:
+        q = ROM.get((m[1] or m[3] or '').lower()); a = int(m[2] or m[4] or (max(anni) if anni else 0))
+        if q and a: return (a, q), f'{q}° trimestre {a}'
+    if re.search(r'annual|anno\s+20\d\d|esercizio', blocco, re.I) and anni: return (max(anni), 5), f'anno {max(anni)}'
+    if anni: return (max(anni), 0), f'{max(anni)}'
+    return (0, 0), ''
+
+
+def candidati(testo):
+    """tutti i valori «indicatore di tempestività … numero» del testo, con il periodo a cui si riferiscono"""
+    t = re.sub(r'[ \t\xa0]+', ' ', html.unescape(testo or ''))
+    righe = t.splitlines(); out = []
+    if not re.search(r'tempestivit', t, re.I): return out
+    testa = _periodo(t[:1500])                                    # periodo nel titolo del documento (es. «III° TRIMESTRE 2026»)
+    for i, r in enumerate(righe):
+        intorno = ' '.join(righe[max(0, i - 3): i + 1])
+        if not re.search(r'tempestivit|indicatore|giorni|\bgg\b|trimestre|annual', intorno, re.I): continue
+        for n in re.finditer(NUM + r'\s*(gg|giorni)?', r):
+            pre, dopo = r[max(0, n.start() - 1): n.start()], r[n.end(1): n.end(1) + 2]
+            if re.match(r'[\d/.,]', pre) or re.match(r'[-/.]\d', dopo) or re.search(r'\d[-–]$', r[:n.start() + 1]): continue   # date (22-09-2014), codici
+            s_ = n[1].replace('−', '-').replace('–', '-').replace(' ', '')
+            if re.fullmatch(r'-?(19|20)\d\d', s_): continue                               # anni
+            if not (re.search(r'[.,]', s_) or s_.startswith('-') or n[2]): continue        # interi senza segno né «giorni»: no
+            if re.search(r'[.,]\d{3}$', s_) and not s_.startswith('-'): continue          # 1.234 = importo, non giorni
+            ctx = r[max(0, n.start() - 25): n.end() + 10]
+            if re.search(r'€|euro|importo|n\.\s*$|fattur', ctx, re.I) and not n[2]: continue
+            try: v = float(s_.replace(',', '.'))
             except ValueError: continue
-            if -400 < v < 1000:
-                tri = re.search(r'([IV]{1,3}|[1-4]\s*°?)\s*trimestre\s*(?:del(?:l\'anno)?\s*)?(20\d\d)?', blocco, re.I)
-                anno = re.search(r'\b(20\d\d)\b', blocco)
-                per = (f'{tri[1]} trimestre {tri[2] or (anno[1] if anno else "")}'.strip() if tri else ('anno ' + anno[1] if anno else ''))
-                return round(v, 2), per
-    return None, ''
+            if not -365 <= v <= 1000: continue
+            k, per = (0, 0), ''
+            for blk in [r] + righe[max(0, i - 4): i][::-1]:          # prima la riga stessa, poi le righe sopra, dalla più vicina
+                k2, p2 = _periodo(blk)
+                if k2[1]: k, per = k2, p2; break
+                if k2[0] and not k[0]: k, per = k2, p2
+            if not k[1] and testa[0][1]: k, per = testa
+
+            forte = bool(re.search(r'tempestiv|indicatore|valore|giorni|\bgg\b', r, re.I))
+            out.append({'valore': round(v, 2), 'periodo': per, 'chiave': list(k), 'forte': forte})
+    return out
+
+
+def migliore(cands):
+    c = [x for x in cands if x.get('periodo')] or cands
+    return max(c, key=lambda x: (tuple(x.get('chiave') or (0, 0)), bool(x.get('forte')))) if c else None
+
+
+def da_testo(testo):
+    """compatibilità (trasparenza_pagamenti.py): (valore, periodo) del periodo più recente, o (None, '')"""
+    b = migliore(candidati(testo))
+    return (b['valore'], b['periodo']) if b else (None, '')
+
+
+SITI = os.path.join(D, 'tempestivita-siti')
+PAG = re.compile(r'pagament|tempestiv|trasparen|indicator', re.I)
+
+
+def leggi_sito(ipa):
+    try:
+        with open(os.path.join(SITI, ipa.lower() + '.json')) as f: return json.load(f)
+    except Exception: return None
+
+
+DOCX = re.compile(r'\.(pdf|xlsx?|csv|ods|p7m)(\?|$)|doc\.php|download|allegat|getfile|file\.php|scarica|attachment|[?&](file|doc)id=', re.I)
+DETT = re.compile(r'dett|dettaglio|registri|pagina|document|atto|scheda|view|show|item|content', re.I)
+TEMPI = re.compile(r'tempestiv|tempi medi|tempi di pagamento|indicatore', re.I)
+
+
+def _halley(x):
+    """portali Halley (EG0/EGDOCVISJS.HBL): POST dei parametri → {"K":"DOWNLOAD","PATH":"<url del file>"} → GET del file"""
+    import trasparenza_pagamenti as TPm
+    prog, par = x.split('|', 1)
+    try:
+        req = urllib.request.Request(prog, data=par.encode(), headers={'User-Agent': TPm.UA, 'Content-Type': 'application/x-www-form-urlencoded'})
+        with urllib.request.urlopen(req, timeout=30, context=TPm.CTX) as r: j = json.loads(r.read(200_000).decode('utf-8', 'ignore'))
+        u = j.get('PATH') or ''
+        if not u: return None, ''
+        if not urllib.parse.urlparse(u).netloc:                                   # a volte il portale risponde «http:///halley//ht/…»
+            pp = urllib.parse.urlparse(prog); u = f'{pp.scheme}://{pp.netloc}/' + re.sub(r'^https?:/+', '', u).lstrip('/')
+        b, fin, ct = TPm.get(u, binario=True, maxb=15_000_000)
+        return b, fin
+    except Exception: return None, ''
+
+
+def _stesso_sito(u, dom):
+    h = urllib.parse.urlparse(u).netloc.lower().replace('www.', '')
+    return h == dom or h.endswith('.' + dom) or dom.endswith('.' + h)
+
+
+def cerca_sito(c):
+    """cerca l'indicatore sul sito del Comune: Amministrazione trasparente › Pagamenti dell'amministrazione › Indicatore di tempestività.
+    Legge le pagine e i documenti (PDF, Excel, CSV) che parlano di tempestività o tempi medi di pagamento e tiene il periodo più recente.
+    Se il valore non si legge (PDF scansionato, sito che non risponde) conserva il link e il periodo dell'ultimo documento pubblicato.
+    Nessun modello di linguaggio."""
+    import trasparenza_pagamenti as TPm, tempfile
+    t0 = datetime.datetime.now(); sito = (c.get('sito') or '').strip()
+    if sito and not sito.startswith('http'): sito = 'https://' + sito
+    out = {'ipa': c['ipa'].lower(), 'comune': c.get('nome'), 'sito': sito, 'letto': t0.isoformat(timespec='minutes'), 'pagine': [], 'documenti': [], 'candidati': []}
+    if not sito: out['esito'] = 'sito del Comune non noto'; return out
+    dom = urllib.parse.urlparse(sito).netloc.lower().replace('www.', '')
+    coda = [(sito, 'home', 0)]; visti = set(); docs = []; cands = []; pubblicati = []; letti = 0
+    while coda and len(visti) < 45 and (datetime.datetime.now() - t0).seconds < 240:
+        coda.sort(key=lambda x: -x[2]); url, lab, pr0 = coda.pop(0)
+        if url in visti: continue
+        visti.add(url); s_, fin, ct = TPm.get(url)
+        if not s_ or 'html' not in (ct or 'html'): continue
+        letti += 1
+        pagina_itp = bool(re.search(r'tempestiv', lab + ' ' + fin, re.I)) or pr0 >= 3
+        if pagina_itp:
+            out['pagine'].append({'url': fin, 'etichetta': lab[:120]})
+            testo = re.sub(r'<(br|/p|/tr|/li|/div|/h\d|/td|/th)[^>]*>', '\n', s_, flags=re.I)
+            testo = html.unescape(re.sub(r'<[^>]+>', ' ', re.sub(r'<(script|style)[^>]*>.*?</\1>', ' ', testo, flags=re.S | re.I)))
+            for x in candidati(testo): cands.append(dict(x, url=fin, dove='pagina'))
+            for r in testo.splitlines():                                 # periodi pubblicati (elenco atti, titoli dei documenti)
+                if TEMPI.search(r) or re.search(r'trimestr|annual', r, re.I):
+                    k_, p_ = _periodo(r)
+                    if k_[1]: pubblicati.append({'chiave': list(k_), 'periodo': p_, 'url': fin})
+        n_dett = 0
+        for mh in re.finditer(r'<a[^>]+href="javascript:\s*SCHIOCCIOLA\(\'([^\']+)\'\s*,\s*\'([^\']+)\'\)"[^>]*>(.*?)</a>', s_, re.S | re.I):
+            t = re.sub(r'<[^>]+>|\s+', ' ', html.unescape(mh[3])).strip()[:120]      # siti Halley (EG0): il file si chiede con un POST
+            if TEMPI.search(t) or pagina_itp:
+                docs.append(('halley:' + urllib.parse.urljoin(fin, '/' + mh[2].lstrip('/')) + '|' + html.unescape(mh[1]), (t + ' · ' + lab).strip(' ·'), fin))
+        for l, t in TPm.links(s_, fin):
+            if not l.startswith('http') or l in visti: continue
+            tl = l + ' ' + t; stesso = _stesso_sito(l, dom)
+            if DOCX.search(l) and re.search(r'\.html?(\?|$)', urllib.parse.urlparse(l).path + '?', re.I) and stesso and TEMPI.search(tl):
+                k8 = _periodo(t)[0]; coda.append((l, t, 2.8 + (k8[0] * 10 + k8[1]) / 1e6)); continue                          # scheda del documento (es. allegato_184.html): si apre come pagina
+            if DOCX.search(l) and (TEMPI.search(tl) or (pagina_itp and stesso)):
+                docs.append((l, t, fin)); continue
+            if pagina_itp and stesso and DETT.search(l) and n_dett < 8 and not re.search(r'#', l):   # «Vai», «Dettaglio» negli elenchi degli atti
+                n_dett += 1; coda.append((l, t or lab, 2.5 if TEMPI.search(tl) else 2.2)); continue
+            if not PAG.search(tl): continue
+            if not stesso and not re.search(r'trasparen', tl, re.I): continue
+            pr = 3 if re.search(r'tempestiv', tl, re.I) else 2 if re.search(r'pagament', tl, re.I) else 1
+            coda.append((l, t, pr))
+    docs = sorted(dict.fromkeys(docs), key=lambda x: _periodo(x[1] + ' ' + urllib.parse.unquote(x[0]))[0], reverse=True)   # i più recenti prima
+    for l, t, da in docs[:12]:
+        k_ = _periodo(t + ' ' + urllib.parse.unquote(l))                  # il titolo del documento dice spesso il periodo
+        if k_[0][1] and TEMPI.search(t + ' ' + l): pubblicati.append({'chiave': list(k_[0]), 'periodo': k_[1], 'url': l})
+        if (datetime.datetime.now() - t0).seconds > 300: break
+        if l.startswith('halley:'): b, fin = _halley(l[7:]); l = fin = da          # il file Halley è temporaneo: si linka la scheda del documento
+        else: b, fin, ct = TPm.get(l, binario=True, maxb=15_000_000)
+        if not b: continue
+        if b[:4] == b'%PDF': est = '.pdf'
+        elif b[:2] == b'PK': est = '.ods' if b'opendocument' in b[:200] else '.xlsx'
+        elif b[:200].lstrip().lower().startswith((b'<!doctype', b'<html')): continue
+        else: est = os.path.splitext(urllib.parse.urlparse(fin).path)[1].lower() or '.csv'
+        with tempfile.NamedTemporaryFile(suffix=est, delete=False) as f: f.write(b); tmp = f.name
+        try: tx = TPm.testo_file(tmp)
+        finally: os.unlink(tmp)
+        out['documenti'].append({'url': fin, 'titolo': t[:120], 'caratteri': len(tx or '')})
+        for x in candidati(tx):
+            if not x['periodo'] and k_[1]: x.update(periodo=k_[1], chiave=list(k_[0]))
+            cands.append(dict(x, url=fin, dove='documento'))
+    out['candidati'] = cands[:30]; b = migliore(cands)
+    ult = max(pubblicati, key=lambda x: tuple(x['chiave'])) if pubblicati else None
+    if ult: out['ultimoPubblicato'] = ult
+    if b: out.update(esito='trovato', valore=b['valore'], periodo=b['periodo'] or 'periodo non indicato', url=b['url'])
+    elif out['pagine'] or out['documenti'] or ult:
+        out.update(esito='pubblicato, valore non letto', url=(ult or (out['pagine'] or out['documenti'])[0])['url'])
+    elif letti == 0: out['esito'] = 'sito del Comune non raggiungibile'
+    else: out['esito'] = 'non trovato sul sito del Comune'
+    out['secondi'] = (datetime.datetime.now() - t0).seconds
+    return out
+
+
+def salva_sito(r):
+    """scrive dati/tempestivita-siti/<ipa>.json conservando la storia dei valori già letti (si aggiunge, non si cancella)"""
+    os.makedirs(SITI, exist_ok=True); p = os.path.join(SITI, r['ipa'] + '.json'); vec = leggi_sito(r['ipa']) or {}
+    st = vec.get('storico') or []
+    if vec.get('valore') is not None: st.append({k: vec.get(k) for k in ('valore', 'periodo', 'url', 'letto')})
+    if r.get('valore') is None and vec.get('valore') is not None:        # oggi non trovato: si tiene l'ultimo valore letto, segnato come tale
+        r.update(valore=vec['valore'], periodo=vec.get('periodo'), url=vec.get('url'), esito='trovato in una lettura precedente',
+                 lettoValore=vec.get('lettoValore') or vec.get('letto'))
+    elif r.get('valore') is not None: r['lettoValore'] = r['letto']
+    seen = set(); r['storico'] = [x for x in st if not ((x['valore'], x['periodo']) in seen or seen.add((x['valore'], x['periodo'])))][-40:]
+    t = p + '.tmp'; json.dump(r, open(t, 'w'), ensure_ascii=False, indent=1); os.replace(t, p)
+    return r
+
+
+def _rubrica():
+    with open(os.path.join(D, 'rubrica-comuni.json')) as f: return json.load(f)['comuni']
+
+
+def giro_siti(quanti=150, regione='', giorni=30):
+    """legge i Comuni mai letti o letti da più di «giorni» giorni, i più vecchi prima"""
+    t0 = datetime.datetime.now(); R = [c for c in _rubrica() if not regione or (c.get('regione') or '').lower() == regione.lower()]
+    def eta(c):
+        v = leggi_sito(c['ipa']) or {}; return v.get('letto', '')
+    lim = (datetime.datetime.now() - datetime.timedelta(days=giorni)).isoformat()
+    da = sorted([c for c in R if eta(c) < lim], key=eta)[:quanti]
+    print(f'{len(da)} Comuni da leggere su {len(R)} (tetto {quanti})', flush=True); es = {}
+    for i, c in enumerate(da, 1):
+        try: r = salva_sito(cerca_sito(c))
+        except Exception as ex: print(f'  {c["nome"]}: errore {type(ex).__name__}', flush=True); continue
+        es[r['esito']] = es.get(r['esito'], 0) + 1
+        dt = (datetime.datetime.now() - t0).seconds
+        print(f'  [{i}/{len(da)}] {c["nome"]}: {r["esito"]}' + (f' {r["valore"]} ({r.get("periodo")})' if r.get('valore') is not None else '')
+              + f' · {r["secondi"]} s · media {dt / i:.0f} s/Comune · fine stimata tra {dt / i * (len(da) - i) / 60:.0f} min', flush=True)
+    print(f'fatto in {(datetime.datetime.now() - t0).seconds // 60} min · ' + ' · '.join(f'{k}: {v}' for k, v in es.items()), flush=True)
 
 
 if __name__ == '__main__':
@@ -255,6 +489,12 @@ if __name__ == '__main__':
         k = chiave_periodo(os.path.basename(a[1])) or chiave_periodo(leggi_xlsx(open(a[1], 'rb').read())[0]['titolo'])
         if not k: sys.exit('periodo non riconosciuto dal nome del file né dal titolo')
         print(k[1], salva(k[0], k[1], a[2] if len(a) > 2 else PAGINA, open(a[1], 'rb').read()), 'Comuni')
+    elif a[0] == 'sito' and len(a) > 1:
+        c = next((x for x in _rubrica() if x['ipa'].lower() == a[1].lower()), None)
+        if not c: sys.exit('Comune non trovato nella rubrica: ' + a[1])
+        r = salva_sito(cerca_sito(c)); print(json.dumps({k: r.get(k) for k in ('esito', 'valore', 'periodo', 'url', 'secondi')}, ensure_ascii=False))
+    elif a[0] == 'siti':
+        giro_siti(int(a[a.index('--max') + 1]) if '--max' in a else 150, a[a.index('--regione') + 1] if '--regione' in a else '')
     elif a[0] == 'vedi' and len(a) > 1:
         i = indicatore(a[1]); print(json.dumps(i, ensure_ascii=False, indent=1)); print(riga_testo(i))
     else: print(__doc__)
