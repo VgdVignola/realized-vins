@@ -11,7 +11,7 @@ Colori (Vincenzo, 16/12/2026): fino a 0 giorni verde, da 1 a 30 giallo, oltre 30
 
 Uso:
   python3 tempestivita.py sito <ipa>                     legge il sito di un Comune
-  python3 tempestivita.py siti [--max 200] [--regione R] [--provincia NA] mai letti o letti da oltre 30 giorni: prima Campania, Basilicata, Calabria, Puglia, poi le altre (sentinella, ogni 3 ore)
+  python3 tempestivita.py siti [--max 200] [--regione R] [--provincia NA] [--giorni 30] mai letti o letti da oltre 30 giorni: prima Campania, Basilicata, Calabria, Puglia, poi le altre (sentinella, ogni 3 ore)
   python3 tempestivita.py aggiorna [--tutti]             file PCC-MEF (tempi e debito scaduto): scarica solo i periodi nuovi (sentinella, ogni giorno)
   python3 tempestivita.py importa <file.xlsx> [url]      file PCC-MEF scaricato a mano (se il sito RGS rifiuta i programmi)
   python3 tempestivita.py vedi <ipa>                     quello che la scheda mostrerà per il Comune
@@ -647,6 +647,7 @@ if __name__ == '__main__':
         r = salva_sito(cerca_sito(c)); print(json.dumps({k: r.get(k) for k in ('esito', 'valore', 'periodo', 'url', 'secondi')}, ensure_ascii=False))
     elif a[0] == 'siti':
         giro_siti(int(a[a.index('--max') + 1]) if '--max' in a else 200, a[a.index('--regione') + 1] if '--regione' in a else '',
+                  giorni=int(a[a.index('--giorni') + 1]) if '--giorni' in a else 30,        # --giorni 0: rilegge anche quelli letti oggi
                   provincia=a[a.index('--provincia') + 1] if '--provincia' in a else '')
     elif a[0] == 'vedi' and len(a) > 1:
         i = indicatore(a[1]); print(json.dumps(i, ensure_ascii=False, indent=1)); print(riga_testo(i))
