@@ -25,9 +25,12 @@ riavvia(){ sudo systemctl restart vins-9903 vins-9904 vins-9905; sleep 20; for p
 # ma NON fa tornare indietro il resto del codice (è uno strumento a parte).
 fatture(){ systemctl cat vins-9003 >/dev/null 2>&1 || return 0; sudo -n systemctl restart vins-9003 2>/dev/null || { log "9003: riavvio non permesso (lanciare attiva_9003.sh)"; return 0; }
   sleep 5; curl -s -o /dev/null -m 15 http://127.0.0.1:9003/ && log "ok, 9003 risponde" || log "!! 9003 non risponde: guardare journalctl -u vins-9003"; }
+# v2.33.0: 9906 (Excel dei Comuni, schede_server.py): come la 9003, solo se attivata con server-windows/attiva_9906.sh e senza far tornare indietro il resto
+excel(){ systemctl cat vins-9906 >/dev/null 2>&1 || return 0; sudo -n systemctl restart vins-9906 2>/dev/null || { log "9906: riavvio non permesso (lanciare attiva_9906.sh)"; return 0; }
+  sleep 4; curl -s -o /dev/null -m 15 http://127.0.0.1:9906/ && log "ok, 9906 risponde" || log "!! 9906 non risponde: guardare journalctl -u vins-9906"; }
 git reset -q --hard "$DOPO"; copia
 log "codice $PRIMA -> $DOPO: $(git log --oneline "$PRIMA..$DOPO" 2>/dev/null | wc -l) modifiche"; git log --oneline "$PRIMA..$DOPO" 2>/dev/null | sed 's/^/    /' >> "$L"
-if riavvia; then echo "$DOPO" > "$G/.versione-github"; log "ok, 9903-9905 rispondono"; fatture
+if riavvia; then echo "$DOPO" > "$G/.versione-github"; log "ok, 9903-9905 rispondono"; fatture; excel
 else log "!! una porta non risponde: torno a $PRIMA"; avvisa "aggiornamento codice" "Il codice nuovo da GitHub non partiva (una porta tra 9903 e 9905 non rispondeva): il server è tornato da solo alla versione di prima. Registro: dati/aggiornamenti-github.log"; git reset -q --hard "$PRIMA"; copia; riavvia && log "ripristinato $PRIMA" || { log "!! anche dopo il ripristino una porta non risponde: guardare journalctl -u vins-9903"; avvisa "server fermo" "Anche dopo il ritorno alla versione di prima una porta tra 9903 e 9905 non risponde: guardare journalctl -u vins-9903"; }; echo "$DOPO" > "$G/.versione-scartata"; fi
 # v2.9.0: se le unit systemd nel repository sono cambiate rispetto a quelle installate, lo dice (installarle richiede sudo: attiva_affidabilita.sh)
 for f in "$G"/server-windows/systemd/*; do i="/etc/systemd/system/$(basename "$f")"

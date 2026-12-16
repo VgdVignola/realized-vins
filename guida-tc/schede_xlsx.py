@@ -519,7 +519,7 @@ def settimana(forza=False):
     try:
         import subprocess
         subprocess.run([sys.executable, os.path.join(QUI, 'avviso_giri.py'), 'segna', 'Excel dei Comuni della settimana',
-                        'Pronti %d file per regione (%d Comuni) in dati/schede-xlsx/settimanali/%s' % (len(regioni), len(tutte), oggi.isoformat())], timeout=60)
+                        'Pronti %d file per regione (%d Comuni). Si aprono su http://desktop-1hsp2e0:9906 (serie del %s)' % (len(regioni), len(tutte), oggi.strftime('%d/%m/%Y'))], timeout=60)
     except Exception: pass
     return cart
 

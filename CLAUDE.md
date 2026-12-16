@@ -3,13 +3,13 @@
 Regole per Claude che lavora su questo repository **dal cloud** (claude.ai/code) o da qualsiasi altro posto.
 
 ## Cosa c'è e cosa no
-- Qui c'è **solo il codice** di `guida-tc/` (server 9903 `server.py`, libreria 9904 `libreria_dashboard.py`, radar 9905 `radar_gare_server.py`, fatture energia 9003 `fatture_server.py` (con `fatture_estrai.py`, `fatture_archivio.py`, modelli in `fatture_modelli/`), lettori degli albi, giri, pianificatore, dashboard aggiornamenti) e il kit `guida-tc/server-windows/`.
+- Qui c'è **solo il codice** di `guida-tc/` (server 9903 `server.py`, libreria 9904 `libreria_dashboard.py`, radar 9905 `radar_gare_server.py`, fatture energia 9003 `fatture_server.py`, Excel dei Comuni 9906 `schede_server.py` (file da `schede_xlsx.py`) (con `fatture_estrai.py`, `fatture_archivio.py`, modelli in `fatture_modelli/`), lettori degli albi, giri, pianificatore, dashboard aggiornamenti) e il kit `guida-tc/server-windows/`.
 - **Non ci sono**: i dati (`guida-tc/dati/`, 2,5 GB), `config.json` con le chiavi API, la sessione WhatsApp, iCloud. Le cartelle di dati hanno solo un README che spiega cosa contengono.
 - Quindi nel cloud i server **non si avviano con i dati veri**: prova quello che si può (sintassi `python -m py_compile`, funzioni pure, pagine HTML) e scrivi nella PR cosa va provato sul server.
 
 ## Dove gira davvero
 - Server **Windows 11 + WSL2 Ubuntu**, raggiungibile via Tailscale. Il codice vive in `~/Hermes/Realized - VinS/guida-tc`.
-- Ogni 10 minuti `vins-aggiorna.timer` prende il ramo **main** da GitHub, lo copia (senza toccare dati e chiavi), riavvia 9903-9905 e, se una porta non risponde, torna da solo alla versione di prima. La 9003 si riavvia anche lei (se attivata con `server-windows/attiva_9003.sh`) ma non fa tornare indietro il codice. Registro: `dati/aggiornamenti-github.log` sul server.
+- Ogni 10 minuti `vins-aggiorna.timer` prende il ramo **main** da GitHub, lo copia (senza toccare dati e chiavi), riavvia 9903-9905 e, se una porta non risponde, torna da solo alla versione di prima. La 9003 e la 9906 si riavviano anche loro (se attivate con `server-windows/attiva_9003.sh` e `attiva_9906.sh`) ma non fanno tornare indietro il codice. Registro: `dati/aggiornamenti-github.log` sul server.
 - Quindi: **ciò che entra in main va in produzione entro 10 minuti.**
 - Eccezione (v2.9.0): mentre gira il giro notturno (`dati/.aggiornamento-notte.lock`) l'aggiornamento si rinvia, al massimo 8 ore.
 - Le **unit systemd** (`server-windows/systemd/`) non si aggiornano da sole: se le cambi, nella PR scrivi che sul server va lanciato `server-windows/attiva_affidabilita.sh`.
