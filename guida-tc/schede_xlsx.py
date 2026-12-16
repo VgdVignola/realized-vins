@@ -1,4 +1,4 @@
-"""VinS Realized · EXCEL UNICO delle schede dei Comuni (v2.30.0, 16/12/2026).
+"""VinS Realized · EXCEL UNICO delle schede dei Comuni (v2.30.0, 16/12/2026; v2.30.1 data di aggiornamento in testa a ogni foglio e per Comune).
 
 Decisione di Vincenzo (16/12/2026): un solo Excel con i dati più importanti delle schede (web 9903, PDF, Telegram), con i link alle fonti,
 che SOSTITUISCE recap_xlsx.py, /api/scadenze-comuni.xlsx e /api/priorita-comuni.xlsx (prima erano 4 file che potevano non coincidere).
@@ -143,8 +143,15 @@ def riga_comune(F, ipa, completa=True):
         'rup': (rup.get('nome') or '') + ((' · ' + rup['ufficio']) if rup.get('ufficio') else ''),
         'centralino': m.get('centralino') or '', 'pec': c.get('pec') or '', 'sito': _link(c.get('sito')),
         'scheda': F.base + '/scheda-modello/' + ipa, 'pdf': F.base + '/scheda-pdf/' + ipa,
-        'lat': m.get('lat'), 'lng': m.get('lng'),
+        'lat': m.get('lat'), 'lng': m.get('lng'), 'aggiornato': _aggiornato(F, ipa, I),
     }
+
+
+def _aggiornato(F, ipa, I):
+    """v2.30.1: data di aggiornamento dei dati del Comune = la lettura più recente tra le sue fonti (registro_date), la tempestività e il quadro"""
+    d = [_data(x.get('lettoIl')) for x in ((F.D.get(ipa) or {}).values())] + [_data((I or {}).get('aggiornato')), _data(F.q.get('creato'))]
+    d = [x for x in d if x and x <= _oggi()]
+    return max(d) if d else None
 
 
 # --------------------------------------------------------------------------------------------- vicini in linea d'aria (griglia di 0,3° per non confrontare tutti con tutti)
@@ -211,15 +218,21 @@ def _wb():
 
 
 class Scrittore:
-    def __init__(self):
+    def __init__(self, testata=''):
+        self.testata = testata     # v2.30.1: riga 1 di ogni foglio = data di aggiornamento del file (bloccata)
         self.wb, self.C, self.Font, self.Fill, self.Al, self.L, self.ILL = _wb()
         self.rosso = self.Font(color='B91C1C', italic=True); self.blu = self.Font(color='1D4ED8', underline='single'); self.neretto = self.Font(bold=True, color=SCURO)
 
     def foglio(self, nome, colonne, righe, blocca='B2', filtro=True):
         """colonne: [(titolo, larghezza, formato)]; righe: liste di valori. Valori speciali: ('link', testo, url), ('fill', valore, colore, formato)"""
-        ws = self.wb.create_sheet(nome)
-        if blocca: ws.freeze_panes = blocca
+        ws = self.wb.create_sheet(nome); r0 = 2 if self.testata else 1
+        # in scrittura veloce riquadri bloccati e larghezze vanno impostati PRIMA della prima riga
+        if blocca:
+            m = re.fullmatch(r'([A-Z]+)(\d+)', blocca); ws.freeze_panes = '%s%d' % (m[1], int(m[2]) + r0 - 1)
+        elif self.testata: ws.freeze_panes = 'A2'
         for i, (_, w, _) in enumerate(colonne, 1): ws.column_dimensions[self.L(i)].width = w
+        if self.testata:
+            c = self.C(ws, value=self.testata); c.font = self.Font(bold=True, color='0B1FD6', size=12); c.fill = self.Fill('solid', fgColor='FFF7CC'); ws.append([c])
         tt = []
         for t, _, _ in colonne:
             c = self.C(ws, value=t); c.font = self.neretto; c.fill = self.Fill('solid', fgColor=TESTA); c.alignment = self.Al(wrap_text=True, vertical='top'); tt.append(c)
@@ -240,7 +253,7 @@ class Scrittore:
                     c = self.C(ws, value=v); c.number_format = fmt; out.append(c); continue
                 out.append(self._pulito(v))
             ws.append(out); n += 1
-        if filtro and n > 1: ws.auto_filter.ref = 'A1:%s%d' % (self.L(len(colonne)), n)
+        if filtro and n > 1: ws.auto_filter.ref = 'A%d:%s%d' % (r0, self.L(len(colonne)), n + r0 - 1)
         return ws
 
     def _pulito(self, v):
@@ -249,6 +262,8 @@ class Scrittore:
     def testo(self, nome, righe, larg=(34, 120)):
         ws = self.wb.create_sheet(nome)
         for i, w in enumerate(larg, 1): ws.column_dimensions[self.L(i)].width = w
+        if self.testata:
+            ws.freeze_panes = 'A2'; c = self.C(ws, value=self.testata); c.font = self.Font(bold=True, color='0B1FD6', size=12); c.fill = self.Fill('solid', fgColor='FFF7CC'); ws.append([c])
         for r in righe:
             out = []
             for k, v in enumerate(r):
@@ -271,8 +286,9 @@ def costruisci(regione='', prov='', prec_data=None, prec=None):
     tutti = scelti(F); sel = set(scelti(F, regione, prov))
     R_all = [riga_comune(F, i, i in sel) for i in tutti]; R = [r for r in R_all if r['ipa'] in sel]; fasi.append(('Comuni', time.time() - t0))
     if prec is None: prec_data, prec = precedente(_oggi().isoformat())
-    W = Scrittore(); oggi = _oggi()
-    creato = F.q.get('creato') or ''
+    oggi = _oggi(); creato = F.q.get('creato') or ''
+    W = Scrittore('File aggiornato il %s · contratti e scadenze del %s · nella colonna «Dati del Comune aggiornati il» la data di ogni Comune'
+                  % (datetime.datetime.now().strftime('%d/%m/%Y alle %H:%M'), (_data(creato) or oggi).strftime('%d/%m/%Y')))
     scelta = ' · '.join(x for x in (('Regioni: ' + regione) if regione else '', ('Province: ' + prov) if prov else '') if x) or 'tutta Italia'
 
     # ---- Leggimi
@@ -313,7 +329,7 @@ def costruisci(regione='', prov='', prec_data=None, prec=None):
 
     # ---- Comuni
     def sit(s): return ('fill', s, FILL_SIT.get(s, 'F1F5F9'))
-    COL = [('Regione', 14, None), ('Prov.', 6, None), ('Comune', 24, None), ('Codice IPA', 10, None), ('Abitanti', 10, '#,##0'), ('Fascia', 10, None), ('Punteggio', 9, '0.0'),
+    COL = [('Regione', 14, None), ('Prov.', 6, None), ('Comune', 24, None), ('Dati del Comune aggiornati il', 11, D_FMT), ('Codice IPA', 10, None), ('Abitanti', 10, '#,##0'), ('Fascia', 10, None), ('Punteggio', 9, '0.0'),
            ('Luce: situazione', 12, None), ('Luce: giorni dalla scadenza', 10, '0'), ('Luce: scadenza', 11, D_FMT), ('Luce: fornitore', 26, None), ('Luce: come compra', 24, None),
            ('Luce: convenzione', 30, None), ('Fine convenzione', 11, D_FMT), ('Solidità della data', 10, None), ('Fonte contratto luce', 10, None), ('Salvaguardia', 8, None),
            ('Gas: situazione', 12, None), ('Gas: scadenza', 11, D_FMT), ('Gas: fornitore', 24, None), ('Soggetto aggregatore', 28, None),
@@ -321,23 +337,23 @@ def costruisci(regione='', prov='', prec_data=None, prec=None):
            ('Tempestività (giorni)', 11, '0.00'), ('Tempestività: giudizio', 22, None), ('Tempestività: periodo', 22, None), ('Tempestività: fonte', 10, None), ('MEF (giorni)', 9, '0.00'),
            ('Rischi dall’albo', 40, None), ('Referente (RUP, da verificare)', 28, None), ('Centralino', 14, None), ('PEC', 28, None), ('Sito', 10, None), ('Scheda', 8, None), ('PDF', 6, None)]
     def riga(r):
-        return [r['regione'], r['prov'], r['comune'], r['ipa'], r['abitanti'] or MANCA, r['fascia'], r['punteggio'],
+        return [r['regione'], r['prov'], r['comune'], r['aggiornato'], r['ipa'], r['abitanti'] or MANCA, r['fascia'], r['punteggio'],
                 sit(r['l_sit']), r['l_gg'], r['l_fine'], r['l_forn'], r['l_tipo'], r['l_conv'], r['l_conv_fine'], r['l_sol'], ('link', 'apri', r['l_link']), r['l_salv'],
                 sit(r['g_sit']), r['g_fine'], r['g_forn'], r['agg'],
                 r['sp_anno'], r['sp_luce'] if r['sp_luce'] is not None else MANCA, r['sp_ab'] if r['sp_ab'] is not None else MANCA, r['sp_scarto'], r['sp_pct'],
                 ('fill', r['itp_v'] if r['itp_v'] is not None else r['itp_txt'], FILL_ITP.get(r['itp_col'], 'F1F5F9'), '0.00'), r['itp_giud'], r['itp_per'], ('link', 'apri', r['itp_url']), r['mef_v'],
                 r['rischi'], r['rup'] or MANCA, r['centralino'], r['pec'], ('link', 'sito', r['sito']), ('link', 'scheda', r['scheda']), ('link', 'PDF', r['pdf'])]
-    W.foglio('Comuni', COL, (riga(r) for r in R), blocca='D2')
+    W.foglio('Comuni', COL, (riga(r) for r in R), blocca='E2')
 
     # ---- Da chiamare: scaduti o in scadenza entro ENTRO giorni, data solida
     dc = [r for r in R if (r['l_sit'] == 'scaduto' or (r['l_sit'] == 'in corso' and r['l_gg'] >= -ENTRO)) and r['l_sol'] in ('alta', 'media')]
     dc.sort(key=lambda r: (0 if r['l_sit'] == 'in corso' else 1, -(r['l_gg'] or 0) if r['l_sit'] == 'in corso' else (r['l_gg'] or 0), r['comune']))
-    W.foglio('Da chiamare', [('Regione', 14, None), ('Prov.', 6, None), ('Comune', 24, None), ('Situazione luce', 12, None), ('Giorni dalla scadenza', 10, '0'), ('Scadenza', 11, D_FMT),
+    W.foglio('Da chiamare', [('Regione', 14, None), ('Prov.', 6, None), ('Comune', 24, None), ('Dati del Comune aggiornati il', 11, D_FMT), ('Situazione luce', 12, None), ('Giorni dalla scadenza', 10, '0'), ('Scadenza', 11, D_FMT),
                              ('Fornitore', 26, None), ('Come compra', 24, None), ('Solidità', 9, None), ('Fonte', 8, None), ('Tempestività (giorni)', 11, '0.00'), ('€ per abitante', 9, '0.00'),
                              ('Referente (RUP, da verificare)', 28, None), ('Centralino', 14, None), ('PEC', 28, None), ('Scheda', 8, None)],
-             ([r['regione'], r['prov'], r['comune'], sit(r['l_sit']), r['l_gg'], r['l_fine'], r['l_forn'], r['l_tipo'], r['l_sol'], ('link', 'apri', r['l_link']),
+             ([r['regione'], r['prov'], r['comune'], r['aggiornato'], sit(r['l_sit']), r['l_gg'], r['l_fine'], r['l_forn'], r['l_tipo'], r['l_sol'], ('link', 'apri', r['l_link']),
                ('fill', r['itp_v'] if r['itp_v'] is not None else r['itp_txt'], FILL_ITP.get(r['itp_col'], 'F1F5F9'), '0.00'), r['sp_ab'] if r['sp_ab'] is not None else MANCA,
-               r['rup'] or MANCA, r['centralino'], r['pec'], ('link', 'scheda', r['scheda'])] for r in dc), blocca='D2')
+               r['rup'] or MANCA, r['centralino'], r['pec'], ('link', 'scheda', r['scheda'])] for r in dc), blocca='E2')
 
     # ---- Scadenze: una riga per contratto, luce e gas (ex /api/priorita-comuni.xlsx)
     PR = [p for p in F.priorita() if p['ipa'] in sel]
