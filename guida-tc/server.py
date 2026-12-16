@@ -14694,10 +14694,16 @@ class Gestore(SimpleHTTPRequestHandler):
         q = urllib.parse.parse_qs(p.query)
         uno = lambda k, d='': (q.get(k, [d]) or [d])[0]
         USO.conta_api(DATI, p.path)
+        if p.path == '/api/schede-comuni.xlsx':             # v2.30.0: Excel unico delle schede dei Comuni (schede_xlsx.py); ?regione=A,B&prov=X,Y
+            import schede_xlsx as SX_
+            dati_ = SX_.xlsx(uno('regione'), uno('prov')); nome = SX_.nome_file(uno('regione'), uno('prov'))
+            self.send_response(200); self.send_header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            self.send_header('Content-Disposition', "attachment; filename*=UTF-8''" + urllib.parse.quote(nome))
+            self.send_header('Content-Length', str(len(dati_))); self.end_headers(); self.wfile.write(dati_); return
         if p.path in ('/api/scadenze-comuni', '/api/scadenze-comuni.xlsx'):   # v2.16.0: scadenze dei contratti di tutti i Comuni (quadro_comuni.py)
             import quadro_comuni as QC
             if p.path.endswith('.xlsx'):
-                dati_ = QC.xlsx(uno('regione'), uno('prov')); nome = time.strftime('%Y-%m-%d') + '_vins_scadenze-contratti-comuni' + ('_' + re.sub(r'[^A-Za-z]+', '-', uno('regione')) if uno('regione') else '') + '.xlsx'
+                dati_ = QC.xlsx(uno('regione'), uno('prov')); import schede_xlsx as SX_; nome = SX_.nome_file(uno('regione'), uno('prov'))   # v2.30.0: file unico delle schede
                 self.send_response(200); self.send_header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
                 self.send_header('Content-Disposition', "attachment; filename*=UTF-8''" + urllib.parse.quote(nome))
                 self.send_header('Content-Length', str(len(dati_))); self.end_headers(); self.wfile.write(dati_); return
@@ -14706,7 +14712,7 @@ class Gestore(SimpleHTTPRequestHandler):
         if p.path in ('/api/priorita-comuni', '/api/priorita-comuni.xlsx'):   # v2.26.0: priorità di contatto (quadro_comuni.py)
             import quadro_comuni as QC
             if p.path.endswith('.xlsx'):
-                dati_ = QC.xlsx_priorita(uno('regione'), uno('prov')); nome = time.strftime('%Y-%m-%d') + '_vins_priorita-comuni' + ''.join('_' + re.sub(r'[^A-Za-z]+', '-', uno(k))[:60] for k in ('regione', 'prov') if uno(k)) + '.xlsx'
+                dati_ = QC.xlsx_priorita(uno('regione'), uno('prov')); import schede_xlsx as SX_; nome = SX_.nome_file(uno('regione'), uno('prov'))   # v2.30.0: file unico delle schede
                 self.send_response(200); self.send_header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
                 self.send_header('Content-Disposition', "attachment; filename*=UTF-8''" + urllib.parse.quote(nome))
                 self.send_header('Content-Length', str(len(dati_))); self.end_headers(); self.wfile.write(dati_); return

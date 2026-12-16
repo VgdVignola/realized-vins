@@ -519,39 +519,8 @@ COLONNE = [('comune', 'Comune', 26), ('prov', 'Prov.', 6), ('regione', 'Regione'
 
 
 def xlsx(regione='', prov=''):
-    """Excel (scrittura veloce, in cache finché il quadro non cambia): fogli Energia elettrica, Gas, Legenda"""
-    quadro(); chiave = (_CACHE.get('m'), regione, prov)
-    if _CACHE.get('xk') == chiave: return _CACHE['xb']
-    import openpyxl
-    from openpyxl.cell import WriteOnlyCell
-    from openpyxl.styles import Font, PatternFill, Alignment
-    wb = openpyxl.Workbook(write_only=True); rosso = Font(color='B91C1C', italic=True)
-    for nome, cat in (('Energia elettrica', 'elettrica'), ('Gas', 'gas')):
-        ws = wb.create_sheet(nome); ws.freeze_panes = 'B2'
-        for i, (_, _, w) in enumerate(COLONNE, 1): ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = w
-        tt = []
-        for _, t, _ in COLONNE:
-            c = WriteOnlyCell(ws, value=t); c.font = Font(bold=True, color='FFFFFF'); c.fill = PatternFill('solid', fgColor='0B1FD6'); tt.append(c)
-        ws.append(tt); n = 1
-        for r in righe_scadenze(cat, regione, prov):
-            riga = []
-            for k, _, _ in COLONNE:
-                v = r[k]
-                if v == MANCA: c = WriteOnlyCell(ws, value=v); c.font = rosso; riga.append(c)
-                else: riga.append(v)
-            ws.append(riga); n += 1
-        ws.auto_filter.ref = f'A1:{openpyxl.utils.get_column_letter(len(COLONNE))}{n}'
-    lg = wb.create_sheet('Legenda'); lg.column_dimensions['A'].width = 160
-    q = quadro()
-    for t in ['Elenco di TUTTI i Comuni con la scadenza del contratto di energia elettrica e gas. Dove il dato non c’è è scritto «dato mancante»: il Comune non viene mai tolto.',
-              'Convenzionato = il CIG del contratto è collegato a una convenzione (Consip o soggetto aggregatore regionale) o a un accordo quadro di un altro ente.',
-              'Affidabilità della data: A = letta sull’atto · B = perfezionamento ANAC + durata · C = stima (convenzione, anno nell’oggetto) · C~ = stima dalla cadenza dei rinnovi (±2–4 mesi) · D = senza durata.',
-              'Fine convenzione = perfezionamento del CIG madre + durata prevista ANAC: [Probabile], da confermare sulla guida alla convenzione.',
-              'Soggetto aggregatore: «aderisce» = adesione trovata nei CIG; «potrebbe aderire» = l’aggregatore della regione fa gare energia per i Comuni; «nessuno» = solo Consip o gare proprie.',
-              '€ per abitante e % su spesa corrente: SIOPE (pagamenti di cassa lordi IVA) dell’ultimo anno completo; abitanti ISTAT.',
-              f'Dati del {q.get("creato", "")} · fonti: ' + '; '.join(f'{k}: {v}' for k, v in (q.get('fonti') or {}).items())]:
-        c = WriteOnlyCell(lg, value=t); c.alignment = Alignment(wrap_text=True, vertical='top'); lg.append([c])
-    b = io.BytesIO(); wb.save(b); _CACHE.update(xk=chiave, xb=b.getvalue()); return _CACHE['xb']
+    """v2.30.0: il vecchio Excel delle scadenze è sostituito dal file unico delle schede (schede_xlsx.py, foglio «Scadenze» e gli altri)"""
+    import schede_xlsx as SX; return SX.xlsx(regione, prov)
 
 
 def pagina():
@@ -568,7 +537,7 @@ th{background:#0b1fd6;color:#fff;position:sticky;top:0;cursor:pointer}.m{color:#
 <label>Convenzionato <select id="conv"><option value="">tutti</option><option>convenzionato</option><option>non convenzionato</option><option>dato mancante</option></select></label>
 <label>Scadenza <select id="fin"><option value="">tutte</option><option value="scaduto">scaduto</option><option value="entro 6 mesi">entro 6 mesi</option><option value="entro 12 mesi">entro 12 mesi</option><option value="oltre 12 mesi">oltre 12 mesi</option><option value="dato mancante">dato mancante</option></select></label>
 <label>Aggregatore <select id="agg"><option value="">tutti</option><option value="aderisce">aderisce</option><option value="potrebbe">potrebbe aderire</option><option value="nessuno">nessuno</option></select></label>
-<label>Cerca <input id="q" placeholder="Comune o fornitore"></label><a id="xl" class="b" href="/api/scadenze-comuni.xlsx">⬇ Scarica Excel</a><a class="b" href="/priorita-comuni">📞 Priorità di contatto</a><span id="n" class="nota"></span></div>
+<label>Cerca <input id="q" placeholder="Comune o fornitore"></label><a id="xl" class="b" href="/api/scadenze-comuni.xlsx">⬇ Excel dei Comuni</a><a class="b" href="/priorita-comuni">📞 Priorità di contatto</a><span id="n" class="nota"></span></div>
 <table><thead><tr><th>Comune</th><th>Prov.</th><th class="n">Abitanti</th><th>Convenzionato?</th><th>Come compra</th><th>Fornitore</th><th>Inizio</th><th>Fine</th><th>Affidabilità</th><th>Convenzione (inizio → fine)</th><th>Aggregatore</th><th class="n">€/ab</th><th class="n">% sp. corr.</th></tr></thead><tbody id="t"></tbody></table>
 <script>
 const M='dato mancante', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -665,129 +634,8 @@ def colonne_priorita():
 
 
 def xlsx_priorita(regione='', prov=''):
-    """Excel con filtri: foglio Priorità (luce e gas insieme), un foglio per commodity e la Legenda. Numeri e date come tali, così Excel li ordina."""
-    quadro(); chiave = ('p', _CACHE.get('m'), regione, prov, OGGI.isoformat())
-    if _CACHE.get('pk') == chiave: return _CACHE['pb']
-    import openpyxl
-    from openpyxl.cell import WriteOnlyCell
-    from openpyxl.styles import Font, PatternFill, Alignment
-    from openpyxl.utils import get_column_letter
-    COL = colonne_priorita(); wb = openpyxl.Workbook(write_only=True); rosso = Font(color='B91C1C', italic=True)
-    DATE = ('fine', 'inizio', 'inizioConvenzione'); blu = Font(color='1D4ED8', underline='single')
-    NUM = {'abitanti': '#,##0', 'giorniDallaScadenza': '0', 'spesaPrec': '#,##0.00', 'spesaAnno': '#,##0.00'}
-    tutte = righe_priorita('', regione, prov)
-    for nome, cat in (('Priorità luce e gas', ''), ('Luce', 'luce'), ('Gas', 'gas')):
-        ws = wb.create_sheet(nome); ws.freeze_panes = 'B2'
-        for i, (_, _, w) in enumerate(COL, 1): ws.column_dimensions[get_column_letter(i)].width = w
-        tt = []
-        for _, t, _ in COL:
-            c = WriteOnlyCell(ws, value=t); c.font = Font(bold=True, color='FFFFFF'); c.fill = PatternFill('solid', fgColor='0B1FD6')
-            c.alignment = Alignment(wrap_text=True, vertical='top'); tt.append(c)
-        ws.append(tt); n = 1
-        for r in tutte:
-            if cat and r['commodity'] != cat: continue
-            riga = []
-            for k, _, _ in COL:
-                v = r[k]
-                if k in NUM or k in DATE:
-                    if v in (None, ''): riga.append(None); continue   # numero o data mancante: cella vuota (Excel ordina bene), il motivo è in «Situazione»
-                    try: c = WriteOnlyCell(ws, value=datetime.date.fromisoformat(v[:10]) if k in DATE else v)
-                    except ValueError: riga.append(v); continue
-                    c.number_format = 'DD/MM/YYYY' if k in DATE else NUM[k]; riga.append(c); continue
-                if k == 'link':
-                    if not v: riga.append(None); continue
-                    c = WriteOnlyCell(ws, value='apri ' + ('ANAC' if 'anticorruzione' in v else 'fonte')); c.hyperlink = v; c.font = blu; riga.append(c); continue
-                if v == MANCA:
-                    c = WriteOnlyCell(ws, value=v); c.font = rosso; riga.append(c)
-                else: riga.append(v)
-            ws.append(riga); n += 1
-        ws.auto_filter.ref = f'A1:{get_column_letter(len(COL))}{n}'
-    lg = wb.create_sheet('Legenda'); lg.column_dimensions['A'].width = 150; qd = quadro(); m = _mese_siope(OGGI.year)
-    scelta = ' · '.join(x for x in ((f'Regioni scelte: {regione}' if regione else ''), (f'Province scelte: {prov}' if prov else '')) if x)
-    for t in ([scelta] if scelta else []) + [f'Elenco di TUTTI i Comuni censiti, una riga per la luce e una per il gas. Dati del {qd.get("creato", "")}, giorni calcolati al {OGGI.strftime("%d/%m/%Y")}.',
-              'Ordine: prima i contratti scaduti da più giorni (priorità di contatto), poi quelli in corso dalla scadenza più vicina, in fondo quelli con «data non nota» (mai tolti).',
-              'Giorni dalla scadenza: numero positivo = scaduto da tanti giorni; negativo = contratto ancora attivo per tanti giorni.',
-              'ATTENZIONE: «scaduto» vuol dire che non abbiamo trovato il rinnovo, non che il Comune è senza contratto. Un Comune non resta senza luce: '
-              'o ha rinnovato con un CIG che non vediamo, o è in salvaguardia (colonna Salvaguardia), o il dato è vecchio. Più è alto il numero di giorni, più è probabile che manchi un dato: verificare prima di chiamare.',
-              'Fonte della data: ANAC (CIG) è la più solida; atto d’albo = adesione letta sull’albo pretorio quando il CIG non è ancora in ANAC (meno solida); ricetta = ricavata dagli atti del Comune (da verificare).',
-              'Data inizio contratto: firma (perfezionamento) del contratto che scade; «stimata» se ANAC non la riporta e l’abbiamo ricavata. Inizio convenzione: perfezionamento del CIG madre (Consip o aggregatore), vuota se non è una convenzione o non è pubblicata.',
-              'Fonte (link): pagina del CIG su ANAC, atto all’albo pretorio o documento usato dalla ricetta. Cella vuota = la fonte non ha un indirizzo (nessun link inventato).',
-              'Livello: A data letta sull’atto · B perfezionamento ANAC + durata · C stima · C~ stima dalla cadenza dei rinnovi (±2–4 mesi) · D senza durata. Solidità riassume fonte e livello: alta, media, bassa.',
-              f'Spesa: SIOPE, pagamenti di cassa lordi IVA, codice 1.03.02.05.004 (luce) e 1.03.02.05.006 (gas). L’anno {OGGI.year} è parziale'
-              + (f' (fino a {m})' if m else '') + '. Sono pagamenti di cassa: una fattura di dicembre pagata a gennaio conta nell’anno dopo.',
-              'Fornitore attuale: dal CIG ANAC o, per le convenzioni, il vincitore del lotto. Se il contratto è scaduto è l’ultimo fornitore noto.']:
-        c = WriteOnlyCell(lg, value=t); c.alignment = Alignment(wrap_text=True, vertical='top'); lg.append([c])
-    b = io.BytesIO(); wb.save(b); _CACHE.update(pk=chiave, pb=b.getvalue()); return _CACHE['pb']
-
-
-_PAGINA_P = r'''<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Priorità di contatto dei Comuni</title>
-<style>body{font:14px system-ui,sans-serif;color:#111827;background:#fff;margin:14px}h1{font-size:20px;margin:0 0 6px}.f{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0}
-select,input{font:inherit;padding:3px 6px}table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{border-bottom:1px solid #e5e7eb;padding:4px 6px;text-align:left;vertical-align:top}
-th{background:#0b1fd6;color:#fff;position:sticky;top:0;cursor:pointer;user-select:none}th:hover{background:#1e3af0}.m{color:#b91c1c;font-style:italic}.n{text-align:right;white-space:nowrap}
-.b{background:#0b1fd6;color:#fff;border-radius:8px;padding:5px 10px;text-decoration:none}.nota{color:#4b5563;font-size:12px}.avv{background:#fef3c7;color:#78350f;padding:8px 10px;border-radius:8px;font-size:12.5px}
-details{display:inline-block;position:relative}summary{list-style:none;cursor:pointer;border:1px solid #9ca3af;border-radius:4px;padding:3px 24px 3px 8px;min-width:120px;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#fff}
-summary::after{content:'▾';position:absolute;right:8px}.mcb{position:absolute;z-index:5;background:#fff;border:1px solid #9ca3af;border-radius:6px;padding:6px 8px;max-height:420px;overflow:auto;min-width:220px;box-shadow:0 4px 14px #0002}
-.mcb label{display:block;padding:2px 0;white-space:nowrap}.mcb .az{display:flex;gap:6px;margin-bottom:6px}.mcb button{font:inherit;font-size:12px;padding:2px 8px;cursor:pointer}
-.sc{color:#b91c1c;font-weight:700}.ok{color:#166534}.alta{color:#166534;font-weight:600}.media{color:#92400e}.bassa{color:#b91c1c}</style></head><body>
-<h1>📞 Priorità di contatto: Comuni per giorni dalla scadenza</h1>
-<p class="avv">«Scaduto» vuol dire che <b>non abbiamo trovato il rinnovo</b>, non che il Comune è senza contratto: un Comune non resta senza luce. Più alto è il numero di giorni, più è probabile che manchi un dato (rinnovo con un CIG che non vediamo, salvaguardia, dato vecchio). Guardare «Solidità» e la scheda del Comune prima di chiamare.</p>
-<div class="f"><label>Luce/gas <select id="cat"><option value="">entrambi</option><option value="luce">luce</option><option value="gas">gas</option></select></label>
-<span class="mc">Regione <details id="reg"><summary>tutte</summary><div class="mcb"></div></details></span>
-<span class="mc">Provincia <details id="prv"><summary>tutte</summary><div class="mcb"></div></details></span>
-<label>Situazione <select id="gru"><option value="">tutte</option><option>scaduto</option><option>in corso</option><option>data non nota</option></select></label>
-<label>Solidità <select id="sol"><option value="">tutte</option><option>alta</option><option>media</option><option>bassa</option><option>nessuna data</option></select></label>
-<label>Cerca <input id="q" placeholder="Comune o fornitore"></label><a id="xl" class="b" href="/api/priorita-comuni.xlsx">⬇ Excel con filtri</a><a class="b" href="/scadenze-comuni">Elenco scadenze completo</a><span id="n" class="nota"></span></div>
-<p class="nota">Clicca sul titolo di una colonna per ordinare (un secondo clic inverte il verso). Giorni: + scaduto da N giorni, − ancora attivo per N giorni. Spesa: SIOPE, pagamenti di cassa lordi IVA. Le celle vuote vanno sempre in fondo.</p>
-<table><thead><tr id="h"></tr></thead><tbody id="t"></tbody></table>
-<script>
-const M='dato mancante', COL=__COL__, NUM=new Set(['abitanti','giorniDallaScadenza','spesaPrec','spesaAnno']);
-const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let R=[], ord={k:null,d:1};
-const eur=x=>x==null?'<span class="m">'+M+'</span>':Number(x).toLocaleString('it-IT',{maximumFractionDigits:0});
-const dt=s=>s?s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4):'<span class="m">data non nota</span>';
-function cella(x,k){const v=x[k];
-  if(k==='comune')return `<a href="/scheda/${esc(x.ipa)}" target="_blank">${esc(v)}</a>`;
-  if(k==='giorniDallaScadenza')return v==null?'<span class="m">—</span>':`<span class="${v>0?'sc':'ok'}">${v>0?'+':''}${v.toLocaleString('it-IT')}</span>`;
-  if(k==='fine')return dt(v);
-  if(k==='inizio')return v?dt(v)+(x.inizioStimato?' <small>(stimata)</small>':''):'<span class="m">'+M+'</span>';
-  if(k==='inizioConvenzione')return v?dt(v):'';
-  if(k==='link')return v?`<a href="${esc(v)}" target="_blank" rel="noopener">${v.includes('anticorruzione')?'ANAC':'apri'} ↗</a>`:'';
-  if(k==='abitanti')return v?Number(v).toLocaleString('it-IT'):'<span class="m">'+M+'</span>';
-  if(k==='spesaPrec')return eur(v)+(v!=null&&x.mesiPrec&&x.mesiPrec<12?` <small>(${x.mesiPrec} mesi)</small>`:'');
-  if(k==='spesaAnno')return eur(v)+(v!=null&&x.mesiAnno?` <small>(${x.mesiAnno} mesi)</small>`:'');
-  if(k==='solidita')return `<span class="${esc(v)}">${esc(v)}</span>`;
-  if(k==='fornitore'&&x.precedente&&x.precedente!==v)return `${esc(v)}<br><small>prima: ${esc(x.precedente)}</small>`;
-  if(v===M)return '<span class="m">'+M+'</span>';
-  return esc(v);}
-function cmp(a,b){const k=ord.k,va=a[k],vb=b[k],na=va==null||va===''||va===M,nb=vb==null||vb===''||vb===M;
-  if(na||nb)return na&&nb?0:(na?1:-1);
-  return (NUM.has(k)?va-vb:String(va).localeCompare(String(vb),'it'))*ord.d;}
-function testa(){$('h').innerHTML=COL.map(([k,t])=>`<th data-k="${k}" class="${NUM.has(k)?'n':''}">${esc(t)}${ord.k===k?(ord.d>0?' ▲':' ▼'):''}</th>`).join('');
-  document.querySelectorAll('#h th').forEach(th=>th.onclick=()=>{const k=th.dataset.k; ord=ord.k===k?{k,d:-ord.d}:{k,d:NUM.has(k)?-1:1}; testa(); disegna();});}
-// v2.26.1: Regione e Provincia a scelta multipla (nessuna spunta = tutte); la scelta resta salvata nel browser
-const scelti=id=>new Set([...document.querySelectorAll('#'+id+' input:checked')].map(i=>i.value));
-function multi(id,valori,prima,dopo){const d=$(id), box=d.querySelector('.mcb');
-  box.innerHTML='<div class="az"><button type="button" data-a="1">tutte</button><button type="button" data-a="0">nessuna</button></div>'+valori.map(v=>`<label><input type="checkbox" value="${esc(v)}" ${prima.has(v)?'checked':''}> ${esc(v)}</label>`).join('');
-  const somm=()=>{const s=[...scelti(id)]; d.querySelector('summary').textContent=s.length?(s.length<=2?s.join(', '):s.length+' scelte'):'tutte'; try{localStorage.setItem('prio_'+id,JSON.stringify(s))}catch(e){}};
-  box.querySelectorAll('input').forEach(i=>i.onchange=()=>{somm();dopo();});
-  box.querySelectorAll('button').forEach(b=>b.onclick=()=>{box.querySelectorAll('input').forEach(i=>i.checked=b.dataset.a==='1');somm();dopo();});
-  somm();}
-const salvati=id=>{try{return new Set(JSON.parse(localStorage.getItem('prio_'+id)||'[]'))}catch(e){return new Set()}};
-document.addEventListener('click',e=>document.querySelectorAll('details[open]').forEach(d=>{if(!d.contains(e.target))d.open=false}));
-async function carica(){const r=await fetch('/api/priorita-comuni'); R=(await r.json()).righe||[];
-  multi('reg',[...new Set(R.map(x=>x.regione))].sort(),salvati('reg'),()=>{province();disegna();}); province(salvati('prv')); testa(); disegna();}
-function province(prima){const reg=scelti('reg'), pv=[...new Set(R.filter(x=>!reg.size||reg.has(x.regione)).map(x=>x.prov))].sort();
-  const vecchi=prima||scelti('prv'); multi('prv',pv,new Set([...vecchi].filter(x=>pv.includes(x))),disegna);}
-function disegna(){const c=$('cat').value, reg=scelti('reg'), pv=scelti('prv'), g=$('gru').value, so=$('sol').value, q=$('q').value.toLowerCase();
-  let V=R.filter(x=>(!c||x.commodity===c)&&(!reg.size||reg.has(x.regione))&&(!pv.size||pv.has(x.prov))&&(!g||x.gruppo===g)&&(!so||x.solidita===so)&&(!q||(x.comune+' '+x.fornitore).toLowerCase().includes(q)));
-  if(ord.k)V=V.slice().sort(cmp);
-  const sc=V.filter(x=>x.gruppo==='scaduto').length, nn=V.filter(x=>x.gruppo==='data non nota').length;
-  $('n').textContent=`${V.length} righe · ${sc} scadute · ${V.length-sc-nn} in corso · ${nn} senza data`;
-  const qs=new URLSearchParams(); if(reg.size)qs.set('regione',[...reg].join(',')); if(pv.size)qs.set('prov',[...pv].join(',')); $('xl').href='/api/priorita-comuni.xlsx'+(qs.toString()?'?'+qs:'');
-  $('t').innerHTML=V.slice(0,3000).map(x=>'<tr>'+COL.map(([k])=>`<td class="${NUM.has(k)?'n':''}">${cella(x,k)}</td>`).join('')+'</tr>').join('')
-    +(V.length>3000?`<tr><td colspan="${COL.length}" class="nota">… altre ${V.length-3000} righe: usa i filtri o scarica l’Excel (contiene tutto).</td></tr>`:'');}
-['cat','gru','sol'].forEach(i=>$(i).onchange=disegna); $('q').oninput=disegna; carica();
-</script></body></html>'''
+    """v2.30.0: la priorità di contatto è nel file unico delle schede (schede_xlsx.py, fogli «Da chiamare» e «Scadenze»)"""
+    import schede_xlsx as SX; return SX.xlsx(regione, prov)
 
 
 def pagina_priorita():
@@ -799,7 +647,7 @@ def pagina_priorita():
 if __name__ == '__main__':
     import sys
     if sys.argv[1:2] == ['priorita']:   # v2.26.0: python3 quadro_comuni.py priorita → dati/<data>_vins_priorita-comuni.xlsx (dal quadro già calcolato)
-        t0 = time.time(); f = os.path.join(DATI, OGGI.isoformat() + '_vins_priorita-comuni.xlsx'); open(f, 'wb').write(xlsx_priorita())
+        t0 = time.time(); f = os.path.join(DATI, OGGI.isoformat() + '_vins_schede-comuni.xlsx'); open(f, 'wb').write(xlsx_priorita())
         R_ = righe_priorita(); c_ = collections.Counter(r['gruppo'] for r in R_)
         print(f, '·', len(R_), 'righe ·', dict(c_), '·', f'{time.time() - t0:.1f} s')
     else:
