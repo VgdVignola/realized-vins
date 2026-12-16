@@ -14694,6 +14694,14 @@ class Gestore(SimpleHTTPRequestHandler):
         q = urllib.parse.parse_qs(p.query)
         uno = lambda k, d='': (q.get(k, [d]) or [d])[0]
         USO.conta_api(DATI, p.path)
+        if p.path == '/api/schede-comuni-settimana.xlsx':   # v2.32.0: ultimo Excel settimanale della regione (?regione=Campania), fatto la domenica
+            import schede_xlsx as SX_
+            f_ = SX_.file_settimana(uno('regione'))
+            if not f_: return self.invia({'errore': 'nessun file settimanale per questa regione (si crea la domenica; a mano: python3 schede_xlsx.py settimana --forza)'}, 404)
+            dati_ = open(f_, 'rb').read()
+            self.send_response(200); self.send_header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            self.send_header('Content-Disposition', "attachment; filename*=UTF-8''" + urllib.parse.quote(os.path.basename(f_)))
+            self.send_header('Content-Length', str(len(dati_))); self.end_headers(); self.wfile.write(dati_); return
         if p.path == '/api/schede-comuni.xlsx':             # v2.30.0: Excel unico delle schede dei Comuni (schede_xlsx.py); ?regione=A,B&prov=X,Y
             import schede_xlsx as SX_
             dati_ = SX_.xlsx(uno('regione'), uno('prov')); nome = SX_.nome_file(uno('regione'), uno('prov'))

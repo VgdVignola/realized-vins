@@ -1,4 +1,4 @@
-"""VinS Realized · EXCEL UNICO delle schede dei Comuni (v2.30.0, 16/12/2026; v2.30.1 data di aggiornamento in testa a ogni foglio e per Comune; v2.31.1 dati MEF-PCC).
+"""VinS Realized · EXCEL UNICO delle schede dei Comuni (v2.30.0, 16/12/2026; v2.30.1 data di aggiornamento in testa a ogni foglio e per Comune; v2.31.1 dati MEF-PCC; v2.32.0 un file per regione ogni fine settimana: python3 schede_xlsx.py settimana [--forza]).
 
 Decisione di Vincenzo (16/12/2026): un solo Excel con i dati più importanti delle schede (web 9903, PDF, Telegram), con i link alle fonti,
 che SOSTITUISCE recap_xlsx.py, /api/scadenze-comuni.xlsx e /api/priorita-comuni.xlsx (prima erano 4 file che potevano non coincidere).
@@ -190,9 +190,9 @@ def istantanea(righe):
     return {r['ipa']: {k: (r[k].isoformat() if isinstance(r[k], datetime.date) else r[k]) for k in CAMPI_ISTANTANEA} for r in righe}
 
 
-def precedente(prima_di):
+def precedente(prima_di, cartella=None):
     """ultima istantanea salvata con data anteriore a prima_di (AAAA-MM-GG); (data, dati) o (None, {})"""
-    L = sorted(f for f in glob.glob(os.path.join(CART, '*_istantanea.json')) if os.path.basename(f)[:10] < prima_di)
+    L = sorted(f for f in glob.glob(os.path.join(cartella or CART, '*_istantanea.json')) if os.path.basename(f)[:10] < prima_di)
     if not L: return None, {}
     try: return os.path.basename(L[-1])[:10], json.load(open(L[-1], encoding='utf-8'))
     except Exception: return None, {}
@@ -288,11 +288,11 @@ class Scrittore:
 D_FMT = 'DD/MM/YYYY'
 
 
-def costruisci(regione='', prov='', prec_data=None, prec=None):
+def costruisci(regione='', prov='', prec_data=None, prec=None, F=None, confronto='giorno prima'):
     """→ (bytes del file, righe dei Comuni, statistiche)"""
     global F_QC
     t0 = time.time(); fasi = []
-    F = Fonti(); F_QC = F.QC; fasi.append(('fonti', time.time() - t0))
+    F = F or Fonti(); F_QC = F.QC; fasi.append(('fonti', time.time() - t0))
     tutti = scelti(F); sel = set(scelti(F, regione, prov))
     R_all = [riga_comune(F, i, i in sel) for i in tutti]; R = [r for r in R_all if r['ipa'] in sel]; fasi.append(('Comuni', time.time() - t0))
     if prec is None: prec_data, prec = precedente(_oggi().isoformat())
@@ -312,7 +312,8 @@ def costruisci(regione='', prov='', prec_data=None, prec=None):
         ('Solidità della data', 'alta = CIG ANAC con data letta o durata (A/B); media = stima o atto d’albo; bassa = stima dalla cadenza dei rinnovi o dalle ricette. Da chiamare contiene solo alta e media.'),
         ('Tempestività dei pagamenti', 'Dal sito del Comune (fonte principale); a fianco i dati MEF-PCC (ritardo, tempo medio di pagamento, quota pagata del dovuto, debito commerciale scaduto e non pagato), ogni numero cliccabile verso il file RGS. Verde fino a 0 giorni, giallo da 1 a 30, rosso oltre 30, grigio = dato non presente. I due valori possono divergere molto: il MEF conta solo le fatture pagate.'),
         ('Vicini', 'Fino a %d Comuni entro %d km in linea d’aria con il contratto luce scaduto o in scadenza entro %d giorni: servono a costruire un giro. I km su strada sono nella scheda.' % (N_VICINI, RAGGIO_KM, ENTRO)),
-        ('Novità', 'Cosa è cambiato rispetto al file del %s (fornitore, scadenze, tempestività, rischi, aggregatore).' % (datetime.date.fromisoformat(prec_data).strftime('%d/%m/%Y') if prec_data else 'giorno prima: nessun file precedente, il foglio è vuoto')),
+        ('Novità', ('Cosa è cambiato rispetto al file del %s (%s): fornitore, scadenze, tempestività, rischi, aggregatore.' % (datetime.date.fromisoformat(prec_data).strftime('%d/%m/%Y'), confronto))
+                   if prec_data else 'Confronto con il file del %s: non c’è ancora un file precedente, il foglio è vuoto.' % confronto),
         ('Spesa', 'SIOPE, pagamenti di cassa lordi IVA. € per abitante su abitanti ISTAT; scarto = differenza dalla mediana dei Comuni della stessa fascia nella regione. Riferimento di confronto, non una promessa di risparmio.'),
         ('Link', 'Scheda e PDF aprono il server VinS (rete Tailscale). Fonte = pagina ANAC del CIG, atto d’albo o documento del Comune. Cella vuota = la fonte non ha un indirizzo (nessun link inventato).'),
         ('Fonti', '; '.join('%s: %s' % (k, v) for k, v in (F.q.get('fonti') or {}).items()) or MANCA),
@@ -474,9 +475,67 @@ def salva():
     return f
 
 
+# --------------------------------------------------------------------------------------------- v2.32.0: un file per regione ogni fine settimana
+SETT = os.path.join(CART, 'settimanali')
+WIN = '/mnt/c/Realized/Schede-Comuni-settimanali'     # copia sul disco di Windows dello stesso PC (se c'è /mnt/c/Realized), per aprirli senza browser
+
+
+def ultima_settimana():
+    L = sorted(d for d in glob.glob(os.path.join(SETT, '20??-??-??')) if os.path.isdir(d))
+    return os.path.basename(L[-1]) if L else None
+
+
+def settimana(forza=False):
+    """decisione di Vincenzo (16/12/2026): un Excel per ogni regione ogni fine settimana, per lavorare il lunedì con i dati aggiornati.
+    Gira nel giro di notte: fa qualcosa solo la domenica, o se l'ultima serie ha più di 7 giorni (recupero se la domenica è saltata).
+    Novità = confronto con la serie della settimana prima (non con la notte prima). Le serie vecchie restano tutte."""
+    oggi = _oggi(); u = ultima_settimana()
+    if not forza and oggi.isoweekday() != 7 and u and (oggi - datetime.date.fromisoformat(u)).days < 7:
+        print('serie settimanale: niente da fare (ultima del %s, si rifà la domenica)' % u); return None
+    if not forza and u == oggi.isoformat(): print('serie settimanale di oggi già fatta'); return None
+    t0 = time.time(); cart = os.path.join(SETT, oggi.isoformat()); os.makedirs(cart, exist_ok=True)
+    F = Fonti(); prec_data, prec = precedente(oggi.isoformat(), SETT)
+    regioni = [r for r in ORDINE_REG if any((q.get('regione') == r) for q in F.Q.values())]
+    tutte = []; righe_log = []
+    for reg in regioni:
+        t1 = time.time()
+        try: dati, R, st = costruisci(reg, '', prec_data, prec, F=F, confronto='settimana prima')
+        except Exception as ex: righe_log.append('%s: ERRORE %r' % (reg, ex)); print(righe_log[-1], flush=True); continue
+        f = os.path.join(cart, '%s_Schede-Comuni_%s.xlsx' % (oggi.isoformat(), re.sub(r'[^A-Za-z]+', '-', reg).strip('-')))
+        open(f + '.tmp', 'wb').write(dati); os.replace(f + '.tmp', f); tutte += R
+        righe_log.append('%s: %d Comuni · %d da chiamare · %d novità · %d KB · %.0f s' % (reg, st['comuni'], st['daChiamare'], st['novita'], len(dati) // 1024, time.time() - t1))
+        print(righe_log[-1], flush=True)
+    fi = os.path.join(SETT, oggi.isoformat() + '_istantanea.json')
+    json.dump(istantanea(tutte), open(fi + '.tmp', 'w', encoding='utf-8'), ensure_ascii=False); os.replace(fi + '.tmp', fi)
+    if os.path.isdir(os.path.dirname(WIN)):
+        try:
+            dw = os.path.join(WIN, oggi.isoformat()); os.makedirs(dw, exist_ok=True)
+            for f in glob.glob(os.path.join(cart, '*.xlsx')): shutil.copy2(f, dw)
+            print('copia per Windows in', dw)
+        except OSError as ex: print('copia per Windows non riuscita:', ex)
+    dur = time.time() - t0
+    print('serie settimanale %s: %d regioni · %d Comuni · confronto con %s · durata %.0f s · ritmo %.0f Comuni/s'
+          % (oggi.isoformat(), len(regioni), len(tutte), prec_data or 'nessuna serie precedente', dur, len(tutte) / max(dur, 1)))
+    try:
+        import subprocess
+        subprocess.run([sys.executable, os.path.join(QUI, 'avviso_giri.py'), 'segna', 'Excel dei Comuni della settimana',
+                        'Pronti %d file per regione (%d Comuni) in dati/schede-xlsx/settimanali/%s' % (len(regioni), len(tutte), oggi.isoformat())], timeout=60)
+    except Exception: pass
+    return cart
+
+
+def file_settimana(regione):
+    """percorso dell'ultimo file settimanale della regione, o None"""
+    u = ultima_settimana()
+    if not u: return None
+    f = os.path.join(SETT, u, '%s_Schede-Comuni_%s.xlsx' % (u, re.sub(r'[^A-Za-z]+', '-', regione or '').strip('-')))
+    return f if os.path.exists(f) else None
+
+
 if __name__ == '__main__':
     a = sys.argv[1:]
     if not a or a[0] == 'salva': salva()
+    elif a[0] == 'settimana': settimana(forza='--forza' in a)
     else:
         t0 = time.time(); b, R, st = costruisci(a[0], a[1] if len(a) > 1 else '')
         f = nome_file(a[0], a[1] if len(a) > 1 else ''); open(f, 'wb').write(b)
