@@ -357,7 +357,7 @@ def _html_base(c):
 .int{{display:flex;justify-content:space-between;border-bottom:3px solid #0b1fd6;padding-bottom:6px}} .meta{{text-align:right;font-size:9.5px;color:#333}} table{{width:100%;border-collapse:collapse;margin:3px 0}} th,td{{border:1px solid #ccd;padding:2.5px 4px;text-align:left;vertical-align:top}} th{{background:#eef1ff}}
 .box{{border:1.5px solid #0b1fd6;border-radius:6px;padding:7px 9px;margin:6px 0}} .hl td{{background:#fff8d6}} .ih td{{background:#e9f7ee}} .pb{{page-break-before:always}} .riserv{{font-size:8.5px;color:#a00}} small{{color:#555}} .autore{{margin-top:8px;font-size:10px;border-top:1px solid #0b1fd6;padding-top:4px}} .note{{font-size:7.5px;column-count:2;column-gap:14px;padding-left:16px}} .note li{{break-inside:avoid}} .tel{{font-size:12px}} a.tel{{color:#0b1fd6;font-weight:700;text-decoration:none}} a{{color:#0b1fd6}} .bd{{display:inline-block;padding:1px 8px;border-radius:10px;font-weight:700;color:#111}} .b-ros{{background:#ffd6d6;color:#8a0000}} .b-ara{{background:#ffe7b8;color:#6b4000}} .b-ver{{background:#d7f5df;color:#0d5c24}} .b-gri{{background:#e8e8e8;color:#333}} .b-blu{{background:#dfe6ff;color:#0b1fd6}} .btn{{display:inline-block;background:#0b1fd6;color:#fff !important;padding:6px 12px;border-radius:8px;font-weight:700;text-decoration:none;font-size:12px}} .sint th{{width:22%}} .big{{font-size:13px;font-weight:700}} .gancio{{background:#fff3cd;border-color:#b58100}} .qr{{float:right;margin-left:8px;text-align:center;font-size:8.5px}}
 </style></head><body>
-<div class="int"><div><h1>{e_(c.get('denominazione') or 'Comune di ' + c['nome'])}</h1>{e_(c.get('nomeProvincia') or c.get('provincia'))} · {e_(regione)} · {e_(c.get('abitanti') or '—')} abitanti · CF {e_(c.get('cf'))}</div>
+<div class="int"><div><h1>{e_(c.get('denominazione') or 'Comune di ' + c['nome'])}</h1>{e_(c.get('nomeProvincia') or c.get('provincia'))} · {e_(regione)} · {e_(c.get('abitanti') or '—')} abitanti · CF {e_(c.get('cf'))}<br>{_itp_html(c)}</div>
 <div class="meta">Scheda creata il <b>{oggi.strftime('%d/%m/%Y')}</b><br>Ultimo atto estratto: <b>{e_(ultimo_atto or 'nessuno')}</b><br>Realizzata da <b>{AUTORE}</b><br><span class="riserv">USO INTERNO · contiene nomi e dati commerciali</span><br><a href="{e_(url)}">🧭 Percorso dalla tua posizione</a></div></div>
 
 <h2>🧭 Situazione in sintesi</h2>
@@ -484,7 +484,7 @@ def testo_tg(q):
     ult = (A[0].get('data_iso') or A[0].get('data')) if A else 'nessuno'
     B = []  # blocchi
     B.append('🏛 <b>%s</b>\n%s · %s · %s abitanti · CF %s\n🗓 Scheda del %s · ultimo atto estratto: <b>%s</b>\n<i>Uso interno</i>' % (
-        e_(c.get('denominazione') or c['nome']), e_(c.get('nomeProvincia') or c.get('provincia')), e_(__import__('scheda_analisi').regione_di(c)), e_(c.get('abitanti') or '—'), e_(c.get('cf')), datetime.date.today().strftime('%d/%m/%Y'), e_(ult)))
+        e_(c.get('denominazione') or c['nome']), e_(c.get('nomeProvincia') or c.get('provincia')), e_(__import__('scheda_analisi').regione_di(c)), e_(c.get('abitanti') or '—'), e_(c.get('cf')), datetime.date.today().strftime('%d/%m/%Y'), e_(ult)) + '\n' + _itp_tg(c))
     import importlib, scheda_analisi as AN; importlib.reload(AN)
     STA = AN.stato(VA, contr); REG = AN.regolarita(S); SOP = AN.sopra_parametri(S, AN.regione_di(c), STA['salvaguardia'])
     RIFA = AN.rifasamento([o for o in OP if str(o.get('anno') or '') >= '2025'], A)
@@ -901,6 +901,31 @@ def quadro_tg(c):
     return T
 
 
+def _itp(c):
+    """v2.28.0 — indicatore di tempestività dei pagamenti (tempestivita.py: PCC-MEF, riserva sito del Comune)"""
+    try:
+        import tempestivita as TEMP; return TEMP, TEMP.indicatore(c['ipa'])
+    except Exception as ex_: return None, {'stato': 'nd', 'motivo': 'errore nella lettura (%s)' % type(ex_).__name__}
+
+
+def _itp_html(c):
+    TEMP, I = _itp(c)
+    if I['stato'] in ('pcc', 'sito'):
+        return '⏱ Indicatore di tempestività dei pagamenti: <b>%s</b> · %s%s · fonte %s' % (e_(I['testo']), e_(I['periodo']),
+                (' · dati al ' + e_(TEMP._data(I['aggiornato']))) if I.get('aggiornato') else '', ('<a href="%s">%s</a>' % (e_(I['url']), e_(I['fonte']))) if I.get('url') else e_(I['fonte']))
+    if I['stato'] == 'pubblicato': return '⏱ Indicatore di tempestività dei pagamenti: <a href="%s">pubblicato sul sito del Comune</a> (valore da leggere)' % e_(I['url'])
+    return '⏱ Indicatore di tempestività dei pagamenti: <b>non disponibile</b> <small>(%s)</small>' % e_(I.get('motivo') or '')
+
+
+def _itp_tg(c):
+    TEMP, I = _itp(c)
+    if I['stato'] in ('pcc', 'sito'):
+        return '⏱ Tempestività pagamenti: <b>%s</b>\n   %s%s · fonte %s' % (e_(I['testo']), e_(I['periodo']), (' · dati al ' + e_(TEMP._data(I['aggiornato']))) if I.get('aggiornato') else '',
+                                                                       ('<a href="%s">%s</a>' % (e_(I['url']), e_(I['fonte']))) if I.get('url') else e_(I['fonte']))
+    if I['stato'] == 'pubblicato': return '⏱ Tempestività pagamenti: <a href="%s">pubblicata sul sito del Comune</a> (valore da leggere)' % e_(I['url'])
+    return '⏱ Tempestività pagamenti: <b>non disponibile</b> (%s)' % e_(I.get('motivo') or '')
+
+
 def html_scheda(c):
     h = _html_base(c)
     h, box = _applica_rettifiche(h, c['ipa'])
@@ -1087,7 +1112,7 @@ def sintesi_tg(q):
     A, meta, _ = atti(c); S = siope(c.get('cf', '')); REF = referenti_da_atti(A); uff = c.get('uffici') or []
     STA = AN.stato(VA, E.get('contratti') or []); REG = AN.regolarita(S); l25, stim, dl, nm = luce_2026(c.get('cf', ''))
     url, dest = maps_url(c)
-    T = ['🏛 <b>%s</b> (%s) · %s abitanti' % (e_(c['nome']), e_(c.get('provincia')), e_(c.get('abitanti') or '—')), '<i>Scheda del %s · realizzata da Arch. Vincenzo Vignola · uso interno</i>' % datetime.date.today().strftime('%d/%m/%Y'), '',
+    T = ['🏛 <b>%s</b> (%s) · %s abitanti' % (e_(c['nome']), e_(c.get('provincia')), e_(c.get('abitanti') or '—')), '<i>Scheda del %s · realizzata da Arch. Vincenzo Vignola · uso interno</i>' % datetime.date.today().strftime('%d/%m/%Y'), _itp_tg(c), '',
          '🧭 <b>IN SINTESI</b>', 'Consip: <b>%s</b> · Salvaguardia: <b>%s</b>' % (e_(STA['consip']), e_(STA['salvaguardia'])),
          'Spesa luce 2026 (stima 12 mesi): <b>%s</b>%s' % (_eur(stim) if stim is not None else 'n.d.', (' (<b>%+.0f%%</b> sul 2025)' % dl) if dl is not None else ''),
          'Pagamenti SIOPE 12 mesi: %s %d/12%s' % (REG['semaforo'], REG['mesiPagati'], (' · ' + e_('; '.join(REG['note']))) if REG['note'] else ''), '', '📞 <b>CHI CHIAMARE</b>']
