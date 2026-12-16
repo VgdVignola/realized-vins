@@ -8,7 +8,7 @@ import json, mimetypes, os, re, sys, time, urllib.parse
 from http.server import BaseHTTPRequestHandler
 import fatture_estrai as FE, fatture_archivio as FA, fatture_analisi as FN, aggiorna_pun_fasce as PUN, fatture_telegram as FT
 
-VERSIONE = 'v1.8.0'
+VERSIONE = 'v1.9.0'
 MAX_FILE = 60 * 1024 * 1024
 CAMPI_STANDARD = [('numero_fattura', 'testo'), ('data_fattura', 'data'), ('cliente', 'testo'), ('piva_cliente', 'piva'), ('pec', 'email'), ('sede', 'testo'),
                   ('pod', 'pod'), ('indirizzo_fornitura', 'testo'), ('potenza_impegnata', 'numero'), ('potenza_disponibile', 'numero'), ('tensione', 'numero'),
@@ -165,7 +165,7 @@ function nuovo(){SHA='';$('txw').style.display='none';mostra({campi:Object.fromE
 async function daFattura(s){SHA=s;const j=await J('/api/testo/'+s);nuovo();$('edt').textContent='Nuovo modello da: '+j.nome;$('mr').value=j.suggerimento||'';$('tx').textContent=j.testo;$('txw').style.display='block';aggCs()}
 function usaSel(){const s=String(getSelection()).trim();if(!s){alert('seleziona prima del testo nella fattura');return}const r=$('mc').rows[+$('cs').value];r.cells[1].querySelector('select').value='dopo';r.cells[2].querySelector('input').value=s}
 function leggi(){const campi={};for(const r of $('mc').rows){const k=r.cells[0].querySelector('input').value.trim(),modo=r.cells[1].querySelector('select').value,v=r.cells[2].querySelector('input').value,t=r.cells[3].querySelector('select').value;if(!k||!v.trim())continue;campi[k]=modo=='regola'?v:{dopo:v.trim(),tipo:t}}
- return{_nome:$('mn').value.trim()||($('mf').value.split(' ')[0]||'nuovo').toLowerCase(),fornitore:$('mf').value.trim(),variante:$('mv').value.trim(),riconosci:$('mr').value.split('\n').map(x=>x.trim()).filter(Boolean),note:$('mnote').value.trim(),versione:(CUR||{}).versione||1,campi}}
+ return{...Object.fromEntries(Object.entries(CUR||{}).filter(([k])=>!k.startsWith('_'))),_nome:$('mn').value.trim()||($('mf').value.split(' ')[0]||'nuovo').toLowerCase(),fornitore:$('mf').value.trim(),variante:$('mv').value.trim(),riconosci:$('mr').value.split('\n').map(x=>x.trim()).filter(Boolean),note:$('mnote').value.trim(),versione:(CUR||{}).versione||1,campi}}
 async function prova(){const m=leggi();$('msg').textContent='provo…';const j=await J('/api/modelli/prova',{method:'POST',body:JSON.stringify({modello:m,sha:SHA})});if(j.errore){$('msg').textContent=j.errore;return}
  $('msg').textContent=`provato su ${j.risultati.length} fatture in ${j.secondi} s`;const K=Object.keys(m.campi);
  for(const r of $('mc').rows){const k=r.cells[0].querySelector('input').value.trim();const vals=j.risultati.map(x=>x.campi[k]);const ok=vals.filter(v=>v!=null&&v!=='').length;r.cells[4].innerHTML=`<small>${ok}/${vals.length} trovati${vals.length?': '+esc(vals.slice(0,3).join(' · ')):''}</small>`}
@@ -236,13 +236,15 @@ def prova_modello(cart, m, sha=''):
     imp = FE.impostazioni(cart); R = []
     for v in FA.indice(cart).values():
         if sha and v['sha'] != sha: continue
+        if not sha and '-p' in v['sha']: continue      # altri POD dello stesso PDF: il PDF si prova una volta sola
         p = os.path.join(cart, v.get('archivio') or v.get('raw') or '')
         if not os.path.isfile(p): continue
         t = FE.testo_pdf(p)
         if not sha and not all(re.search(x, t) for x in m.get('riconosci', [])): continue
-        campi, err = FE.applica_campi(t, m)
-        d = FE.estrai_testo(t, None, imp, modello=m)
-        R.append({'nome': v.get('nome_originale'), 'campi': campi, 'stato': d['stato'], 'note': err + d.get('note', [])})
+        for parte in FE.dividi_per_pod(t, m):     # un PDF con più POD dà una riga per POD
+            campi, err = FE.applica_campi(parte, m)
+            d = FE.estrai_testo(parte, None, imp, modello=m)
+            R.append({'nome': v.get('nome_originale'), 'campi': campi, 'stato': d['stato'], 'note': err + d.get('note', [])})
         if len(R) >= 200: break
     return {'risultati': R, 'secondi': round(time.time() - t0, 1)}
 

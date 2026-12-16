@@ -1,0 +1,33 @@
+{
+  "fornitore": "Hera Comm S.p.A.",
+  "variante": "bolletta energia elettrica (salvaguardia) 2024-2025",
+  "versione": 1,
+  "riconosci": [
+    "HERA COMM S\\.p\\.A\\.",
+    "Bolletta energia elettrica",
+    "POD \\(Punto di prelievo\\)"
+  ],
+  "note": "Il consumo annuo è dato solo per fasce («Consumo annuo: 12.965 kWh - F1, 2.319 kWh - F2, 2.544 kWh - F3»): il totale è la somma delle tre fasce. La tensione è scritta a parole (Bassa tensione Trifase/Monofase). Le pagine in testa possono contenere una lettera sulla tracciabilità dei pagamenti (L. 136/2010), da ignorare.",
+  "campi": {
+    "numero_fattura": "Numero fattura elettronica valida ai fini fiscali\\s+(\\d+)",
+    "data_fattura": "Data emissione\\s+(\\d{2}\\.\\d{2}\\.\\d{4})",
+    "cliente": "Intestata a\\s+(.+?)(?:\\s{2,}|$)",
+    "piva_cliente": "Partita IVA:\\s*(?:IT)?(\\d{11})",
+    "cf_cliente": "Codice fiscale:\\s*(\\d{11})",
+    "pod": "POD \\(Punto di prelievo\\):\\s*(IT\\d{3}E\\d{8})",
+    "indirizzo_fornitura": "Servizio fornito in\\s+(.+?)(?:\\s{2,}|$)",
+    "indirizzo_fornitura_2": "Servizio fornito in [^\\n]+\\n(?:[ \\t]*\\n)?[ \\t]*(\\d{5}\\s.+?)(?:\\s{2,}|$)",
+    "potenza_impegnata": "Potenza impegnata:\\s*([\\d,\\.]+)\\s*kW",
+    "potenza_disponibile": "Potenza disponibile:\\s*([\\d,\\.]+)\\s*kW",
+    "tensione": "Tensione di alimentazione:\\s*(.+?)(?:\\s{2,}|$)",
+    "tipologia": "Tipologia di contratto:\\s*(.+?)(?:\\s{2,}|$)",
+    "offerta": "Offerta:\\s*(.+?)(?:\\s{2,}|$)",
+    "iva": "IVA\\s+(\\d+)%\\s+scissione"
+  },
+  "analisi": {
+    "fasce_annue": "Consumo annuo:\\s*([\\d\\.]+)\\s*kWh\\s*-\\s*F1,\\s*([\\d\\.]+)\\s*kWh\\s*-\\s*F2,\\s*([\\d\\.]+)\\s*kWh",
+    "kwh_periodo": "energia attiva \\(kWh\\):\\s*\\n.*?consumo rilevato dal[^\\n]*?([\\d\\.]+,\\d+)\\s*kWh",
+    "potenza_lista": "Livello massimo potenza prelevata:\\s*\\w+\\s+([\\d,]+)\\s*kW",
+    "iva_importi": "IVA \\d+% scissione dei pagamenti-art\\.17 ter DPR 633/72 su imponibile (?P<imp>[\\d\\.]+,\\d{2}) €\\s+(?P<iva>[\\d\\.]+,\\d{2})"
+  }
+}

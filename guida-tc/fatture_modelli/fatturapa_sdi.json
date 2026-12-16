@@ -1,0 +1,21 @@
+{
+  "fornitore": "Fattura elettronica (fornitore dal testo)",
+  "variante": "copia della fattura elettronica PA stampata con il foglio di stile SdI (FPA12)",
+  "versione": 1,
+  "riconosci": [
+    "Versione FPA12",
+    "Dati del cessionario / committente",
+    "foglio di stile SdI"
+  ],
+  "note": "Modello generico, vale per qualsiasi fornitore: la fattura elettronica dà fornitore, Comune, numero, data e POD, ma NON consumo annuo, potenza e tensione (sono solo nella bolletta). Le righe restano gialle: completarle a mano o caricare la bolletta completa.",
+  "campi": {
+    "fornitore": "Dati del cedente / prestatore[\\s\\S]*?Denominazione:\\s*(.+?)\\s*$",
+    "numero_fattura": "Numero documento:\\s*(\\S+)",
+    "data_fattura": "Data documento:\\s*(\\d{4}-\\d{2}-\\d{2})",
+    "cliente": "Dati del cessionario / committente[\\s\\S]*?Denominazione:\\s*(.+?)\\s*$",
+    "piva_cliente": "Dati del cessionario / committente[\\s\\S]{0,200}?Identificativo fiscale ai fini IVA:\\s*(?:IT)?(\\d{11})",
+    "cf_cliente": "Dati del cessionario / committente[\\s\\S]{0,300}?Codice Fiscale:\\s*(\\d{11})",
+    "pod": "Valore testo:\\s*(IT\\d{3}E\\d{8})",
+    "iva": "IVA \\(%\\):\\s*(\\d+)\\.00"
+  }
+}

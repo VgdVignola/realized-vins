@@ -1,0 +1,19 @@
+{
+  "fornitore": "Fattura elettronica (fornitore dal testo)",
+  "variante": "copia della fattura elettronica PA stampata con il foglio Maggioli (FPA12)",
+  "versione": 1,
+  "riconosci": [
+    "Fattura Elettronica - Versione FPA12",
+    "Cessionario/committente:"
+  ],
+  "note": "Modello generico, vale per qualsiasi fornitore: la fattura elettronica dà fornitore, Comune, numero, data e POD, ma NON consumo annuo, potenza e tensione (sono solo nella bolletta). Le righe restano gialle: completarle a mano o caricare la bolletta completa.",
+  "campi": {
+    "fornitore": "Mittente:\\s*(.+?)(?:\\s{2,}|$)",
+    "numero_fattura": "Fattura nr\\.\\s*(\\S+)\\s+del",
+    "data_fattura": "Fattura nr\\.\\s*\\S+\\s+del\\s+(\\d{2}/\\d{2}/\\d{4})",
+    "cliente": "Cessionario/committente:\\s*(.+?)\\s*$",
+    "cf_cliente": "Codice Fiscale:\\s*(\\d{11})",
+    "pod": "Tipo: POD/PDR[\\s\\S]{0,400}?(IT\\d{3}E\\d{8})",
+    "iva": "(\\d+),00%"
+  }
+}
