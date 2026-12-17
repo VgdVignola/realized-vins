@@ -13936,6 +13936,11 @@ def _dr_comando(chat, testo):
     if cmd in ('/oggi', '/agenda'): return _dr_oggi(chat)
     if cmd == '/recap':
         r = DR.recap(); return _tg_testo(chat, '🗓 Recap\n\n' + r['testo'])
+    if cmd in ('/diario', '/storia') and arg.strip() and not re.match(r'^(oggi|ieri|\d{1,2}[/.-]\d{1,2}([/.-]\d{2,4})?)$', arg.strip().lower()):
+        import importlib, diario_comune as DCO; importlib.reload(DCO)          # v2.37.0: diario del Comune (cronologia, persone, prossimi passi, mail e WhatsApp)
+        trov = list(DR.trova_comuni(arg)) or list(DR.trova_comuni('comune di ' + arg))
+        if not trov: return _tg_testo(chat, 'Non trovo il Comune «%s». Uso: /diario Capua' % arg.strip()[:60])
+        return _tg_testo(chat, DCO.testo_tg(DCO.carica(trov[0]['ipa'])) + '\n\nCronologia completa: /diario-comune/%s sul 9903.' % trov[0]['ipa'])
     if cmd in ('/giorno', '/giornata', '/diario'):          # v2.36.0: il riassunto salvato di un giorno (oggi = quello di adesso, non salvato)
         import importlib, diario_giorno as DG; importlib.reload(DG)
         a_ = arg.strip().lower(); oggi_ = datetime.date.today()
@@ -14003,7 +14008,7 @@ def _dr_comando(chat, testo):
         if not c: return _tg_testo(chat, 'Quale Comune? Esempio: /comune Acerra')
         import importlib, scheda_tg as STG; importlib.reload(STG)
         return _tg('sendMessage', {'chat_id': chat, 'text': STG.testo(c['ipa']), 'parse_mode': 'HTML', 'disable_web_page_preview': True})
-    return _tg_testo(chat, 'Comandi: /oggi (agenda e da fare) · /nota (nuovo appunto) · /recap (recap giornata) · /giorno [ieri|15/12] (diario salvato della giornata) · /comune <nome> (contatti) · /giro <Comuni> (giro ottimizzato) · /aiuto.\nPuoi mandare vocali (appunti), testo (domande o note), la posizione (Comuni vicini e spostamenti). '
+    return _tg_testo(chat, 'Comandi: /oggi (agenda e da fare) · /nota (nuovo appunto) · /recap (recap giornata) · /giorno [ieri|15/12] (diario salvato della giornata) · /diario <Comune> (diario del Comune) · /comune <nome> (contatti) · /giro <Comuni> (giro ottimizzato) · /aiuto.\nPuoi mandare vocali (appunti), testo (domande o note), la posizione (Comuni vicini e spostamenti). '
                            'Un vocale è una nota, salvo se inizia con «chiedi», «dimmi», «chi…».')
 
 def _dr_callback(chat, cb):
@@ -14680,6 +14685,10 @@ class Gestore(SimpleHTTPRequestHandler):
                 try: return self.invia(DAG.get(p.path.rsplit('/', 1)[1], dict(urllib.parse.parse_qsl(p.query))))
                 except Exception as ex: return self.invia({'errore': repr(ex)[:300]}, 500)
             h_ = DAG.pagina().encode('utf-8'); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(h_))); self.end_headers(); self.wfile.write(h_); return
+        if p.path.startswith('/diario-comune/'):      # v2.37.0: diario di un Comune
+            import importlib, diario_comune as DCO; importlib.reload(DCO)
+            h_ = DCO.pagina(DCO.carica(re.sub(r'[^A-Za-z0-9_]', '', p.path[len('/diario-comune/'):]))).encode('utf-8')
+            self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(h_))); self.end_headers(); self.wfile.write(h_); return
         if p.path == '/diario-giorni':      # v2.36.0: tutte le giornate del diario, con ricerca
             import importlib, diario_giorno as DG; importlib.reload(DG)
             h_ = DG.pagina().encode('utf-8'); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(h_))); self.end_headers(); self.wfile.write(h_); return
