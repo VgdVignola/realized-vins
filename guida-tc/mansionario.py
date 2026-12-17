@@ -1,7 +1,7 @@
 """VinS Realized · 📘 Mansionario (v1.71.0, fase 1): legge e scrive i file md di companybrain/00_Progetto/mansionario-TC.
 I file md restano la fonte unica; ogni sezione ha un'intestazione YAML semplice (chiave: valore, liste [a, b]).
 Scrive solo dentro mansionario-TC; prima di ogni salvataggio fa una copia in 99_versioni/_backup/."""
-import os, re, datetime, shutil, subprocess, sys
+import os, re, datetime, shutil, subprocess, sys, json
 
 QUI = os.path.dirname(os.path.abspath(__file__))
 BASE = os.path.normpath(os.path.join(QUI, '..', 'companybrain', '00_Progetto', 'mansionario-TC'))
@@ -264,14 +264,50 @@ def fonti():
     return {'fonti': righe, 'citate': sum(1 for r in righe if r['citata_in']), 'totale': len(righe)}
 
 
+_GLOS_AGG = []
+
+
+def glossario_aggiorna():
+    """v2.40.0: aggiunge in testa la sezione «Termini da usare nella presentazione» (glossario_presentazione.json), vi sposta le voci
+    elencate e corregge le definizioni superate SOLO se sono ancora uguali al testo vecchio. Una volta sola (marcatore), con copia."""
+    if not os.path.exists(GLOS): return {'fatto': False, 'motivo': 'glossario assente'}
+    cfg = json.load(open(os.path.join(QUI, 'glossario_presentazione.json'), encoding='utf-8'))
+    testo = open(GLOS, encoding='utf-8').read()
+    if cfg['marcatore'] in testo: return {'fatto': False, 'motivo': 'già applicato'}
+    riga_t = lambda r: (re.match(r'^\|\s*\*\*(.+?)\*\*\s*\|', r) or [None, None])[1]
+    sposta = {t.lower() for t in cfg['sposta']}; nuovi = {t[0].lower() for t in cfg['termini']}
+    corr = {c[0].lower(): c for c in cfg['correggi']}
+    righe, tolti, corretti = [], [], []
+    for r in testo.split('\n'):
+        t = (riga_t(r) or '').strip()
+        if t and (t.lower() in sposta or t.lower() in nuovi): tolti.append(t); continue
+        if t and t.lower() in corr:
+            c = corr[t.lower()]; m = re.match(r'^(\|[^|]*\|[^|]*\|)\s*(.*?)\s*\|\s*$', r)
+            if m and m.group(2) == c[1]: r = f"{m.group(1)} {c[2].replace('|', '/')} |"; corretti.append(t)
+        righe.append(r)
+    i = next((k for k, r in enumerate(righe) if r.startswith('## ')), len(righe))
+    blocco = [cfg['marcatore'], '## ' + cfg['sezione'], '', cfg['intro'], '', '| Termine | Livello | Definizione |', '|---|---|---|']
+    blocco += [f"| **{t}** | {liv} | {d.replace('|', '/')} |" for t, liv, d in cfg['termini']] + ['']
+    righe[i:i] = blocco
+    d = os.path.join(BASE, '99_versioni', '_backup'); os.makedirs(d, exist_ok=True)
+    shutil.copy2(GLOS, os.path.join(d, datetime.datetime.now().strftime('%Y-%m-%d_%H%M%S_') + 'glossario.md'))
+    open(GLOS, 'w', encoding='utf-8').write('\n'.join(righe))
+    return {'fatto': True, 'spostati': tolti, 'corretti': corretti, 'nuovi': len(cfg['termini'])}
+
+
 def glossario():
-    if not os.path.exists(GLOS): return {'sezioni': [], 'termini': []}
+    if not os.path.exists(GLOS): return {'sezioni': [], 'termini': [], 'senza_definizione': 0}
+    if not _GLOS_AGG:
+        _GLOS_AGG.append(1)
+        try: glossario_aggiorna()
+        except Exception as e: print('glossario_aggiorna:', e, file=sys.stderr)
     sez, cur, out = [], '', []
     for r in open(GLOS, encoding='utf-8').read().split('\n'):
         if r.startswith('## '): cur = r[3:].strip(); sez.append(cur); continue
-        m = re.match(r'^\|\s*\*\*(.+?)\*\*\s*\|\s*([^|]*)\|\s*(.+?)\s*\|\s*$', r)
+        m = re.match(r'^\|\s*\*\*(.+?)\*\*\s*\|\s*([^|]*)\|\s*([^|]*?)\s*\|\s*$', r)
         if m: out.append({'termine': m.group(1).strip(), 'livello': m.group(2).strip(), 'definizione': m.group(3).strip(), 'sezione': cur})
-    return {'sezioni': sez, 'termini': out}
+    for t in out: t['manca'] = len(t['definizione']) < 15 or t['definizione'].lower() in ('presentazione', 'da fare', '-', '…')
+    return {'sezioni': sez, 'termini': out, 'senza_definizione': sum(1 for t in out if t['manca'])}
 
 
 def glossario_aggiungi(sezione, termine, livello, definizione):
