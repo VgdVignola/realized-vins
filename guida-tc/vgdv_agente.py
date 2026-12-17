@@ -145,8 +145,51 @@ def rispondi(testo, chat='web', posizione=None):
     return {'testo': r.get('testo') or ('Non riesco a rispondere ora: ' + str(r.get('errore'))), 'azioni': azioni, 'comune': mem.get('ultimo')}
 
 
-def trascrivi(dati_audio, mime='audio/ogg'):
+SIGLE_LAVORO = ('Consip, MePA, POD, PDR, PUN, SIOPE, ANAC, CIG, CUP, RUP, PEC, IPA, determina, delibera, giunta, consiglio comunale, '
+                'ragioneria, ufficio tecnico, responsabile del servizio, bolletta, fattura, kWh, kW, F1 F2 F3, Econenergia, Realized')
+PEZZO_SECONDI = 8 * 60          # v2.35.0: oltre 8 minuti il vocale si divide in pezzi e si trascrive un pezzo alla volta
+
+
+def prompt_trascrizione(contesto=''):
+    """funzione pura: istruzioni per la trascrizione con il dizionario del lavoro (nomi dei Comuni e delle persone già incontrate)"""
+    return ('Trascrivi fedelmente in italiano, parola per parola, questo messaggio vocale di Vincenzo, tecnico commerciale di Realized '
+            '(energia per i Comuni). Non riassumere e non aggiungere nulla. Punteggiatura e a capo tra un argomento e l\'altro; '
+            'numeri, date, orari, importi e telefoni in cifre; le parole incomprensibili scrivile [incomprensibile].\n'
+            'Parole del lavoro da scrivere giuste: ' + SIGLE_LAVORO + '.' +
+            (('\nNomi probabili (Comuni e persone): ' + contesto[:1500] + '.') if contesto else '') +
+            '\nRispondi solo con la trascrizione, senza introduzioni.')
+
+
+def _pezzi_audio(dati_audio, mime, durata):
+    """vocale lungo -> pezzi da PEZZO_SECONDI (ffmpeg, senza ricodificare); se ffmpeg manca o fallisce, un pezzo solo"""
+    if not durata or durata <= PEZZO_SECONDI + 30:
+        return [(dati_audio, mime)]
+    import subprocess, tempfile, glob
+    ext = 'ogg' if 'ogg' in (mime or '') else ((mime or 'audio/ogg').split('/')[-1][:5] or 'ogg')
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, 'tutto.' + ext); open(src, 'wb').write(dati_audio)
+            subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', src, '-f', 'segment', '-segment_time', str(PEZZO_SECONDI),
+                            '-c', 'copy', os.path.join(d, 'pezzo%03d.' + ext)], timeout=120, check=True)
+            out = [(open(f, 'rb').read(), mime) for f in sorted(glob.glob(os.path.join(d, 'pezzo*.' + ext)))]
+            return out or [(dati_audio, mime)]
+    except Exception as e:
+        print('[vgdv] divisione del vocale non riuscita, lo mando intero:', e, flush=True)
+        return [(dati_audio, mime)]
+
+
+def trascrivi(dati_audio, mime='audio/ogg', durata=0, contesto=''):
+    """v2.35.0: prima il limite era 800 token (circa 3-4 minuti di parlato): i vocali lunghi perdevano la fine.
+    Ora 8192 token per pezzo e i vocali oltre 8 minuti si dividono in pezzi."""
     S = sys.modules['__main__']
-    r = S.llm_genera('gemini', '', 'Trascrivi fedelmente in italiano questo messaggio vocale. Rispondi solo con la trascrizione.', '', 0, 800,
-                     immagini=[{'tipo': mime, 'dati': base64.b64encode(dati_audio).decode('ascii')}])
-    return (r.get('testo') or '').strip(), r.get('errore')
+    pezzi = _pezzi_audio(dati_audio, mime, durata); testi = []; t0 = time.time()
+    for k, (a, m) in enumerate(pezzi):
+        r = S.llm_genera('gemini', '', prompt_trascrizione(contesto) + (('\n(Parte %d di %d del vocale.)' % (k + 1, len(pezzi))) if len(pezzi) > 1 else ''),
+                         '', 0, 8192, immagini=[{'tipo': m, 'dati': base64.b64encode(a).decode('ascii')}])
+        t = (r.get('testo') or '').strip()
+        if not t:
+            if not testi: return '', r.get('errore')
+            testi.append('[parte %d non trascritta: %s]' % (k + 1, str(r.get('errore') or '')[:80])); continue
+        testi.append(t)
+    print('[vgdv] trascrizione: %d pezzi, %ds di audio, %.1fs' % (len(pezzi), durata or 0, time.time() - t0), flush=True)
+    return '\n\n'.join(testi), None

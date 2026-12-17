@@ -17,7 +17,40 @@ def _j(p, d):
     try: return json.load(open(p))
     except Exception: return d
 def carica(): return _j(FILE, [])
-def salva(lista): json.dump(lista, open(FILE, 'w'), ensure_ascii=False, indent=1)
+
+# v2.35.0 — diario a prova di guasto. Prima: il file si riscriveva per intero, da più thread insieme (bot, dashboard, giri),
+# e una nota salvata da un thread poteva sparire sotto la scrittura di un altro. Ora: un lucchetto per le scritture,
+# scrittura su file temporaneo e poi scambio (mai un file a metà), le note presenti su disco e assenti dalla lista
+# si rimettono (tranne quelle tolte apposta con scarta/correzione), e una copia per giorno in dati/diario-realized-copie/.
+import threading
+_LUCCHETTO = threading.RLock()
+_RIMOSSI = set()            # id tolti apposta in questo processo (scarta, correzione): non vanno rimessi
+COPIE = os.path.join(DATI, 'diario-realized-copie')
+
+def _copia_del_giorno():
+    """prima scrittura del giorno: copia del file com'era (le copie si aggiungono, non si cancellano)"""
+    if not os.path.exists(FILE): return
+    os.makedirs(COPIE, exist_ok=True)
+    dest = os.path.join(COPIE, datetime.date.today().isoformat() + '.json')
+    if not os.path.exists(dest):
+        import shutil; shutil.copy2(FILE, dest)
+
+def unisci(lista, su_disco, rimossi):
+    """funzione pura: le note su disco che mancano nella lista (scritte da un altro thread nel frattempo) si rimettono, in ordine di ora"""
+    ids = {x.get('id') for x in lista}
+    persi = [x for x in su_disco if x.get('id') not in ids and x.get('id') not in rimossi]
+    if not persi: return lista
+    return sorted(lista + persi, key=lambda x: x.get('ts') or '')
+
+def salva(lista):
+    with _LUCCHETTO:
+        try: _copia_del_giorno()
+        except Exception as e: print('[diario] copia del giorno non riuscita:', e)
+        tutto = unisci(list(lista), carica(), _RIMOSSI)
+        tmp = FILE + '.tmp'
+        with open(tmp, 'w') as f:
+            json.dump(tutto, f, ensure_ascii=False, indent=1); f.flush(); os.fsync(f.fileno())
+        os.replace(tmp, FILE)
 def ora_it(): return datetime.datetime.now()
 
 # ------------------------------------------------------------- Comuni
@@ -94,6 +127,20 @@ def intento(testo):
     if dom and not nota: return 'domanda'
     return _classifica_llm(t)
 
+def dizionario(ultimo=None, giorni=30):
+    """v2.35.0 — nomi per la trascrizione: ultimo Comune, Comuni e persone delle note degli ultimi giorni (solo dal diario sul server)"""
+    lim = (datetime.date.today() - datetime.timedelta(days=giorni)).isoformat(); comuni, persone = [], []
+    if ultimo: comuni.append(str(ultimo))
+    for r in reversed(carica()):
+        if (r.get('data') or '') < lim: continue
+        for i in r.get('comuni') or []:
+            n = nome_comune(i).split(' (')[0]
+            if n not in comuni: comuni.append(n)
+        for p in r.get('persone') or []:
+            n = (p.get('nome') or '').strip()
+            if n and n not in persone: persone.append(n)
+    return ', '.join(comuni[:30] + persone[:30])
+
 def _calendario_prossimi(g=16):
     o = datetime.date.today(); return '; '.join(f'{GIORNI[(o + datetime.timedelta(days=i)).weekday()]} {(o + datetime.timedelta(days=i)).isoformat()}' for i in range(g))
 
@@ -116,7 +163,7 @@ def analizza(testo, comuni_trovati, ultimo=None):
               'Regole: «fatti» = ciò che Vincenzo ha già fatto o che è accaduto; «da_fare» = compito suo; «call_to_action» = qualcosa da chiedere, sollecitare o richiamare a una persona/ufficio; dove: ufficio (lavoro al computer o in sede), telefonata, sul_campo (spostamento presso un Comune), online (mail, messaggi, portali). Se nel testo c’è «CORREZIONE:» applicala e sostituisci ciò che contraddice. Le date relative (domani, giovedì, tra due giorni) vanno risolte con il calendario dato; un impegno con data e ora è un evento; un «da fare» senza ora è un’azione; i numeri di telefono vanno in dati_nuovi solo se detti chiaramente.')
     ultimo_err = ''
     for m in TR.MODELLI:
-        try: t, err = TR._chiama(m, prompt, sist, 900)
+        try: t, err = TR._chiama(m, prompt, sist, 900 if len(testo) < 1500 else 3000)     # v2.35.0: vocale lungo = più azioni, il JSON non deve troncarsi
         except Exception as ex: t, err = '', str(ex)[:80]
         a = _estrai_json(t)
         if a and isinstance(a, dict): a['_modello'] = m; return a, ''
@@ -153,19 +200,22 @@ def elabora_nota(testo, chat='', fonte='telegram', ultimo_comune=None, quando=No
     rec = {'id': uuid.uuid4().hex[:8], 'ts': q.isoformat(timespec='seconds'), 'data': q.date().isoformat(), 'ora': q.strftime('%H:%M'), 'fonte': fonte, 'chat': str(chat), 'testo': testo, 'audio': (audio or 'cancellato') if 'voce' in fonte else '', 'stato': 'da_confermare'}
     if a: rec.update(_pulisci(a, testo, trovati, ultimo_comune))
     else: rec.update({'tipo': 'nota_comune', 'comuni': [c['ipa'] for c in trovati], 'persone': [], 'riassunto': testo[:300], 'azioni': [], 'eventi': [], 'dati_nuovi': [], 'spostamenti': [], 'modello': '', 'errore': err})
-    L = carica(); L.append(rec); salva(L); return rec
+    with _LUCCHETTO: L = carica(); L.append(rec); salva(L)
+    return rec
 
 def registra_attivita(tipo, comuni, riassunto, fonte='vins', extra=None, quando=None):
     """attività automatiche (messaggi WhatsApp inviati da VinS, aggiornamenti, giri…): già confermate"""
     q = quando or ora_it(); rec = {'id': uuid.uuid4().hex[:8], 'ts': q.isoformat(timespec='seconds'), 'data': q.date().isoformat(), 'ora': q.strftime('%H:%M'), 'fonte': fonte, 'tipo': tipo, 'comuni': comuni, 'persone': [], 'riassunto': riassunto,
                                   'azioni': [], 'eventi': [], 'dati_nuovi': [], 'spostamenti': [], 'stato': 'confermata', 'testo': '', **(extra or {})}
-    L = carica(); L.append(rec); salva(L); return rec
+    with _LUCCHETTO: L = carica(); L.append(rec); salva(L)
+    return rec
 
 def registra_posizione(lat, lng, chat='', quando=None):
     q = quando or ora_it(); c = comune_piu_vicino(lat, lng)
     rec = {'id': uuid.uuid4().hex[:8], 'ts': q.isoformat(timespec='seconds'), 'data': q.date().isoformat(), 'ora': q.strftime('%H:%M'), 'fonte': 'telegram-posizione', 'tipo': 'spostamento', 'comuni': [c['ipa']] if c else [], 'persone': [],
            'riassunto': f'Posizione inviata: {"vicino a " + c["nome"] + " (" + c["prov"] + ")" if c else "fuori dai Comuni noti"}', 'posizione': {'lat': lat, 'lng': lng}, 'azioni': [], 'eventi': [], 'dati_nuovi': [], 'spostamenti': [], 'stato': 'confermata', 'testo': ''}
-    L = carica(); L.append(rec); salva(L); return rec, c
+    with _LUCCHETTO: L = carica(); L.append(rec); salva(L)
+    return rec, c
 
 # ------------------------------------------------------------- conferme
 def trova(idn):
@@ -202,13 +252,13 @@ def _pipeline(r):
 def scarta(idn):
     L, r = trova(idn)
     if not r: return {'errore': 'Nota non trovata'}
-    L = [x for x in L if x['id'] != idn]; salva(L); return {'ok': True}
+    _RIMOSSI.add(idn); L = [x for x in L if x['id'] != idn]; salva(L); return {'ok': True}
 
 def aggiorna_testo(idn, testo):
     """corregge il testo e rifà l'analisi (i vecchi elementi non confermati vengono sostituiti)"""
     L, r = trova(idn)
     if not r: return {'errore': 'Nota non trovata'}
-    q = datetime.datetime.fromisoformat(r['ts']); L = [x for x in L if x['id'] != idn]; salva(L)
+    q = datetime.datetime.fromisoformat(r['ts']); _RIMOSSI.add(idn); L = [x for x in L if x['id'] != idn]; salva(L)
     n = elabora_nota(testo, r.get('chat', ''), r.get('fonte', 'manuale'), None, q); n['corretta'] = True
     L2 = carica(); [x.update(n) for x in L2 if x['id'] == n['id']]; salva(L2); return n
 

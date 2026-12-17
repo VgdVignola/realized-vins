@@ -14173,11 +14173,15 @@ def _vgdv_gestisci(chat, m):
             f = _tg('getFile', {'file_id': v['file_id']})
             chiave = (config().get('telegram_bot') or {}).get('chiave') or ''
             dati = urllib.request.urlopen('https://api.telegram.org/file/bot%s/%s' % (chiave, f['result']['file_path']), timeout=60).read()
-            testo, err = VG.trascrivi(dati, v.get('mime_type') or 'audio/ogg')
-            import diario_realized as DR_; _AUDIO_CHAT[str(chat)] = DR_.archivia_audio(dati, v.get('mime_type') or 'audio/ogg')      # il vocale si conserva 30 giorni sul Mac
+            import diario_realized as DR_
+            try: _diz = DR_.dizionario((VG._stato().get('tg-%s' % chat) or {}).get('comune'))      # v2.35.0: nomi di Comuni e persone per trascriverli giusti
+            except Exception as _e: _diz = ''; print('[vgdv] dizionario:', _e)
+            testo, err = VG.trascrivi(dati, v.get('mime_type') or 'audio/ogg', durata=int(v.get('duration') or 0), contesto=_diz)
+            _AUDIO_CHAT[str(chat)] = DR_.archivia_audio(dati, v.get('mime_type') or 'audio/ogg')      # il vocale si conserva 30 giorni sul server
             if not testo:
                 return _tg_testo(chat, '✗ Non sono riuscito a trascrivere il vocale: %s' % (err or ''))
-            _tg_testo(chat, '🎙 Ho capito: «%s»' % testo)
+            if len(testo) <= 900: _tg_testo(chat, '🎙 Ho capito: «%s»' % testo)
+            else: _tg_testo(chat, '🎙 Ho capito (%d parole, %d min). Inizio: «%s…»\nLa trascrizione completa resta nella nota del Diario.' % (len(testo.split()), max(1, round(int(v.get('duration') or 0) / 60)), testo[:600]))
         import diario_realized as DR
         voce = bool(m.get('voice') or m.get('audio'))
         if m.get('location'):
