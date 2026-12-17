@@ -17,6 +17,7 @@ def _riga(t):
     t = H.escape(t, quote=False)
     t = re.sub(r'`([^`]+)`', r'<code>\1</code>', t)
     t = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', t)
+    t = re.sub(r'\[([^\]]+)\]\((https?://[^)\s"]+)\)', r'<a href="\2" target=_blank rel=noopener>\1</a>', t)   # v2.41.0: link markdown
     return t
 
 
@@ -70,7 +71,7 @@ def html_da_md(md):
 
 def pagina(nome_md, indietro='/'):
     try:
-        md = open(os.path.join(DOCS, nome_md), encoding='utf-8').read()
+        md = open(nome_md if os.path.isabs(nome_md) else os.path.join(DOCS, nome_md), encoding='utf-8').read()   # v2.41.0: anche un percorso completo
     except OSError:
         md = '# Guida non trovata\n\nIl file `docs/' + nome_md + '` manca sul server.'
     titolo = (md.lstrip().splitlines() or ['Guida'])[0].lstrip('# ').strip()
