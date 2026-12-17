@@ -9189,16 +9189,10 @@ def qr_contatto(m, cli):
 
 
 
-# --- v3.60.0 (21/10/2026): cartolina del giorno — santo, onomastici e compleanni dei contatti, occasioni per chiamare
-def giorno_cartolina(data=''):
-    import santi as SN
-    g = datetime.date.fromisoformat(data) if data else datetime.date.today()
-    mmgg = g.strftime('%m-%d')
-    info = SN.santo(mmgg)
-    lun = g.weekday() == 0
-    clienti = leggi_json(os.path.join(DATI, 'clienti.json'), [])
-    pr = {'attivo': 0, 'fidelizzato': 1}
-    ono = []
+# --- v2.34.0 (17/12/2026): contatti con un onomastico riconosciuto, usato dalla cartolina e dalla sezione Santi
+def _contatti_onomastici(clienti):
+    """[(cliente, [(MM-GG, santo), ...])] per i contatti a cui si possono fare gli auguri (stessi filtri della cartolina)"""
+    out = []
     for c in clienti:
         if c.get('cestino') or c.get('fuoriTarget') or (c.get('nienteInformative') or {}).get('attivo') or (c.get('fidelizzazione') or {}).get('esclusoConsenso'):
             continue
@@ -9214,14 +9208,52 @@ def giorno_cartolina(data=''):
             o = ricorrenze.onomastico(w)
             if o:
                 break
-        if not o:
-            continue
-        date = [(o['data'], o['santo'])] + [(a['data'], a['santo']) for a in o.get('alternative') or []]
+        if o:
+            out.append((c, [(o['data'], o['santo'])] + [(a['data'], a['santo']) for a in o.get('alternative') or []]))
+    return out
+
+
+def santi_settimane(data=''):
+    """v2.34.0 — sezione Santi: i santi della settimana in corso e della successiva (14 giorni da lunedì).
+    Fonte: santi.py (calendario in locale, nessuna rete); nomi che si festeggiano da ricorrenze.py; contatti da clienti.json."""
+    import santi as SN
+    g = datetime.date.fromisoformat(data) if data else datetime.date.today()
+    lun = g - datetime.timedelta(days=g.weekday())
+    nomi = {}
+    for k, (dx, _sx) in ricorrenze.ONOMASTICI.items():
+        nomi.setdefault(dx, []).append(k)
+    for k, alt in ricorrenze.ALTERNATIVE.items():
+        for dx, _sx in alt:
+            if k not in nomi.setdefault(dx, []):
+                nomi[dx].append(k)
+    contatti = _contatti_onomastici(leggi_json(os.path.join(DATI, 'clienti.json'), []))
+    giorni = []
+    for i in range(14):
+        dd = lun + datetime.timedelta(days=i)
+        mmgg = dd.strftime('%m-%d')
+        info = SN.santo(mmgg)
+        chi = sorted({c.get('nome') or '' for c, date in contatti if any(dx == mmgg for dx, _sx in date)})
+        giorni.append({'data': dd.isoformat(), 'santo': info['santo'], 'napoli': info['napoli'], 'nota': info['nota'],
+                       'festa': SN.FESTE.get(mmgg, ''), 'nomi': sorted(n.capitalize() for n in nomi.get(mmgg, [])),
+                       'nOnomastici': len(chi), 'contatti': chi[:12]})
+    return {'oggi': datetime.date.today().isoformat(), 'lunedi': lun.isoformat(), 'giorni': giorni}
+
+
+# --- v3.60.0 (21/10/2026): cartolina del giorno — santo, onomastici e compleanni dei contatti, occasioni per chiamare
+def giorno_cartolina(data=''):
+    import santi as SN
+    g = datetime.date.fromisoformat(data) if data else datetime.date.today()
+    mmgg = g.strftime('%m-%d')
+    info = SN.santo(mmgg)
+    lun = g.weekday() == 0
+    clienti = leggi_json(os.path.join(DATI, 'clienti.json'), [])
+    ono = []
+    for c, date in _contatti_onomastici(clienti):
         hit = next((sx for dx, sx in date if dx == mmgg), None)
         if not hit:
             continue
         fid = any(((c.get('fidelizzazione') or {}).get('canali') or {}).values())
-        ono.append({'id': c['id'], 'nome': nome, 'santo': hit, 'telefono': c.get('telefono') or '', 'ruolo': c.get('ruolo') or '',
+        ono.append({'id': c['id'], 'nome': c.get('nome') or '', 'santo': hit, 'telefono': c.get('telefono') or '', 'ruolo': c.get('ruolo') or '',
                     'attivo': c.get('statoCrm') == 'attivo', 'fidelizzato': fid, 'proprieta': c.get('proprieta') or 'mio',
                     'telefonaOggi': not (lun and c.get('ruolo') == 'amministratore')})
     ono.sort(key=lambda x: (not x['attivo'], not x['fidelizzato'], x['nome']))
@@ -15379,6 +15411,8 @@ class Gestore(SimpleHTTPRequestHandler):
             return self.invia(piano_comunicazioni())
         if p.path == '/api/qr-whatsapp':
             return self.invia(qr_stato())
+        if p.path == '/api/santi':                       # v2.34.0: santi della settimana in corso e della successiva
+            return self.invia(santi_settimane(uno('data') or ''))
         if p.path == '/api/giorno':
             return self.invia(giorno_cartolina(uno('data') or ''))
         if p.path == '/api/giorno/foto':                  # v3.60.0: foto della cartolina (cartella dei biglietti, solo .jpg)
