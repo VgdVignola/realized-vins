@@ -7,7 +7,7 @@ import os, re, sys, sqlite3, subprocess, unicodedata, html as H
 QUI = os.path.dirname(os.path.abspath(__file__))
 BRAIN = os.path.abspath(os.path.join(QUI, '..', 'companybrain'))
 DB = os.path.join(QUI, 'dati', 'brain.sqlite')
-SALTA = ('08_Materiale/uscita',)                     # file generati dall'agente: non sono fonti
+SALTA = ('08_Materiale/uscita', '11_Appalti/MePA-acquisti-in-rete/_versioni-precedenti')   # file generati dall'agente e vecchie versioni del wiki Consip: non sono fonti
 EST = ('.md', '.pdf', '.docx', '.txt', '.html')
 PAROLE_VUOTE = set('il lo la i gli le un una uno di a da in con su per tra fra e o ma che chi cosa come quale quali quanto quando dove del della dei delle degli al alla ai alle allo dal dalla nel nella nei nelle sul sulla è sono ci si non mi ti vi ne se anche più dopo prima'.split())
 
