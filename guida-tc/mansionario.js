@@ -291,9 +291,9 @@ Object.assign(Mansionario, {
     const q = (this.filtroGlos || '').toLowerCase();
     el.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;color:#222">
         <input placeholder="Cerca un termine…" value="${this.esc(this.filtroGlos || '')}" oninput="Mansionario.filtroGlos=this.value;Mansionario.renderGlossarioCarica()" style="min-width:240px">
-        <span class="nota">${g.termini.length} termini</span></div>
+        <span class="nota">${g.termini.length} termini${g.senza_definizione ? ` · <b style="color:#a33">⚠ ${g.senza_definizione} senza definizione</b>` : ' · tutti con definizione'}</span></div>
       ${g.sezioni.map(s => { const t = g.termini.filter(x => x.sezione === s && (!q || (x.termine + ' ' + x.definizione).toLowerCase().includes(q)));
-        return t.length ? `<h3>${this.esc(s)}</h3><table class="tab"><tr><th>Termine</th><th>Livello</th><th>Definizione</th></tr>${t.map(x => `<tr><td><b>${this.esc(x.termine)}</b></td><td>${this.esc(x.livello)}</td><td>${this.md(x.definizione).replace(/<\/?p[^>]*>/g, '')}</td></tr>`).join('')}</table>` : ''; }).join('')}
+        return t.length ? `<h3>${this.esc(s)}</h3><table class="tab"><tr><th>Termine</th><th>Livello</th><th>Definizione</th></tr>${t.map(x => `<tr><td><b>${this.esc(x.termine)}</b></td><td>${this.esc(x.livello)}</td><td>${x.manca ? `<b style="color:#a33">⚠ manca la definizione</b> ${this.esc(x.definizione)}` : this.md(x.definizione).replace(/<\/?p[^>]*>/g, '')}</td></tr>`).join('')}</table>` : ''; }).join('')}
       <h3>➕ Nuovo termine</h3>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         <select id="ma-g-sez" style="color:#222">${g.sezioni.map(s => `<option>${this.esc(s)}</option>`).join('')}</select>
