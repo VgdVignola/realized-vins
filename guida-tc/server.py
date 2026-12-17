@@ -13936,6 +13936,15 @@ def _dr_comando(chat, testo):
     if cmd in ('/oggi', '/agenda'): return _dr_oggi(chat)
     if cmd == '/recap':
         r = DR.recap(); return _tg_testo(chat, '🗓 Recap\n\n' + r['testo'])
+    if cmd in ('/chiedi', '/cercadiario'):          # v2.38.0: «chiedi al diario» con le fonti (data e Comune)
+        import importlib, diario_extra as DX; importlib.reload(DX)
+        if not arg.strip(): return _tg_testo(chat, 'Uso: /chiedi cosa mi ha detto il ragioniere di Capua sulle bollette?')
+        trov = list(DR.trova_comuni(arg)); ipa_ = trov[0]['ipa'] if len(trov) == 1 else None
+        note_ = DX.cerca(arg, DR.carica(), ipa_)
+        if not note_: return _tg_testo(chat, 'Nel diario non trovo niente su questo.')
+        r_ = llm_genera('gemini', '', DX.prompt_risposta(arg, note_, DR.nome_comune), 'Rispondi solo con le fonti date, senza inventare.', 0.1, 1500)
+        fonti_ = '\n'.join('[%d] %s/%s/%s%s · %s' % (k + 1, x.get('data', '')[8:], x.get('data', '')[5:7], x.get('data', '')[:4], (' · ' + ', '.join(DR.nome_comune(i) for i in x.get('comuni') or [])) if x.get('comuni') else '', (x.get('riassunto') or '')[:90]) for k, x in enumerate(note_))
+        return _tg_testo(chat, '🔎 %s\n\nFonti:\n%s' % ((r_.get('testo') or 'Il modello non ha risposto: %s' % r_.get('errore')).strip(), fonti_))
     if cmd in ('/diario', '/storia') and arg.strip() and not re.match(r'^(oggi|ieri|\d{1,2}[/.-]\d{1,2}([/.-]\d{2,4})?)$', arg.strip().lower()):
         import importlib, diario_comune as DCO; importlib.reload(DCO)          # v2.37.0: diario del Comune (cronologia, persone, prossimi passi, mail e WhatsApp)
         trov = list(DR.trova_comuni(arg)) or list(DR.trova_comuni('comune di ' + arg))
@@ -14008,7 +14017,7 @@ def _dr_comando(chat, testo):
         if not c: return _tg_testo(chat, 'Quale Comune? Esempio: /comune Acerra')
         import importlib, scheda_tg as STG; importlib.reload(STG)
         return _tg('sendMessage', {'chat_id': chat, 'text': STG.testo(c['ipa']), 'parse_mode': 'HTML', 'disable_web_page_preview': True})
-    return _tg_testo(chat, 'Comandi: /oggi (agenda e da fare) · /nota (nuovo appunto) · /recap (recap giornata) · /giorno [ieri|15/12] (diario salvato della giornata) · /diario <Comune> (diario del Comune) · /comune <nome> (contatti) · /giro <Comuni> (giro ottimizzato) · /aiuto.\nPuoi mandare vocali (appunti), testo (domande o note), la posizione (Comuni vicini e spostamenti). '
+    return _tg_testo(chat, 'Comandi: /oggi (agenda e da fare) · /nota (nuovo appunto) · /recap (recap giornata) · /giorno [ieri|15/12] (diario salvato della giornata) · /diario <Comune> (diario del Comune) · /chiedi <domanda> (cerca nel diario) · /comune <nome> (contatti) · /giro <Comuni> (giro ottimizzato) · /aiuto.\nPuoi mandare vocali (appunti), testo (domande o note), la posizione (Comuni vicini e spostamenti). '
                            'Un vocale è una nota, salvo se inizia con «chiedi», «dimmi», «chi…».')
 
 def _dr_callback(chat, cb):
@@ -14084,6 +14093,21 @@ def _diario_giorno_tick(b, st, f, now):
             st['dopo-' + str(e_['id'])] = 1; scrivi_json(f, st)
     except Exception as e:
         print('[diario-giorno] domanda dopo l\'impegno:', e)
+    try:                                            # v2.38.0: briefing un'ora prima di ogni impegno con un Comune
+        import diario_extra as DX, diario_comune as DCO; importlib.reload(DX)
+        for e_ in DX.briefing_da_fare(DR.eventi_giorno(oggi), now, st):
+            st['brief-' + str(e_['id'])] = 1; scrivi_json(f, st)
+            t_ = DCO.testo_tg(DCO.carica(e_['comune']), n=6)
+            for ch in b['chatVgdV']: _tg_testo(ch, '🧭 Tra un\u2019ora (%s): %s\n\n%s\n\nScheda: «scheda di %s».' % (e_['ora'], e_['titolo'], t_, DR.nome_comune(e_['comune']).split(' (')[0]))
+        if now.weekday() == 0 and now.hour >= 8 and st.get('fermi') != oggi:      # lunedì dalle 8: Comuni fermi
+            st['fermi'] = oggi; scrivi_json(f, st)
+            F_ = DX.comuni_fermi(leggi_json(os.path.join(DATI, 'realized-pipeline.json'), {}), DR.carica(), oggi)
+            if F_:
+                t_ = '🧊 Comuni fermi (%d): nessun contatto da %d giorni o nessun prossimo passo con data.\n' % (len(F_), DX.GIORNI_FERMO) + '\n'.join(
+                    '- %s%s · %s' % (DR.nome_comune(x['ipa']), (' · ' + x['fase']) if x['fase'] else '', '; '.join(x['motivi'])) for x in F_[:25])
+                for ch in b['chatVgdV']: _tg_testo(ch, t_ + ('\n…e altri %d.' % (len(F_) - 25) if len(F_) > 25 else '') + '\nPer ognuno: /diario <Comune>.')
+    except Exception as e:
+        print('[diario] briefing/fermi:', e)
     if (now.hour, now.minute) >= (23, 59) and st.get('giorno2359') != oggi:
         st['giorno2359'] = oggi; scrivi_json(f, st)
         try:
