@@ -1,4 +1,4 @@
-"""VinS Realized · Second brain MePA: scarica le pagine del wiki Consip «Acquisti in rete PA» come fonti (v2.40.0, 17/12/2026).
+"""VinS Realized · Second brain MePA: scarica le pagine del wiki Consip «Acquisti in rete PA» come fonti (v2.41.0, 17/12/2026).
 Fonte: https://wiki.acquistinretepa.it (MediaWiki di Consip, licenza CC BY-NC-SA 4.0: solo uso interno, sempre con il link alla pagina).
 
 Uso:  python3 wiki_acquisti_in_rete.py            giro settimanale (se l'ultimo giro completo ha meno di 6 giorni non fa nulla)
