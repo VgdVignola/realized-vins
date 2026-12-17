@@ -73,3 +73,60 @@ def prompt_risposta(domanda, trovate, nome_comune=lambda i: i):
     return ('Domanda di Vincenzo sul suo diario di lavoro: «%s»\n\nNOTE DEL DIARIO (le uniche fonti che puoi usare):\n%s\n\n'
             'Rispondi in italiano, breve, senza markdown. Usa SOLO le note: dopo ogni informazione metti il numero della nota tra parentesi quadre, es. [2]. '
             'Se le note non rispondono, dillo chiaramente.' % (domanda, fonti))
+
+
+# ---- v2.39.0 — call to action: avviso all'ora, recap del pomeriggio, file calendario con allarmi
+ORA_DOVE = {'telefonata': '09:30', 'sul_campo': '09:00', 'ufficio': '14:30'}     # stessi orari dei promemoria su Google Calendar
+ORA_RECAP = (14, 0)
+
+
+def ora_azione(a): return a.get('ora') or ORA_DOVE.get(a.get('dove'), '10:00')
+
+
+def avvisi_ora(aperte, adesso, gia, finestra_ore=2):
+    """azioni aperte con scadenza oggi arrivate alla loro ora (entro 2 ore), non ancora avvisate"""
+    oggi = adesso.date().isoformat(); out = []
+    for a in aperte:
+        if a.get('scadenza') != oggi or gia.get('ora-%s-%s-%s' % (a.get('nota'), a.get('id'), oggi)): continue
+        try: t = datetime.datetime.strptime(oggi + ' ' + ora_azione(a), '%Y-%m-%d %H:%M')
+        except ValueError: continue
+        if t <= adesso <= t + datetime.timedelta(hours=finestra_ore): out.append(a)
+    return out
+
+
+def recap_da_fare(aperte, oggi, nome_comune=lambda i: i):
+    """recap del pomeriggio: scadute, ancora da fare oggi, call to action in attesa, domani"""
+    dom = (datetime.date.fromisoformat(oggi) + datetime.timedelta(days=1)).isoformat()
+    riga = lambda a: '- %s%s%s' % ('📣 ' if a.get('tipo') == 'call_to_action' else '', a.get('testo', ''), (' · ' + nome_comune(a['comune'])) if a.get('comune') else '')
+    sc = [a for a in aperte if a.get('scadenza') and a['scadenza'] < oggi]; og = [a for a in aperte if a.get('scadenza') == oggi]
+    cta = [a for a in aperte if a.get('tipo') == 'call_to_action' and a not in sc and a not in og]; dm = [a for a in aperte if a.get('scadenza') == dom and a not in cta]
+    if not (sc or og or cta or dm): return ''
+    L = ['📋 Recap di cosa resta da fare']
+    if sc: L += ['', '⚠️ Scadute (%d):' % len(sc)] + [riga(a) + ' (era il %s/%s)' % (a['scadenza'][8:], a['scadenza'][5:7]) for a in sc[:10]]
+    if og: L += ['', '📌 Ancora da fare oggi (%d):' % len(og)] + [riga(a) + ' · ' + ora_azione(a) for a in og[:10]]
+    if cta: L += ['', '📣 Call to action in attesa (%d):' % len(cta)] + [riga(a) + ((' · entro %s/%s' % (a['scadenza'][8:], a['scadenza'][5:7])) if a.get('scadenza') else ' · senza data') for a in cta[:10]]
+    if dm: L += ['', '📆 Domani (%d):' % len(dm)] + [riga(a) for a in dm[:10]]
+    return '\n'.join(L)
+
+
+def _esc_ics(s): return str(s or '').replace('\\', '\\\\').replace(';', '\\;').replace(',', '\\,').replace('\n', '\\n')
+
+
+def ics_azioni(azioni, nome_comune=lambda i: i, avvisi=(30, 0)):
+    """file .ics per le azioni con scadenza, con ALLARMI (30 minuti prima e all'ora): si apre dal telefono e finisce nel calendario"""
+    adesso = datetime.datetime.utcnow().strftime('%Y%m%dT%H%M%SZ')
+    R = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//VinS Realized//Diario//IT', 'METHOD:PUBLISH']
+    for a in azioni:
+        if not a.get('scadenza'): continue
+        try: ini = datetime.datetime.strptime(a['scadenza'] + ' ' + ora_azione(a), '%Y-%m-%d %H:%M')
+        except ValueError: continue
+        fine = ini + datetime.timedelta(minutes=30)
+        tit = ('📣 ' if a.get('tipo') == 'call_to_action' else '📌 ') + a.get('testo', '')[:90] + ((' · ' + nome_comune(a['comune'])) if a.get('comune') else '')
+        R += ['BEGIN:VEVENT', 'UID:vins-%s-%s@realized' % (a.get('nota', ''), a.get('id', '')), 'DTSTAMP:' + adesso,
+              'DTSTART;TZID=Europe/Rome:' + ini.strftime('%Y%m%dT%H%M%S'), 'DTEND;TZID=Europe/Rome:' + fine.strftime('%Y%m%dT%H%M%S'),
+              'SUMMARY:' + _esc_ics(tit), 'DESCRIPTION:' + _esc_ics('Promemoria da VinS Realized')]
+        for m in avvisi:
+            R += ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + _esc_ics(tit), 'TRIGGER:-PT%dM' % m, 'END:VALARM']
+        R.append('END:VEVENT')
+    R.append('END:VCALENDAR')
+    return '\r\n'.join(R) + '\r\n'

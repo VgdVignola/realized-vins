@@ -13368,7 +13368,7 @@ def _tg_documento(chat, percorso, didascalia=''):
     corpo = b''
     for k, v in (('chat_id', str(chat)), ('caption', didascalia[:1000])):
         corpo += ('--%s\r\nContent-Disposition: form-data; name="%s"\r\n\r\n%s\r\n' % (confine, k, v)).encode()
-    tipo_ = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' if percorso.lower().endswith('.xlsx') else 'application/pdf'
+    tipo_ = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' if percorso.lower().endswith('.xlsx') else ('text/calendar' if percorso.lower().endswith('.ics') else 'application/pdf')
     corpo += ('--%s\r\nContent-Disposition: form-data; name="document"; filename="%s"\r\nContent-Type: %s\r\n\r\n' % (confine, os.path.basename(percorso), tipo_)).encode()
     corpo += open(percorso, 'rb').read() + ('\r\n--%s--\r\n' % confine).encode()
     req = urllib.request.Request('https://api.telegram.org/bot%s/sendDocument' % chiave, data=corpo, method='POST',
@@ -13541,9 +13541,30 @@ def dr_promemoria(idn):
         ora = {'telefonata': '09:30', 'sul_campo': '09:00', 'ufficio': '14:30'}.get(a.get('dove'), '10:00')
         nome = DR.nome_comune(a['comune']) if a.get('comune') else ''
         x = realized_crea_evento({'titolo': ('📣 ' if a.get('tipo') == 'call_to_action' else '📌 ') + a['testo'][:90] + ((' · ' + nome) if nome else ''), 'data': a['scadenza'], 'ora': ora, 'durata_min': 30, 'luogo': '', 'descrizione': 'Promemoria da VinS Realized · ' + (a.get('dove') or '')})
-        if x.get('ok'): a['calendario'] = x.get('eventId') or 'si'; n += 1
-    if n: DR.salva(L)
+        if x.get('ok'):
+            a['calendario'] = x.get('eventId') or 'si'; n += 1
+            try:                                                   # v2.39.0: allarmi sul telefono 30 minuti prima e all'ora
+                cal_ = realized_calendario()
+                if x.get('eventId') and cal_.get('id'): _cal_avvisi(cal_['id'], x['eventId'], [30, 0])
+            except Exception as e_: print('[diario] allarmi calendario:', e_)
+        else: _DR_CAL['errore'] = str(x.get('errore') or 'errore sconosciuto')[:200]
+    if n: DR.salva(L); _DR_CAL['errore'] = ''
     return n
+
+_DR_CAL = {'errore': ''}      # v2.39.0: ultimo errore di Google Calendar, per dirlo invece di tacere
+
+def _dr_promemoria_tg(chat, idn):
+    """promemoria su Google Calendar; se il server non riesce a scriverci, manda il file .ics con gli allarmi (si apre e finisce nel calendario del telefono)"""
+    import diario_realized as DR, diario_extra as DX
+    _DR_CAL['errore'] = ''; k = dr_promemoria(idn)
+    if k: return ' · %d promemoria con allarme nel calendario «Realized»' % k
+    L, r = DR.trova(idn)
+    az = [dict(a, nota=idn) for a in (r or {}).get('azioni', []) if a.get('scadenza') and not a.get('calendario') and a.get('stato') != 'fatta']
+    if not az: return ''
+    p_ = os.path.join(DATI, 'diario-ics'); os.makedirs(p_, exist_ok=True); f_ = os.path.join(p_, 'promemoria-%s.ics' % idn)
+    open(f_, 'w', encoding='utf-8').write(DX.ics_azioni(az, DR.nome_comune))
+    _tg_documento(chat, f_, '📅 Google Calendar non risponde dal server (%s). Apri questo file: le %d scadenze entrano nel calendario del telefono con gli allarmi.' % (_DR_CAL['errore'] or 'nessun dettaglio', len(az)))
+    return ' · Calendar non raggiungibile: ti ho mandato il file calendario'
 
 def _dr_riepilogo(r):
     import diario_realized as DR
@@ -13936,6 +13957,19 @@ def _dr_comando(chat, testo):
     if cmd in ('/oggi', '/agenda'): return _dr_oggi(chat)
     if cmd == '/recap':
         r = DR.recap(); return _tg_testo(chat, '🗓 Recap\n\n' + r['testo'])
+    if cmd in ('/provacalendario', '/calendario'):     # v2.39.0: il server riesce a scrivere su Google Calendar?
+        ini_ = datetime.datetime.now() + datetime.timedelta(minutes=10)
+        x_ = realized_crea_evento({'titolo': '✅ Prova VinS: il server scrive sul calendario', 'data': ini_.strftime('%Y-%m-%d'), 'ora': ini_.strftime('%H:%M'), 'durata_min': 15, 'descrizione': 'Evento di prova: si può cancellare.'})
+        if x_.get('ok'):
+            c_ = realized_calendario()
+            try: _cal_avvisi(c_['id'], x_.get('eventId'), [5, 0])
+            except Exception: pass
+            return _tg_testo(chat, '✅ Google Calendar funziona: ho creato «Prova VinS» alle %s nel calendario «Realized», con allarme 5 minuti prima. Se non lo vedi sul telefono, attiva il calendario «Realized» nell’app Google Calendar.' % ini_.strftime('%H:%M'))
+        import diario_extra as DX
+        p_ = os.path.join(DATI, 'diario-ics'); os.makedirs(p_, exist_ok=True); f_ = os.path.join(p_, 'prova.ics')
+        open(f_, 'w', encoding='utf-8').write(DX.ics_azioni([{'id': 'prova', 'nota': 'x', 'testo': 'Prova VinS: allarme dal file', 'scadenza': ini_.strftime('%Y-%m-%d'), 'ora': ini_.strftime('%H:%M')}], avvisi=(5,)))
+        _tg_testo(chat, '✗ Il server NON riesce a scrivere su Google Calendar: %s\nFinché non si collega, ti mando un file .ics per ogni scadenza (aprilo e finisce nel calendario con l’allarme). Eccone uno di prova:' % str(x_.get('errore'))[:300])
+        return _tg_documento(chat, f_, 'Prova: evento tra 10 minuti con allarme 5 minuti prima.')
     if cmd in ('/chiedi', '/cercadiario'):          # v2.38.0: «chiedi al diario» con le fonti (data e Comune)
         import importlib, diario_extra as DX; importlib.reload(DX)
         if not arg.strip(): return _tg_testo(chat, 'Uso: /chiedi cosa mi ha detto il ragioniere di Capua sulle bollette?')
@@ -14017,7 +14051,7 @@ def _dr_comando(chat, testo):
         if not c: return _tg_testo(chat, 'Quale Comune? Esempio: /comune Acerra')
         import importlib, scheda_tg as STG; importlib.reload(STG)
         return _tg('sendMessage', {'chat_id': chat, 'text': STG.testo(c['ipa']), 'parse_mode': 'HTML', 'disable_web_page_preview': True})
-    return _tg_testo(chat, 'Comandi: /oggi (agenda e da fare) · /nota (nuovo appunto) · /recap (recap giornata) · /giorno [ieri|15/12] (diario salvato della giornata) · /diario <Comune> (diario del Comune) · /chiedi <domanda> (cerca nel diario) · /comune <nome> (contatti) · /giro <Comuni> (giro ottimizzato) · /aiuto.\nPuoi mandare vocali (appunti), testo (domande o note), la posizione (Comuni vicini e spostamenti). '
+    return _tg_testo(chat, 'Comandi: /oggi (agenda e da fare) · /nota (nuovo appunto) · /recap (recap giornata) · /giorno [ieri|15/12] (diario salvato della giornata) · /diario <Comune> (diario del Comune) · /chiedi <domanda> (cerca nel diario) · /provacalendario (il server scrive su Calendar?) · /comune <nome> (contatti) · /giro <Comuni> (giro ottimizzato) · /aiuto.\nPuoi mandare vocali (appunti), testo (domande o note), la posizione (Comuni vicini e spostamenti). '
                            'Un vocale è una nota, salvo se inizia con «chiedi», «dimmi», «chi…».')
 
 def _dr_callback(chat, cb):
@@ -14044,7 +14078,7 @@ def _dr_callback(chat, cb):
         t_ = r.get('testo', ''); DR.scarta(idn); _tg_testo(chat, '↩️ Ok, era una domanda: scarto la nota e rispondo.'); return _dr_domanda(chat, t_)
     if not r: return _tg_testo(chat, 'Nota non trovata (già scartata?).')
     if az == 'sc':
-        DR.imposta_scadenza(idn, aid, '%s-%s-%s' % (dt[:4], dt[4:6], dt[6:])); k = dr_promemoria(idn); return _tg_testo(chat, '📆 Scadenza impostata: %s/%s/%s.%s' % (dt[6:], dt[4:6], dt[:4], ' Promemoria nel calendario.' if k else ''))
+        DR.imposta_scadenza(idn, aid, '%s-%s-%s' % (dt[:4], dt[4:6], dt[6:])); k = _dr_promemoria_tg(chat, idn); return _tg_testo(chat, '📆 Scadenza impostata: %s/%s/%s%s.' % (dt[6:], dt[4:6], dt[:4], k))
     if az == 'dd':
         DR.segna_rivista(idn, aid); return _tg_testo(chat, '🔁 Da destinarsi: la ritrovi ogni mattina nell’agenda finché non la segni fatta.')
     if az == 'lascio':
@@ -14058,7 +14092,7 @@ def _dr_callback(chat, cb):
     if az == 'fatta':
         DR.imposta_stato(idn, 'azioni', aid, 'fatta'); a = next((x for x in r['azioni'] if x['id'] == aid), {}); return _tg_testo(chat, '✔️ Fatto: ' + (a.get('testo') or ''))
     if az == 'ok':
-        DR.conferma(idn, tutto=False, azioni=[a['id'] for a in r['azioni']]); k = dr_promemoria(idn); return _tg_testo(chat, '✅ Nota confermata: %d azioni nel Diario, attività aggiunta al Comune%s.' % (len(r['azioni']), (' · %d promemoria nel calendario «Realized»' % k) if k else ''))
+        DR.conferma(idn, tutto=False, azioni=[a['id'] for a in r['azioni']]); k = _dr_promemoria_tg(chat, idn); return _tg_testo(chat, '✅ Nota confermata: %d azioni nel Diario, attività aggiunta al Comune%s.' % (len(r['azioni']), k))
     if az == 'dati':
         x = DR.conferma(idn, dati=[d['id'] for d in r['dati_nuovi']]); return _tg_testo(chat, '➕ Dati applicati ai Comuni (%d), con fonte «nota vocale» e data.' % x.get('dati_applicati', 0))
     if az == 'no': DR.scarta(idn); return _tg_testo(chat, '🗑 Nota scartata.')
@@ -14099,6 +14133,20 @@ def _diario_giorno_tick(b, st, f, now):
             st['brief-' + str(e_['id'])] = 1; scrivi_json(f, st)
             t_ = DCO.testo_tg(DCO.carica(e_['comune']), n=6)
             for ch in b['chatVgdV']: _tg_testo(ch, '🧭 Tra un\u2019ora (%s): %s\n\n%s\n\nScheda: «scheda di %s».' % (e_['ora'], e_['titolo'], t_, DR.nome_comune(e_['comune']).split(' (')[0]))
+        ap_ = DR.azioni_aperte(oggi)                     # v2.39.0: avviso all'ora di ogni azione/call to action di oggi
+        for a_ in DX.avvisi_ora(ap_, now, st):
+            st['ora-%s-%s-%s' % (a_['nota'], a_['id'], oggi)] = 1; scrivi_json(f, st)
+            for ch in b['chatVgdV']:
+                _tg('sendMessage', {'chat_id': ch, 'text': '⏰ %s: %s%s%s' % (DX.ora_azione(a_), '📣 ' if a_.get('tipo') == 'call_to_action' else '', a_['testo'], (' · ' + DR.nome_comune(a_['comune'])) if a_.get('comune') else ''),
+                                    'reply_markup': {'inline_keyboard': [[{'text': '✔️ Fatta', 'callback_data': 'dr:fatta:%s:%s' % (a_['nota'], a_['id'])}, {'text': '📅 Sposta', 'callback_data': 'dr:sposta:%s:%s' % (a_['nota'], a_['id'])}]]}})
+        if (now.hour, now.minute) >= DX.ORA_RECAP and st.get('recapDaFare') != oggi:      # v2.39.0: recap del pomeriggio
+            st['recapDaFare'] = oggi; scrivi_json(f, st)
+            t_ = DX.recap_da_fare(ap_, oggi, DR.nome_comune)
+            if t_:
+                og_ = [a for a in ap_ if a.get('scadenza') and a['scadenza'] <= oggi][:8]
+                for ch in b['chatVgdV']:
+                    _tg_testo(ch, t_)
+                    if og_: _tg('sendMessage', {'chat_id': ch, 'text': 'Tocca per segnare come fatto:', 'reply_markup': {'inline_keyboard': [[{'text': '✔️ ' + a['testo'][:50], 'callback_data': 'dr:fatta:%s:%s' % (a['nota'], a['id'])}] for a in og_]}})
         if now.weekday() == 0 and now.hour >= 8 and st.get('fermi') != oggi:      # lunedì dalle 8: Comuni fermi
             st['fermi'] = oggi; scrivi_json(f, st)
             F_ = DX.comuni_fermi(leggi_json(os.path.join(DATI, 'realized-pipeline.json'), {}), DR.carica(), oggi)
