@@ -78,7 +78,7 @@ class H(BaseHTTPRequestHandler):
         b = json.dumps(o).encode(); self.send_response(200); self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_GET(self):
         if self.path.startswith('/termini'): return self._j(T.carica())
-        if self.path.startswith('/guida-mepa'):   # v2.34.0: guida MePA dalle pagine del wiki Consip (wiki_acquisti_in_rete.py); prima del primo giro, docs/GUIDA_MEPA.md
+        if self.path.startswith('/guida-mepa'):   # v2.40.0: guida MePA dalle pagine del wiki Consip (wiki_acquisti_in_rete.py); prima del primo giro, docs/GUIDA_MEPA.md
             g = os.path.join(os.path.dirname(QUI), 'companybrain', '11_Appalti', 'MePA-acquisti-in-rete', '_GUIDA.md')
             b = __import__('guida_pagina').pagina(g if os.path.exists(g) else 'GUIDA_MEPA.md', '/').encode(); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(b))); self.end_headers(); return self.wfile.write(b)
         if self.path.startswith('/guida'):   # v2.19.0: guida con tutorial e funzionamento (docs/GUIDA_9904_LIBRERIA.md)
