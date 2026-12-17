@@ -13936,6 +13936,19 @@ def _dr_comando(chat, testo):
     if cmd in ('/oggi', '/agenda'): return _dr_oggi(chat)
     if cmd == '/recap':
         r = DR.recap(); return _tg_testo(chat, '🗓 Recap\n\n' + r['testo'])
+    if cmd in ('/giorno', '/giornata', '/diario'):          # v2.36.0: il riassunto salvato di un giorno (oggi = quello di adesso, non salvato)
+        import importlib, diario_giorno as DG; importlib.reload(DG)
+        a_ = arg.strip().lower(); oggi_ = datetime.date.today()
+        if a_ in ('', 'oggi'): g_ = oggi_.isoformat()
+        elif a_ == 'ieri': g_ = (oggi_ - datetime.timedelta(days=1)).isoformat()
+        else:
+            m_ = re.match(r'(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?$', a_)
+            if not m_: return _tg_testo(chat, 'Uso: /giorno · /giorno ieri · /giorno 15/12')
+            an_ = int(m_.group(3) or oggi_.year); an_ = an_ + 2000 if an_ < 100 else an_
+            try: g_ = datetime.date(an_, int(m_.group(2)), int(m_.group(1))).isoformat()
+            except ValueError: return _tg_testo(chat, 'Data non valida.')
+        t_ = DG.giorno_salvato(g_) or (DG.genera(g_, usa_modello=False)['md'] if g_ == oggi_.isoformat() else None)
+        return _tg_testo(chat, re.sub(r'\*\*|^## ', '', t_, flags=re.M) if t_ else 'Nessun riassunto salvato per il %s.' % g_)
     if cmd in ('/recapword', '/recapdoc'):
         import recap_documenti as RD
         a_ = arg.strip().lower()
@@ -13990,7 +14003,7 @@ def _dr_comando(chat, testo):
         if not c: return _tg_testo(chat, 'Quale Comune? Esempio: /comune Acerra')
         import importlib, scheda_tg as STG; importlib.reload(STG)
         return _tg('sendMessage', {'chat_id': chat, 'text': STG.testo(c['ipa']), 'parse_mode': 'HTML', 'disable_web_page_preview': True})
-    return _tg_testo(chat, 'Comandi: /oggi (agenda e da fare) · /nota (nuovo appunto) · /recap (recap giornata) · /comune <nome> (contatti) · /giro <Comuni> (giro ottimizzato) · /aiuto.\nPuoi mandare vocali (appunti), testo (domande o note), la posizione (Comuni vicini e spostamenti). '
+    return _tg_testo(chat, 'Comandi: /oggi (agenda e da fare) · /nota (nuovo appunto) · /recap (recap giornata) · /giorno [ieri|15/12] (diario salvato della giornata) · /comune <nome> (contatti) · /giro <Comuni> (giro ottimizzato) · /aiuto.\nPuoi mandare vocali (appunti), testo (domande o note), la posizione (Comuni vicini e spostamenti). '
                            'Un vocale è una nota, salvo se inizia con «chiedi», «dimmi», «chi…».')
 
 def _dr_callback(chat, cb):
@@ -14053,6 +14066,36 @@ def _dr_revisione(chat):
         _tg('sendMessage', {'chat_id': chat, 'text': '⏳ Aperta da %d giorni: «%s»%s\nCosa faccio?' % (gg, a['testo'], (' · ' + DR.nome_comune(a['comune'])) if a.get('comune') else ''),
                             'reply_markup': {'inline_keyboard': [[{'text': '📅 Sposta a una data', 'callback_data': 'dr:sposta:%s:%s' % (a['nota'], a['id'])}, {'text': '➡️ Lascia', 'callback_data': 'dr:lascio:%s:%s' % (a['nota'], a['id'])}], [{'text': '🗄 Archivia', 'callback_data': 'dr:arch:%s:%s' % (a['nota'], a['id'])}, {'text': '✔️ Fatta', 'callback_data': 'dr:fatta:%s:%s' % (a['nota'], a['id'])}]]}})
 
+def _diario_giorno_tick(b, st, f, now):
+    """v2.36.0 — riassunto della giornata alle 23:59 (salvato e mandato senza suono), recupero dei giorni mancanti,
+    e 10 minuti dopo la fine di ogni impegno la domanda «com'è andata?» per il vocale"""
+    import importlib, diario_giorno as DG, diario_realized as DR; importlib.reload(DG)
+    oggi = now.date().isoformat()
+    try:
+        for e_ in DG.da_chiedere(DR.eventi_giorno(oggi), now, st):
+            for ch in b['chatVgdV']:
+                _tg_testo(ch, '🤝 Com\u2019è andata: %s%s?\nMandami un vocale: cosa è successo, cosa devi fare tu, cosa deve fare il Comune e entro quando.'
+                          % (e_['titolo'], (' · ' + DR.nome_comune(e_['comune'])) if e_.get('comune') else ''))
+            st['dopo-' + str(e_['id'])] = 1; scrivi_json(f, st)
+    except Exception as e:
+        print('[diario-giorno] domanda dopo l\'impegno:', e)
+    if (now.hour, now.minute) >= (23, 59) and st.get('giorno2359') != oggi:
+        st['giorno2359'] = oggi; scrivi_json(f, st)
+        try:
+            r = DG.genera(oggi); DG.salva(r); t_ = re.sub(r'\*\*|^## ', '', r['md'], flags=re.M)
+            for ch in b['chatVgdV']:
+                for i in range(0, len(t_), 3900): _tg('sendMessage', {'chat_id': ch, 'text': ('🌙 Diario di oggi\n\n' if i == 0 else '') + t_[i:i + 3900], 'disable_notification': True, 'disable_web_page_preview': True})
+        except Exception as e:
+            print('[diario-giorno] 23:59:', e)
+    if st.get('giorniRecuperati') != oggi and now.hour >= 1:          # una volta al giorno, dopo l'una: giorni mancanti (server spento)
+        st['giorniRecuperati'] = oggi; scrivi_json(f, st)
+        try:
+            r = DG.recupera(oggi)
+            if r: print('[diario-giorno] recuperati:', r, flush=True)
+        except Exception as e:
+            print('[diario-giorno] recupero:', e)
+
+
 def _dr_scheduler():
     """07:30 agenda del giorno · 18:30 invito al recap: ai chat abbinati, una volta al giorno"""
     import diario_realized as DR
@@ -14081,6 +14124,7 @@ def _dr_scheduler():
                         st[chiave] = oggi; scrivi_json(f, st)
                 _avvisi_giri(b, st, f)
                 _esiti_confronti(b, st, f)
+                _diario_giorno_tick(b, st, f, now)
         except Exception as e:
             print('[diario-scheduler]', e)
         time.sleep(60)
@@ -14636,6 +14680,9 @@ class Gestore(SimpleHTTPRequestHandler):
                 try: return self.invia(DAG.get(p.path.rsplit('/', 1)[1], dict(urllib.parse.parse_qsl(p.query))))
                 except Exception as ex: return self.invia({'errore': repr(ex)[:300]}, 500)
             h_ = DAG.pagina().encode('utf-8'); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(h_))); self.end_headers(); self.wfile.write(h_); return
+        if p.path == '/diario-giorni':      # v2.36.0: tutte le giornate del diario, con ricerca
+            import importlib, diario_giorno as DG; importlib.reload(DG)
+            h_ = DG.pagina().encode('utf-8'); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(h_))); self.end_headers(); self.wfile.write(h_); return
         if p.path == '/report-giri' or p.path.startswith('/report-giri/'):   # v1.99.1: report dei giri come tabelle
             import importlib, report_giri_html as RGH; importlib.reload(RGH)
             h_ = RGH.pagina(urllib.parse.unquote(p.path[len('/report-giri/'):]) if p.path.startswith('/report-giri/') else None)
