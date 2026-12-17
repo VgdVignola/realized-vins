@@ -1,7 +1,7 @@
 /* 🕯 Cartolina del giorno — v3.60.0 (21/10/2026, decisioni di Vincenzo: tutte sì).
    Alla prima apertura del giorno (per dispositivo) una cartolina a tutta pagina: santo del giorno, onomastici e compleanni
    dei contatti, occasioni per chiamare (meteo di ieri, festività, un anno fa, assemblee, piano della settimana).
-   In alto, accanto al meteo, il badge «🕯 santo · 🎉 onomastici» la riapre. Niente parte da solo: ogni chiamata o messaggio è un clic.
+   In alto, accanto al meteo, il badge «🕯 santo · 🎉 onomastici» apre la sezione Santi (v2.34.0: settimana in corso e prossima). Niente parte da solo: ogni chiamata o messaggio è un clic.
    Il lunedì gli amministratori ricevono gli auguri su WhatsApp e la telefonata va al martedì (mansionario). */
 const Cartolina = {
   d: null, foto: [],
@@ -21,8 +21,8 @@ const Cartolina = {
   badge(){
     const m = document.getElementById('meteo-bt'); if(!m || !this.d) return;
     let b = document.getElementById('santo-bt');
-    if(!b){ b = document.createElement('button'); b.id = 'santo-bt'; b.className = 'bt santo-bt'; b.onclick = () => this.vai(U.oggi()); m.parentNode.insertBefore(b, m.nextSibling); }
-    b.title = 'Santo del giorno e occasioni per chiamare';
+    if(!b){ b = document.createElement('button'); b.id = 'santo-bt'; b.className = 'bt santo-bt'; b.onclick = () => this.santi(); m.parentNode.insertBefore(b, m.nextSibling); }
+    b.title = 'Santi della settimana in corso e della prossima';
     b.innerHTML = '🕯 ' + U.esc(this.d.santo) + (this.d.nOnomastici ? ' · 🎉 ' + this.d.nOnomastici : '');
   },
 
@@ -85,7 +85,7 @@ const Cartolina = {
           <button class="b piccolo" onclick="event.stopPropagation();Cartolina.vai(Cartolina.piu('${d.data}', 1))" title="Giorno dopo">▶</button>
           <button class="b piccolo" onclick="event.stopPropagation();Cartolina.vai(Cartolina.piu('${d.data}', -7))" title="Settimana prima">◀◀</button>
           <button class="b piccolo" onclick="event.stopPropagation();Cartolina.vai(Cartolina.piu('${d.data}', 7))" title="Settimana dopo">▶▶</button></div>
-        <div class="ct-santo">🕯 ${U.esc(d.santo)}</div>
+        <div class="ct-santo" onclick="event.stopPropagation();Cartolina.santi()" title="Santi della settimana in corso e della prossima" style="cursor:pointer">🕯 ${U.esc(d.santo)} <small style="font-size:14px;font-weight:600;color:#F5E84B">› tutti i santi</small></div>
         ${d.nota ? `<div class="ct-nota">${U.esc(d.nota)}</div>` : ''}${d.napoli ? '<div class="ct-nota">⭐ festa sentita a Napoli</div>' : ''}
       </div>
       <div class="ct-sett" id="ct-sett"><small class="cl-origine">Carico la settimana…</small></div>
@@ -105,6 +105,29 @@ const Cartolina = {
     if(el) el.innerHTML = !m ? '' : m.forte
       ? `🌧 <b>Ieri a Napoli ${m.pioggia ? m.pioggia.toFixed(0) + ' mm di pioggia' : ''}${m.pioggia && m.vento >= 45 ? ' e ' : ''}${m.vento >= 45 ? 'vento fino a ' + m.vento.toFixed(0) + ' km/h' : ''}</b>: «Con il maltempo di ieri, tutto bene nei suoi stabili? Nessuna infiltrazione?» — buona scusa per i clienti attivi.`
       : `☀️ Ieri niente maltempo forte a Napoli (${m.pioggia.toFixed(0)} mm, vento ${m.vento.toFixed(0)} km/h).`;
+  },
+
+  /* v2.34.0 (17/12/2026) — sezione Santi: cliccando il santo del giorno, i santi della settimana in corso e della prossima.
+     Calendario in locale (santi.py), nessuna rete. Un clic su un giorno apre la sua cartolina. */
+  async santi(){
+    let r; try { r = await API.get('/santi'); } catch(e){ return avviso('Server non raggiungibile', 'err'); }
+    const blocco = (titolo, gg) => `<h3 class="sn-tit">${titolo}</h3>` + gg.map(g => {
+      const dt = new Date(g.data + 'T12:00'), oggi = g.data === r.oggi, passato = g.data < r.oggi;
+      const extra = [];
+      if(g.festa && g.festa !== g.santo) extra.push('🏛 <b>' + U.esc(g.festa) + '</b>');
+      if(g.napoli) extra.push('⭐ festa sentita a Napoli');
+      if(g.nota) extra.push(U.esc(g.nota));
+      if(g.nomi.length) extra.push('Onomastico di: ' + g.nomi.map(U.esc).join(', '));
+      const cont = g.nOnomastici ? `<div class="sn-cont">🎉 ${g.nOnomastici} tra i tuoi contatti: ${g.contatti.map(U.esc).join(', ')}${g.nOnomastici > g.contatti.length ? '…' : ''}</div>` : '';
+      return `<div class="sn-g ${oggi ? 'oggi' : ''} ${passato ? 'passato' : ''}" onclick="Cartolina.vai('${g.data}')" title="Apri la cartolina di questo giorno">
+        <div class="sn-d"><b>${dt.toLocaleDateString('it-IT', {weekday:'short'})}</b><span>${dt.getDate()}</span><small>${dt.toLocaleDateString('it-IT', {month:'short'})}</small></div>
+        <div class="sn-t"><div class="sn-s">${U.esc(g.santo)}${oggi ? ' <em>oggi</em>' : ''}</div>${extra.length ? '<div class="sn-x">' + extra.join(' · ') + '</div>' : ''}${cont}</div></div>`;
+    }).join('');
+    modale(`<div class="sn"><h2>🕯 Santi della settimana</h2>
+      <p class="cl-origine">Tocca un giorno per aprire la sua cartolina con onomastici e occasioni per chiamare.</p>
+      ${blocco('Questa settimana', r.giorni.slice(0, 7))}${blocco('Settimana prossima', r.giorni.slice(7, 14))}
+      <div class="azioni" style="margin-top:12px"><button class="b primario" onclick="Cartolina.vai(U.oggi())">🃏 Cartolina di oggi</button>
+        <a class="b" onclick="chiudiModale();vaiA('agenda').then(()=>Agenda.vai('ricorrenze'))">🎂 Ricorrenze</a></div></div>`);
   },
 
   auguri(id){
@@ -130,7 +153,14 @@ const Cartolina = {
   .ct-corpo{padding:10px 4px}.ct-corpo h3{margin:14px 0 6px}
   .ct-r{display:flex;justify-content:space-between;gap:10px;align-items:center;border-bottom:1px solid #E3E7EF;padding:7px 0;flex-wrap:wrap}
   .ct-az{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.ct-occ{margin:6px 0 0 18px;display:grid;gap:6px}
-  .ct-piede{border-top:1px solid #E3E7EF;padding-top:10px;align-items:center}`;
+  .ct-piede{border-top:1px solid #E3E7EF;padding-top:10px;align-items:center}
+  .sn h2{margin:0 0 4px}.sn-tit{margin:14px 0 6px;color:#001F52}
+  .sn-g{display:flex;gap:12px;align-items:flex-start;border:1px solid #E3E7EF;border-radius:10px;padding:8px 10px;margin-bottom:6px;background:#fff;color:#1F2937;cursor:pointer}
+  .sn-g:hover{border-color:#1D3F8F}.sn-g.oggi{border:2px solid #1D3F8F;background:#EEF3FF}.sn-g.passato{opacity:.7}
+  .sn-d{display:grid;justify-items:center;min-width:44px;line-height:1.1;color:#5B6577}.sn-d b{text-transform:capitalize;font-size:12px}
+  .sn-d span{font-size:22px;font-weight:800;color:#001F52}.sn-d small{font-size:11px}
+  .sn-t{min-width:0}.sn-s{font-weight:700;color:#001F52;font-size:15px}.sn-s em{font-style:normal;font-size:11px;background:#FEE2E2;color:#991b1b;border-radius:6px;padding:1px 6px;margin-left:4px}
+  .sn-x{font-size:12.5px;color:#5B6577;margin-top:2px}.sn-cont{font-size:12.5px;color:#14532d;margin-top:3px}`;
   document.head.appendChild(st);
   // dopo che i dati sono pronti (STATO.clienti) e il meteo è in testata
   const prova = (n) => { if(typeof STATO !== 'undefined' && (STATO.clienti || []).length && document.getElementById('meteo-bt')) Cartolina.avvia(); else if(n < 40) setTimeout(() => prova(n + 1), 500); };
