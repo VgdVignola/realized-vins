@@ -99,6 +99,62 @@ def scegli_barzelletta(archivio, precedenti):
     return random.choice(disponibili)
 
 
+# --- risposte a parole chiave (v2.42.0) -------------------------------------------
+# Chi scrive «appuntamento», «urgente», «calendario», «problema»... riceve un testo FISSO
+# scelto da Vincenzo. Si confrontano parole intere (senza maiuscole, accenti, punteggiatura):
+# «problema» non scatta dentro «problematica». Una parola che finisce con * vale come
+# inizio di parola: «prenot*» trova prenotare, prenotazione, prenotiamo.
+# I testi qui sotto sono solo proposte: tutto parte spento e si accende dal pannello.
+PAROLE_CHIAVE_DEFAULT = {
+    'attiva': False,
+    'regole': [
+        {'id': 'appuntamento', 'nome': 'Appuntamento', 'attiva': True, 'avvisa': False, 'intervalloOre': 12,
+         'parole': ['appuntamento', 'appuntamenti', 'prenot*', 'consulenza', 'sopralluogo', 'incontro'],
+         'testo': 'Grazie per il messaggio! Per fissare un appuntamento mi scriva due o tre giorni '
+                  'e orari che preferisce: le confermo io la data appena possibile.'},
+        {'id': 'urgente', 'nome': 'Urgente', 'attiva': True, 'avvisa': True, 'intervalloOre': 2,
+         'parole': ['urgente', 'urgenti', 'urgenza', 'urgentissimo'],
+         'testo': 'Ho ricevuto il suo messaggio urgente e mi è già arrivato un avviso: '
+                  'la ricontatto prima possibile.'},
+        {'id': 'calendario', 'nome': 'Calendario', 'attiva': True, 'avvisa': False, 'intervalloOre': 12,
+         'parole': ['calendario', 'disponibilita', 'quando possiamo', 'che giorno'],
+         'testo': 'Grazie! Controllo il calendario e le propongo una data. '
+                  'Se ha già dei giorni preferiti, me li scriva pure qui.'},
+        {'id': 'problema', 'nome': 'Problema', 'attiva': True, 'avvisa': True, 'intervalloOre': 6,
+         'parole': ['problema', 'problemi', 'guasto', 'errore', 'non funziona', 'non riesco'],
+         'testo': 'Mi dispiace per il problema. Mi descriva in breve cosa succede e, se può, '
+                  'mandi una foto o una schermata: la guardo e le rispondo.'},
+    ],
+}
+
+
+def _parola_trovata(testo_pulito, parola):
+    """testo_pulito e' gia' passato da _senza_fronzoli. Parole intere, o inizio di parola con *."""
+    import re
+    p = parola.strip()
+    prefisso = p.endswith('*')
+    p = _senza_fronzoli(p.rstrip('*'))
+    if not p:
+        return False
+    return re.search(r'(?<![a-z0-9])' + re.escape(p) + (r'' if prefisso else r'(?![a-z0-9])'), testo_pulito) is not None
+
+
+def regola_parola_chiave(testo, cfg):
+    """La prima regola accesa (nell'ordine del pannello) che trova una sua parola nel testo, o None."""
+    cfg = cfg or {}
+    if not cfg.get('attiva'):
+        return None
+    t = _senza_fronzoli(testo)
+    if not t:
+        return None
+    for r in cfg.get('regole') or []:
+        if r.get('attiva') is False:
+            continue
+        if any(_parola_trovata(t, p) for p in (r.get('parole') or []) if str(p).strip()):
+            return r
+    return None
+
+
 def _ultimo_automatico(messaggi, tipo):
     ultimo = None
     for m in messaggi:
@@ -117,10 +173,14 @@ def _ultimo_automatico(messaggi, tipo):
 
 
 def scegli_risposta_automatica(precedenti, arrivo, adesso, saluto, fuori, ferie,
-                               eta_massima_min=15, barzellette=None, testo_arrivato=''):
+                               eta_massima_min=15, barzellette=None, testo_arrivato='',
+                               parole_chiave=None):
     """(tipo, testo) del messaggio automatico da mandare, oppure None.
     precedenti = messaggi della conversazione prima di quello appena arrivato.
-    Priorita': ferie > fuori orario > saluto. Si risponde solo a messaggi freschi, cosi'
+    Priorita': barzelletta > ferie > parola chiave > fuori orario > saluto.
+    In ferie vince il messaggio di ferie: «la ricontatto subito» sarebbe una promessa falsa
+    (l'avviso a Vincenzo per «urgente» parte comunque, lo decide server.py).
+    Si risponde solo a messaggi freschi, cosi'
     un ponte rimasto spento non manda risposte in ritardo a messaggi vecchi."""
     try:
         if (adesso - _dt(arrivo)).total_seconds() > eta_massima_min * 60:
@@ -149,6 +209,18 @@ def scegli_risposta_automatica(precedenti, arrivo, adesso, saluto, fuori, ferie,
         testo = (ferie.get('testo') or '').replace('{dal}', _data_it(ferie['dal'])) \
             .replace('{al}', _data_it(ferie['al'])).replace('{rientro}', _data_it(rientro))
         return ('ferie', testo) if testo.strip() else None
+
+    regola = regola_parola_chiave(testo_arrivato, parole_chiave)
+    if regola:
+        tipo = 'parola:' + str(regola.get('id') or regola.get('nome') or '')
+        gia = _ultimo_automatico(precedenti, tipo)
+        ore = float(regola.get('intervalloOre') or 12)
+        if gia and (adesso - gia).total_seconds() < ore * 3600:
+            return None                     # stessa regola, stesso contatto, troppo presto: niente doppioni
+        testo = (regola.get('testo') or '').replace(
+            '{riapertura}', prossima_apertura(adesso, (fuori or {}).get('orari') or ORARI_UFFICIO_DEFAULT))
+        if testo.strip():
+            return (tipo, testo)
 
     if fuori.get('attiva') and not in_orario(adesso, fuori.get('orari') or {}):
         gia = _ultimo_automatico(precedenti, 'fuori_orario')
