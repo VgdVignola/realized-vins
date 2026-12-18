@@ -15535,7 +15535,8 @@ class Gestore(SimpleHTTPRequestHandler):
                             'fuoriOrario': _wa_fuori_config(),
                             'ferie': _wa_ferie_config(),
                             'barzellette': dict(_wa_barzellette_config(),
-                                                archivio=len(_wa_barzellette_config()['archivio']))}})
+                                                archivio=len(_wa_barzellette_config()['archivio'])),
+                            'paroleChiave': _wa_parole_chiave_config()}})
 
         if p.path == '/api/campagne-mail':
             return self.invia(campagne_mail())
@@ -16866,6 +16867,11 @@ class Gestore(SimpleHTTPRequestHandler):
             return self.invia(campagna_mail_nuova(d))
         if p.path == '/api/piano-comunicazioni':
             return self.invia(piano_salva(d))
+        if p.path == '/api/wa/prova-parole-chiave':         # v2.42.0: quale regola scatterebbe (nessun invio)
+            cfg = dict(_wa_parole_chiave_config(), attiva=True)
+            r = automazioni_wa.regola_parola_chiave(str(d.get('testo') or ''), cfg)
+            return self.invia({'regola': (r or {}).get('nome') or (r or {}).get('id') or '', 'testo': (r or {}).get('testo', ''),
+                               'avvisa': bool((r or {}).get('avvisa'))})
         if p.path == '/api/wa/evento':                  # v3.61.0: evento WhatsApp (📎 → Evento) al cliente, dopo il clic di Vincenzo
             c = next((x for x in leggi_json(os.path.join(DATI, 'clienti.json'), []) if x.get('id') == d.get('clienteId')), {})
             num = re.sub(r'\D', '', d.get('numero') or ((c.get('fidelizzazione') or {}).get('recapiti') or {}).get('whatsapp') or c.get('telefono') or '')
@@ -17052,7 +17058,7 @@ class Gestore(SimpleHTTPRequestHandler):
                 c.setdefault('integrazioni', {}).update(d['integrazioni'])
             if 'whatsapp' in d:
                 for sezione in ('rispostaAutomatica', 'promemoriaAppuntamenti',
-                                'fuoriOrario', 'ferie', 'barzellette'):
+                                'fuoriOrario', 'ferie', 'barzellette', 'paroleChiave'):
                     valori = d['whatsapp'].get(sezione)
                     if not valori:
                         continue
@@ -17724,6 +17730,14 @@ def _wa_ferie_config():
     d.update((config().get('whatsapp') or {}).get('ferie') or {})
     return d
 
+def _wa_parole_chiave_config():
+    """v2.42.0 — risposte a parole chiave (appuntamento, urgente, calendario, problema...).
+    Testi fissi scelti da Vincenzo; tutto spento finche' non lo accende dal pannello."""
+    import copy
+    d = copy.deepcopy(automazioni_wa.PAROLE_CHIAVE_DEFAULT)
+    d.update((config().get('whatsapp') or {}).get('paroleChiave') or {})
+    return d
+
 BARZELLETTE_F = os.path.join(DATI, 'barzellette.json')
 
 
@@ -17765,6 +17779,24 @@ def _valida_whatsapp(sezione, v):
                 if corte:
                     return ('Frase troppo corta: «%s». Serve almeno 6 caratteri, '
                             'altrimenti la barzelletta parte su quasi ogni messaggio.' % corte[0])
+        if sezione == 'paroleChiave' and 'regole' in v:
+            visti = set()
+            for r in v['regole'] or []:
+                nome = str(r.get('nome') or r.get('id') or '').strip()
+                if not r.get('id') or r['id'] in visti:
+                    return 'Regola «%s» senza identificativo o doppia' % nome
+                visti.add(r['id'])
+                parole = [str(p).strip() for p in (r.get('parole') or []) if str(p).strip()]
+                if r.get('attiva') is not False and not parole:
+                    return 'La regola «%s» non ha parole chiave' % nome
+                corte = [p for p in parole if len(automazioni_wa._senza_fronzoli(p.rstrip('*'))) < 4]
+                if corte:
+                    return ('Parola troppo corta nella regola «%s»: «%s». Servono almeno 4 lettere, '
+                            'altrimenti la risposta parte su quasi ogni messaggio.' % (nome, corte[0]))
+                if r.get('attiva') is not False and not str(r.get('testo') or '').strip():
+                    return 'La regola «%s» non ha il testo di risposta' % nome
+                if not 1 <= float(r.get('intervalloOre') or 12) <= 168:
+                    return 'Regola «%s»: l’intervallo va da 1 a 168 ore' % nome
         if sezione == 'promemoriaAppuntamenti' and 'regole' in v:
             for r in v['regole']:
                 if not r.get('id'):
@@ -22677,6 +22709,7 @@ def _sincronizza_whatsapp():
     clienti = leggi_json(os.path.join(DATI, 'clienti.json'), [])
     saluto, fuori, ferie = _wa_config(), _wa_fuori_config(), _wa_ferie_config()
     barzellette = _wa_barzellette_config()
+    parole_chiave = _wa_parole_chiave_config()          # v2.42.0
     with _CONV_LOCK:
         lista = _leggi_conversazioni()
         for m in nuovi:
@@ -22716,7 +22749,19 @@ def _sincronizza_whatsapp():
             # saluto), mai generati dall'AI, sempre visibili in conversazione
             scelta = automazioni_wa.scegli_risposta_automatica(
                 precedenti, m.get('quando', ''), datetime.datetime.now(), saluto, fuori, ferie,
-                barzellette=barzellette, testo_arrivato=m.get('testo', ''))
+                barzellette=barzellette, testo_arrivato=m.get('testo', ''), parole_chiave=parole_chiave)
+            regola_pc = automazioni_wa.regola_parola_chiave(m.get('testo', ''), parole_chiave)
+            ultimo_av = (conv.get('avvisiParole') or {}).get(str((regola_pc or {}).get('id')), '')
+            if regola_pc and regola_pc.get('avvisa') and (not ultimo_av or (datetime.datetime.now() - datetime.datetime.fromisoformat(ultimo_av)).total_seconds()
+                                                           >= float(regola_pc.get('intervalloOre') or 12) * 3600):
+                # v2.42.0: «urgente», «problema»: avviso sul telefono, anche in ferie; uno per contatto e regola nell'intervallo
+                conv.setdefault('avvisiParole', {})[str(regola_pc.get('id'))] = time.strftime('%Y-%m-%dT%H:%M:%S')
+                try:
+                    _avviso_tg('📱 WhatsApp «%s» da %s:\n%s' % (regola_pc.get('nome') or regola_pc.get('id'),
+                               (cliente or {}).get('nome') or m.get('nome') or m.get('numero', ''),
+                               (m.get('testo') or '')[:400]), urgente=regola_pc.get('id') == 'urgente')
+                except Exception as e:
+                    print('[parole chiave] avviso:', e, flush=True)
             if scelta:
                 tipo_auto, testo_auto = scelta
                 if not wa_invia(m.get('numero', ''), testo_auto, conv['linea']).get('errore'):

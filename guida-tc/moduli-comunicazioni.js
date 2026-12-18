@@ -582,6 +582,7 @@ const Comunicazioni = {
 
       ${this.pannelloWa()}
       ${this.pannelloRispostaAutomatica()}
+      ${this.pannelloParoleChiave()}
       ${this.pannelloFuoriOrario()}
       ${this.pannelloFerie()}
       ${this.pannelloPromemoria()}
@@ -643,12 +644,14 @@ const Comunicazioni = {
       this.autoFuori = Object.assign({attiva:false, testo:'', orari:{}, intervalloOre:12}, w.fuoriOrario || {});
       this.autoFerie = Object.assign({attiva:false, dal:'', al:'', testo:''}, w.ferie || {});
       this.autoBarz = Object.assign({attiva:false, intervalloMinuti:2, frasi:[], archivio:0}, w.barzellette || {});
+      this.autoParole = Object.assign({attiva:false, regole:[]}, w.paroleChiave || {});
     } catch(e){
       this.autoRisposta = {attiva:false, testo:'', soloPrimoMessaggio:true};
       this.autoPromemoria = {attiva:false, template:'', regole:[]};
       this.autoFuori = {attiva:false, testo:'', orari:{}, intervalloOre:12};
       this.autoFerie = {attiva:false, dal:'', al:'', testo:''};
       this.autoBarz = {attiva:false, intervalloMinuti:2, frasi:[], archivio:0};
+      this.autoParole = {attiva:false, regole:[]};
     }
   },
 
@@ -846,6 +849,99 @@ const Comunicazioni = {
     const ok = await this.salvaSezione('barzellette', {frasi}, 'com-pannello-barz', this.pannelloBarzellette);
     if(ok) this.autoBarz.frasi = frasi;
     return ok;
+  },
+
+  /* v2.42.0 — risposte a parole chiave: «appuntamento», «urgente», «calendario», «problema»...
+     Testi FISSI scelti da Vincenzo; «Avvisami» manda anche un avviso sul telefono (Telegram). */
+  pannelloParoleChiave(){
+    const a = this.autoParole || {attiva:false, regole:[]};
+    const righe = (a.regole || []).map((r, i) => `
+      <div style="border:1px solid #d9e1ef;border-radius:10px;padding:10px;margin-top:10px;background:#fff">
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+          <input value="${U.esc(r.nome || '')}" style="font-weight:700;width:160px"
+            onchange="Comunicazioni.parolaCampo(${i}, 'nome', this.value)">
+          <label class="interruttore"><input type="checkbox" ${r.attiva !== false ? 'checked' : ''}
+            onchange="Comunicazioni.parolaCampo(${i}, 'attiva', this.checked)"><span>Accesa</span></label>
+          <label class="interruttore"><input type="checkbox" ${r.avvisa ? 'checked' : ''}
+            onchange="Comunicazioni.parolaCampo(${i}, 'avvisa', this.checked)"><span>Avvisami sul telefono</span></label>
+          <label style="font-size:12.5px">una volta ogni <input type="number" min="1" max="168" value="${r.intervalloOre || 12}"
+            style="width:60px" onchange="Comunicazioni.parolaCampo(${i}, 'intervalloOre', Number(this.value))"> ore per contatto</label>
+          <button class="b piccolo" style="margin-left:auto" onclick="Comunicazioni.parolaTogli(${i})">Togli</button>
+        </div>
+        <label style="font-size:12.5px;display:block;margin-top:8px">Parole chiave, separate da virgola</label>
+        <input value="${U.esc((r.parole || []).join(', '))}" style="width:100%"
+          onchange="Comunicazioni.parolaCampo(${i}, 'parole', this.value.split(',').map(x => x.trim()).filter(Boolean))">
+        <label style="font-size:12.5px;display:block;margin-top:8px">Risposta</label>
+        <textarea style="width:100%;min-height:55px;font-size:13.5px;padding:8px 10px;border-radius:8px"
+          onchange="Comunicazioni.parolaCampo(${i}, 'testo', this.value)">${U.esc(r.testo || '')}</textarea>
+      </div>`).join('');
+    return `
+      <div class="box blu" id="com-pannello-parole">
+        <div class="tit">Risposte a parole chiave</div>
+        <p style="margin-bottom:10px">Quando un messaggio contiene una di queste parole parte subito la risposta
+          scritta qui, una volta per contatto nell'intervallo scelto. Vale la prima regola dall'alto.
+          In ferie parte il messaggio di ferie, ma l'avviso sul telefono arriva lo stesso.
+          Parole intere: <code>problema</code> non scatta su «problematica»; con <code>*</code> vale l'inizio
+          (<code>prenot*</code> = prenotare, prenotazione). Segnaposto: <code>{riapertura}</code>.</p>
+        <label class="interruttore"><input type="checkbox" ${a.attiva ? 'checked' : ''}
+          onchange="Comunicazioni.paroleAttiva(this.checked)"><span>Attive</span></label>
+        ${righe}
+        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center">
+          <button class="b piccolo" onclick="Comunicazioni.parolaNuova()">+ Nuova regola</button>
+          <input id="com-parole-prova" placeholder="Prova un messaggio…" style="flex:1;min-width:180px">
+          <button class="b piccolo" onclick="Comunicazioni.paroleProva()">Prova</button>
+        </div>
+        <p class="cap-nota" id="com-parole-esito" style="margin-top:6px"></p>
+      </div>`;
+  },
+
+  paroleSalva(valori){
+    return this.salvaSezione('paroleChiave', valori, 'com-pannello-parole', this.pannelloParoleChiave);
+  },
+
+  paroleAttiva(v){
+    if(v && !(this.autoParole.regole || []).some(r => r.attiva !== false))
+      avviso('Nessuna regola accesa: non partirà nessuna risposta', 'err');
+    this.autoParole.attiva = v;
+    return this.paroleSalva({attiva: v});
+  },
+
+  parolaCampo(i, campo, valore){
+    const regole = (this.autoParole.regole || []).map(r => Object.assign({}, r));
+    regole[i][campo] = valore;
+    this.autoParole.regole = regole;
+    return this.paroleSalva({regole});
+  },
+
+  async parolaNuova(){
+    const regole = (this.autoParole.regole || []).slice();
+    regole.push({id: 'r' + Date.now().toString(36), nome: 'Nuova regola', attiva: false, avvisa: false,
+                 intervalloOre: 12, parole: [], testo: ''});
+    this.autoParole.regole = regole;
+    if(await this.paroleSalva({regole})){
+      const el = document.getElementById('com-pannello-parole');
+      if(el) el.outerHTML = this.pannelloParoleChiave();
+    }
+  },
+
+  async parolaTogli(i){
+    const r = (this.autoParole.regole || [])[i];
+    if(!r || !confirm('Togliere la regola «' + (r.nome || '') + '»?')) return;
+    const regole = this.autoParole.regole.filter((_, j) => j !== i);
+    this.autoParole.regole = regole;
+    if(await this.paroleSalva({regole})){
+      const el = document.getElementById('com-pannello-parole');
+      if(el) el.outerHTML = this.pannelloParoleChiave();
+    }
+  },
+
+  async paroleProva(){
+    const t = (document.getElementById('com-parole-prova') || {}).value || '';
+    const el = document.getElementById('com-parole-esito');
+    if(!t.trim() || !el) return;
+    const r = await API.post('/wa/prova-parole-chiave', {testo: t});
+    el.textContent = r.regola ? ('Scatta «' + r.regola + '»' + (r.avvisa ? ' con avviso sul telefono' : '') + ': ' + r.testo)
+                              : 'Nessuna regola scatta per questo messaggio.';
   },
 
   pannelloRispostaAutomatica(){
