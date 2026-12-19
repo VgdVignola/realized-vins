@@ -14,7 +14,7 @@ QUI = os.path.dirname(os.path.abspath(__file__))
 ASSET = os.path.join(QUI, 'corner-asset')
 CHROME = __import__('piattaforma').CHROME
 BLU, GIA = '#002D72', '#F7EA48'
-TC = dict(nome='Arch. Vincenzo Vignola', ruolo='Tecnico Commerciale · Area ', tel='[cellulare]',
+TC = dict(nome='Arch. Vincenzo Vignola', ruolo='Tecnico Commerciale · Area ', tel='377 961 0657',
           mail='vgdvignola@gmail.com', sede='Via Santa Lucia 93-95 · 80132 Napoli')
 
 RUOLI = [('proprietario', 'Proprietario'), ('inquilino', 'Inquilino'), ('amministratore', 'Amministratore'),
@@ -148,7 +148,7 @@ def html_scheda(s=None, foto=None):
         rtc=riga(('Ricevuta da', 'ricevutaDa', 2), ('Zona', 'zona', 1), ('Prossimo passo e data', 'prossimo', 3)),
         pri=''.join('<span>%s%s</span>' % (box(pr == k), k) for k in 'ABC'), vins=box(not vuota), alb=box(s.get('suAlbert')),
         rit=_img('ritratto-vignola.png'), tcn=TC['nome'], tcr=TC['ruolo'], tel=TC['tel'], mail=TC['mail'], sede=TC['sede'],
-        qr=_qr('https://wa.me/39[cellulare]'))
+        qr=_qr('https://wa.me/393779610657?text=' + __import__('urllib.parse').parse.quote('Ciao, vorrei avere maggiori informazioni riguardo Realized S.r.l. (K)')))   # v2.45.1: QR verso il numero di lavoro
     retro = html_retro(s)
     p2 = ''
     if foto:
