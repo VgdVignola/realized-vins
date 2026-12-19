@@ -8905,8 +8905,24 @@ QR_TESTI_PA = [
     "Servono poi l’elenco delle utenze e le ultime fatture: le spiego io come recuperarle.\n\n"
     "Sito: https://www.realizedpa.it\n\n_Per non ricevere altri messaggi risponda NO._",
 ]
+# v2.45.1 — Vincenzo 19/12/2026: «il qr deve essere verso 3779610657»: numero di lavoro dei QR e della scheda contatto
+QR_NUMERO_BASE = '393779610657'
+
+
+def qr_numero(reg=None):
+    reg = reg if reg is not None else leggi_json(QR_FILE, {})
+    n = re.sub(r'\D', '', reg.get('numeroQR') or '') or QR_NUMERO_BASE
+    return '39' + n if len(n) == 10 else n
+
+
+def qr_link(codice='', reg=None):
+    """Link wa.me del QR da stampare: apre la chat con il numero di lavoro e la frase già scritta (con il codice del supporto)."""
+    frase = QR_FRASE + (' (%s)' % codice.upper() if codice else '')
+    return 'https://wa.me/%s?text=%s' % (qr_numero(reg), urllib.parse.quote(frase))
+
+
 QR_VCARD_BASE = {'nome': 'Arch. Vincenzo Vignola', 'ruolo': 'Referente Realized PA', 'org': 'Realized S.r.l. · Realized PA',
-                 'telefono': '', 'email': 'vgdvignola@gmail.com', 'url': 'https://www.realizedpa.it'}
+                 'telefono': '', 'email': 'vgdvignola@gmail.com', 'url': 'https://www.realizedpa.it'}   # telefono vuoto = numero dei QR
 
 
 def qr_presentazioni_base(reg=None):
@@ -8932,9 +8948,9 @@ def qr_presentazione_per(codice, reg=None):
 
 
 def vcard_da(v):
-    """vCard dai campi della presentazione. Telefono: quello scritto lì, se no il profilo, se no il numero WhatsApp collegato."""
+    """vCard dai campi della presentazione. Telefono: quello scritto lì, se no il numero dei QR (377 961 0657)."""
     v = dict(QR_VCARD_BASE, **{k: x for k, x in (v or {}).items() if x})
-    tel = re.sub(r'\D', '', v.get('telefono') or '') or _mio_numero()
+    tel = re.sub(r'\D', '', v.get('telefono') or '') or qr_numero() or _mio_numero()
     if not tel:
         try:
             tel = re.sub(r'\D', '', (wa_stato() or {}).get('numero') or '')
@@ -9430,6 +9446,7 @@ def qr_stato():
             'contatti': len(reg.get('numeri') or {}), 'ultime': (reg.get('scansioni') or [])[-20:],
             'testi': reg.get('testi') if len(reg.get('testi') or []) == 3 else QR_TESTI, 'testiBase': QR_TESTI,
             'presentazioni': qr_presentazioni(reg), 'telefonoProfilo': bool(_mio_numero()),
+            'numeroQR': qr_numero(reg), 'linkQR': {c: qr_link(c, reg) for c in QR_SUPPORTI},
             'schede': {k0: v[0] for k0, v in QR_SCHEDE.items()}, 'scelte': scelte, 'si': si}
 
 
@@ -15405,6 +15422,14 @@ class Gestore(SimpleHTTPRequestHandler):
             self.wfile.write(corpo)
             return
 
+        if p.path == '/api/qr-whatsapp/qr.svg':                # v2.45.1: QR da stampare verso il numero di lavoro
+            corpo = qr_svg(qr_link(re.sub(r'[^A-Za-z0-9]', '', uno('codice') or '')[:3]))
+            self.send_response(200)
+            self.send_header('Content-Type', 'image/svg+xml')
+            self.send_header('Content-Length', str(len(corpo)))
+            self.end_headers()
+            self.wfile.write(corpo)
+            return
         if p.path in ('/api/contatto-ea/vcf', '/api/contatto-ea/qr'):
             r = contatto_ea_dati(uno('tipo'), uno('id'), uno('nome'))
             if r.get('errore'):
@@ -17056,6 +17081,11 @@ class Gestore(SimpleHTTPRequestHandler):
                 reg['presentazioni'] = d['presentazioni']
             if d.get('presentazioniBase'):
                 reg.pop('presentazioni', None)
+            if 'numeroQR' in d:                                   # v2.45.1
+                n = re.sub(r'\D', '', str(d.get('numeroQR') or ''))
+                if n and len(n) < 9:
+                    return self.invia({'errore': 'Numero dei QR non valido'}, 400)
+                reg['numeroQR'] = n
             scrivi_json(QR_FILE, reg)
             return self.invia({'ok': True, 'attivo': reg.get('attivo', True)})
         if p.path == '/api/attivita/rivedi':
