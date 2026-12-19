@@ -358,7 +358,8 @@ const Comunicazioni = {
             <a href="#" title="Modifica nome e numero" onclick="Comunicazioni.modificaWa('${U.esc(w.linea)}');return false">✎</a>
             ${w.numeroDiverso ? '<b class="rosso"> · ⚠ hai collegato un numero diverso: scollegalo dal telefono e inquadra il QR con il numero giusto</b>' : ''}</small>
           <small>ultimo messaggio ${this.fa(w.ultimoMessaggio)} · stato verificato ${this.fa(w.ultimoControllo)}
-          ${w.errore && w.attivo ? ' · ' + U.esc(w.errore) : ''}</small></div>
+          ${w.errore && w.attivo ? ' · ' + U.esc(w.errore) : ''}</small>
+          ${w.attivo && !w.processoAttivo && w.motivo ? `<small class="rosso"><b>Perché è spento:</b> ${U.esc(w.motivo)}</small>` : ''}</div>
         <label class="interruttore"><input type="checkbox" ${w.attivo ? 'checked' : ''}
           onchange="Comunicazioni.attivaCanale('wa','${U.esc(w.linea)}',this.checked)"> Aggiornamenti</label>
         <button class="bt piccolo" title="Rimuovi il numero" onclick="Comunicazioni.eliminaCanale('wa','${U.esc(w.linea)}')">🗑</button>
@@ -581,6 +582,7 @@ const Comunicazioni = {
         sempre una tua azione esplicita, mai automatica.</p>
 
       ${this.pannelloWa()}
+      ${this.pannelloListe()}
       ${this.pannelloRispostaAutomatica()}
       ${this.pannelloParoleChiave()}
       ${this.pannelloFuoriOrario()}
@@ -645,6 +647,7 @@ const Comunicazioni = {
       this.autoFerie = Object.assign({attiva:false, dal:'', al:'', testo:''}, w.ferie || {});
       this.autoBarz = Object.assign({attiva:false, intervalloMinuti:2, frasi:[], archivio:0}, w.barzellette || {});
       this.autoParole = Object.assign({attiva:false, regole:[]}, w.paroleChiave || {});
+      this.autoListe = Object.assign({leggiSolo:false, rispondiSolo:false, etichette:['Realized'], numeri:[]}, w.liste || {});
     } catch(e){
       this.autoRisposta = {attiva:false, testo:'', soloPrimoMessaggio:true};
       this.autoPromemoria = {attiva:false, template:'', regole:[]};
@@ -652,6 +655,7 @@ const Comunicazioni = {
       this.autoFerie = {attiva:false, dal:'', al:'', testo:''};
       this.autoBarz = {attiva:false, intervalloMinuti:2, frasi:[], archivio:0};
       this.autoParole = {attiva:false, regole:[]};
+      this.autoListe = {leggiSolo:false, rispondiSolo:false, etichette:['Realized'], numeri:[]};
     }
   },
 
@@ -848,6 +852,58 @@ const Comunicazioni = {
       await this.caricaConfigAuto(); return false; }
     const ok = await this.salvaSezione('barzellette', {frasi}, 'com-pannello-barz', this.pannelloBarzellette);
     if(ok) this.autoBarz.frasi = frasi;
+    return ok;
+  },
+
+  /* v2.44.0 — il numero è anche privato: leggere e rispondere solo alle liste scelte.
+     Le liste sono le etichette di WhatsApp Business (es. «Realized»), più i numeri scritti a mano. */
+  pannelloListe(){
+    const a = this.autoListe || {etichette:[], numeri:[]};
+    setTimeout(() => this.caricaEtichette(), 0);
+    return `
+      <div class="box blu" id="com-pannello-liste">
+        <div class="tit">Liste: chi legge e a chi risponde VinS</div>
+        <p style="margin-bottom:10px">Il numero è anche privato. Con <b>Leggi solo le liste</b> acceso, in VinS entrano
+          solo le chat con le etichette scelte qui sotto (dall'app WhatsApp Business) o con i numeri dell'elenco: le altre
+          non vengono nemmeno salvate. Chi scrive la frase del QR stampato entra comunque.</p>
+        <label class="interruttore" style="margin-bottom:6px"><input type="checkbox" ${a.leggiSolo ? 'checked' : ''}
+          onchange="Comunicazioni.listeCampo('leggiSolo', this.checked)"><span>Leggi solo le liste</span></label>
+        <label class="interruttore" style="margin-bottom:10px"><input type="checkbox" ${a.rispondiSolo ? 'checked' : ''}
+          onchange="Comunicazioni.listeCampo('rispondiSolo', this.checked)"><span>Risposte automatiche solo alle liste</span></label>
+        <label style="font-size:12.5px;display:block">Etichette (separate da virgola)</label>
+        <input value="${U.esc((a.etichette || []).join(', '))}" style="width:100%"
+          onchange="Comunicazioni.listeCampo('etichette', this.value.split(',').map(x => x.trim()).filter(Boolean))">
+        <div id="com-liste-etichette" class="cap-nota" style="margin-top:6px">Carico le etichette viste dal telefono…</div>
+        <label style="font-size:12.5px;display:block;margin-top:10px">Numeri in più, uno per riga (anche senza +39)</label>
+        <textarea style="width:100%;min-height:55px;font-size:13.5px;padding:8px 10px;border-radius:8px"
+          onchange="Comunicazioni.listeCampo('numeri', this.value.split(/\\n/).map(x => x.trim()).filter(Boolean))">${U.esc((a.numeri || []).join('\n'))}</textarea>
+      </div>`;
+  },
+
+  async caricaEtichette(){
+    const el = document.getElementById('com-liste-etichette'); if(!el) return;
+    let d; try { d = await API.get('/whatsapp/etichette'); } catch(e){ d = {etichette:[]}; }
+    const scelte = new Set(((this.autoListe || {}).etichette || []).map(x => x.toLowerCase()));
+    el.innerHTML = (d.etichette || []).length
+      ? 'Etichette sul telefono: ' + d.etichette.map(e => `<b style="${scelte.has(e.nome.toLowerCase()) ? '' : 'font-weight:normal'}">${U.esc(e.nome)}</b> (${e.chat} chat)`).join(' · ')
+        + ` · <a href="#" onclick="Comunicazioni.rileggiEtichette();return false">rileggi dal telefono</a>`
+      : `Nessuna etichetta ricevuta ancora dal telefono. <a href="#" onclick="Comunicazioni.rileggiEtichette();return false">Chiedile ora</a>
+         (serve il numero collegato). Finché non arrivano, con «Leggi solo le liste» acceso entrano solo i numeri dell'elenco.`;
+  },
+
+  async rileggiEtichette(){
+    const r = await API.post('/whatsapp/etichette/aggiorna', {});
+    if(r.errore) return avviso(r.errore, 'err');
+    avviso('Etichette richieste al telefono: tra qualche secondo compaiono qui', 'ok');
+    setTimeout(() => this.caricaEtichette(), 6000);
+  },
+
+  async listeCampo(campo, valore){
+    if(campo === 'leggiSolo' && valore && !confirm('Da adesso VinS salva solo le chat delle liste scelte. Le altre chat del numero restano solo sul telefono. Confermi?'))
+      { const el = document.getElementById('com-pannello-liste'); if(el) el.outerHTML = this.pannelloListe(); return; }
+    this.autoListe[campo] = valore;
+    const ok = await this.salvaSezione('liste', {[campo]: valore}, 'com-pannello-liste', this.pannelloListe);
+    if(ok && campo === 'etichette') this.caricaEtichette();
     return ok;
   },
 

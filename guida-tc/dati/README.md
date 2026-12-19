@@ -257,8 +257,11 @@ File e cartelle principali:
 - verifica-acquisto.json
 - verifica-acquisto.json.lock
 - vgdv-stato.json
+- wa_ammessi_qr_<linea>.json (v2.44.0: numeri entrati con la frase del QR, ammessi anche fuori dalle liste)
 - wa_bridge.log
 - wa_bridge.pid
+- wa_etichette_<linea>.json (v2.44.0: etichette di WhatsApp Business e chat associate)
+- wa_filtro.json (v2.44.0: liste da leggere, scritto da server.py e letto dal ponte)
 - wa_in.jsonl
 - wa_inviati_vins.json
 - wa_offset.json

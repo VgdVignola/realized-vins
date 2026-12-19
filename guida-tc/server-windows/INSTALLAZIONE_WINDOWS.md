@@ -13,7 +13,7 @@ Regole per Claude: [`guida-tc/server-windows/CLAUDE.md`](guida-tc/server-windows
 | **Codice** (9903 dashboard, 9904 libreria, 9905 radar, script) | ~7 MB | questo repository | `installa_server.sh` lo clona; poi si aggiorna da solo ogni 10 minuti dal ramo `main` |
 | **Dati di VinS** (`guida-tc/dati`: Comuni, agenda, contatti, pipeline, analisi) | ~2,5 GB | solo sul Mac | `copia-dal-mac.sh` dal Mac via Tailscale |
 | **Chiavi API** (`guida-tc/dati/config.json`) | — | solo sul Mac | con la copia dal Mac — **mai su GitHub** |
-| **Sessione WhatsApp** | ~30 MB | solo sul Mac | con la copia dal Mac (può servire rifare il QR) |
+| **Sessione WhatsApp** | ~30 MB | solo sul Mac | con la copia dal Mac (può servire rifare il QR). Prima, una volta: `bash server-windows/attiva_whatsapp.sh` (Node.js e librerie del ponte, v2.44.0) |
 | **Fonti ufficiali, studi, storico, recap** | ~1,3 GB | iCloud `Realized` | archivi ZIP in Google Drive (vgdvignola) › `Realized` |
 | **Libreria atti** | ~1,7 GB | iCloud `Realized/libreria-atti` | ZIP in Drive › `C:\Realized\library` |
 | **Cartella `comuni`** (schede, energia, contatti per Comune) | ~12,4 GB, 176.000 file | iCloud `Realized/comuni` | si **rigenera sul server** con l'aggiornamento mensile, oppure iCloud per Windows in background |
