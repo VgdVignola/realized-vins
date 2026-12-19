@@ -17769,7 +17769,8 @@ WA_FILTRO_F = os.path.join(DATI, 'wa_filtro.json')
 def _wa_liste_config():
     """v2.44.0 — il numero è anche privato: leggere e rispondere solo alle liste scelte
     (etichette di WhatsApp Business come «Realized») e ai numeri scritti a mano."""
-    d = {'leggiSolo': False, 'rispondiSolo': False, 'etichette': ['Realized'], 'numeri': []}
+    # v2.44.1: Vincenzo 19/12/2026 «dobbiamo collegare solo alla lista Realized»: acceso di base
+    d = {'leggiSolo': True, 'rispondiSolo': True, 'etichette': ['Realized'], 'numeri': []}
     d.update((config().get('whatsapp') or {}).get('liste') or {})
     return d
 

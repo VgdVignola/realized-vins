@@ -647,7 +647,7 @@ const Comunicazioni = {
       this.autoFerie = Object.assign({attiva:false, dal:'', al:'', testo:''}, w.ferie || {});
       this.autoBarz = Object.assign({attiva:false, intervalloMinuti:2, frasi:[], archivio:0}, w.barzellette || {});
       this.autoParole = Object.assign({attiva:false, regole:[]}, w.paroleChiave || {});
-      this.autoListe = Object.assign({leggiSolo:false, rispondiSolo:false, etichette:['Realized'], numeri:[]}, w.liste || {});
+      this.autoListe = Object.assign({leggiSolo:true, rispondiSolo:true, etichette:['Realized'], numeri:[]}, w.liste || {});
     } catch(e){
       this.autoRisposta = {attiva:false, testo:'', soloPrimoMessaggio:true};
       this.autoPromemoria = {attiva:false, template:'', regole:[]};
@@ -655,7 +655,7 @@ const Comunicazioni = {
       this.autoFerie = {attiva:false, dal:'', al:'', testo:''};
       this.autoBarz = {attiva:false, intervalloMinuti:2, frasi:[], archivio:0};
       this.autoParole = {attiva:false, regole:[]};
-      this.autoListe = {leggiSolo:false, rispondiSolo:false, etichette:['Realized'], numeri:[]};
+      this.autoListe = {leggiSolo:true, rispondiSolo:true, etichette:['Realized'], numeri:[]};
     }
   },
 
