@@ -9648,12 +9648,21 @@ def qr_stato():
             for s0 in x.get('schede') or []:
                 scelte[s0] = scelte.get(s0, 0) + 1
     si = sum(1 for v in (reg.get('menu') or {}).values() if v.get('si') and not v.get('prova'))
+    # v2.46.1: conteggi della sequenza Realized PA (i clic sui link del Drive non si possono contare: Drive non li dice)
+    mseq = [v for v in (reg.get('menu') or {}).values() if v.get('sequenza') and not v.get('prova')]
+    rubrica = 0
+    try:
+        with open(GOOGLE_CREATI, encoding='utf-8') as f:
+            rubrica = sum(1 for r in f if r.strip() and not json.loads(r).get('prova'))
+    except (OSError, ValueError):
+        pass
+    seq_conti = {'inviate': len(mseq), 'dati': sum(1 for v in mseq if v.get('registrato')), 'rubrica': rubrica}
     return {'attivo': reg.get('attivo', True), 'frase': QR_FRASE, 'supporti': QR_SUPPORTI, 'perSupporto': per,
             'contatti': len(reg.get('numeri') or {}), 'ultime': (reg.get('scansioni') or [])[-20:],
             'testi': reg.get('testi') if len(reg.get('testi') or []) == 3 else QR_TESTI, 'testiBase': QR_TESTI,
             'presentazioni': qr_presentazioni(reg), 'telefonoProfilo': bool(_mio_numero()),
             'numeroQR': qr_numero(reg), 'linkQR': {c: qr_link(c, reg) for c in QR_SUPPORTI},
-            'sequenza': qr_sequenza(reg), 'sequenzaBase': QR_SEQUENZA_BASE,
+            'sequenza': qr_sequenza(reg), 'sequenzaBase': QR_SEQUENZA_BASE, 'seqConti': seq_conti,
             'schede': {k0: v[0] for k0, v in QR_SCHEDE.items()}, 'scelte': scelte, 'si': si}
 
 
