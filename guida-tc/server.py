@@ -8865,8 +8865,9 @@ QR_FRASE = 'Ciao, vorrei avere maggiori informazioni riguardo Realized S.r.l.'
 #   («… riguardo edilizi realized (B)»): prima la regola cercava solo la vecchia, quindi chi inquadrava un QR nuovo non riceveva risposta
 QR_FRASE_VECCHIA = 'maggiori informazioni riguardo edilizi realized'
 QR_RX = re.compile(r'maggiori informazioni riguardo (?:edilizi\s*realized|realized(?:\s*s\.?\s*r\.?\s*l\.?)?)(?:\s*\((\w{1,3})\))?', re.I)
-QR_SUPPORTI = {'B': 'Badge', 'S1': 'Scheda servizi', 'F1': 'Scheda finanziamenti', 'R1': 'Scheda restauri', 'C': 'Cartellina A3',
-               'K': 'Corner', 'L': 'Locandina', 'V': 'Biglietto da visita', 'T': 'Scheda sul telefono (Wallet)', 'G': 'Guida dal preventivo al cantiere'}
+# v2.46.2 — Vincenzo 19/12/2026: il progetto è solo Realized PA; tolti i codici dei materiali dell'edilizia (S1, F1, R1, C, K, L, T, G).
+# Un vecchio QR con quei codici riceve comunque la presentazione predefinita (Realized PA).
+QR_SUPPORTI = {'B': 'Badge', 'V': 'Biglietto da visita'}
 QR_FILE = os.path.join(DATI, 'qr-whatsapp.json')       # registro: numeri già accolti, interruttore, statistiche
 QR_TESTI = [
     "Buongiorno e grazie per averci scritto! 👋\n\n*Realized S.r.l.* è l’impresa leader in Europa nei lavori edili su doppia fune di sicurezza: "
@@ -8898,7 +8899,7 @@ QR_TESTI_PA = [
     "- 📊 monitoraggio dei consumi e *Bill Audit* ogni sei mesi\n"
     "- 🔌 assistenza tecnica: allacci, variazioni di potenza, volture, reclami\n"
     "- ⚖️ scelta del fornitore nel rispetto delle soglie e delle procedure\n"
-    "- 🤝 un unico referente, senza costi per l’Ente: il compenso è riconosciuto dal fornitore scelto",
+    "- 🤝 un consulente dedicato, senza costi diretti per l’Ente nei primi 12 mesi",
     "Sono l’*Arch. Vincenzo Vignola*, referente Realized PA. Seguo personalmente l’Ente dalla prima analisi delle forniture "
     "ai report periodici.\n\nLe mando qui sotto la mia *scheda contatto*: tocchi «Aggiungi» e mi salvi in rubrica.",
     "Per una *valutazione gratuita* delle forniture mi scriva:\n\n"
@@ -9035,7 +9036,7 @@ def qr_risposta(m, cli, clienti):
     num = m.get('numero') or ''
     k = re.sub(r'\D', '', num)[-10:]
     cod = (x.group(1) or '').upper()
-    supporto = QR_SUPPORTI.get(cod, 'QR WhatsApp')
+    supporto = QR_SUPPORTI.get(cod) or ('QR WhatsApp (codice %s)' % cod if cod else 'QR WhatsApp')
     reg.setdefault('scansioni', []).append({'il': time.strftime('%Y-%m-%dT%H:%M:%S'), 'numero': k, 'codice': cod, 'supporto': supporto,
                                             'cliente': (cli or {}).get('id', '')})
     # v3.60.6 (decisione di Vincenzo 22/10): risposta completa SEMPRE a chi scrive dal QR, anche se è già cliente;
@@ -9415,6 +9416,14 @@ def qr_registra_realized(num, linea, dati, seq, prova=False):
         parti = (dati.get('nome') or '').split()
         rif = {'nome': parti[0] if parti else '', 'cognome': ' '.join(parti[1:]), 'ente': dati.get('studio') or '', 'ruolo': dati.get('ruolo') or ''}
     k = re.sub(r'\D', '', num)
+    if not _google_cfg().get('attivo'):                  # v2.46.2: rubrica Google sospesa (Vincenzo 19/12)
+        print('[qr] registrazione Realized:', '; '.join(esiti), flush=True)
+        try:
+            _avviso_tg('📇 Dal QR%s: %s %s · %s · %s\n%s' % (' (prova)' if prova else '', rif.get('nome', ''), rif.get('cognome', ''),
+                       rif.get('ente') or '—', rif.get('ruolo') or '—', '\n'.join(esiti) or 'dati salvati nella scheda cliente'))
+        except Exception:
+            pass
+        return
     g = google_crea_contatto({'nome': rif.get('nome'), 'cognome': rif.get('cognome'), 'ente': rif.get('ente'), 'ruolo': rif.get('ruolo'),
                               'telefono': '+' + k if len(k) > 10 else '+39' + k, 'mail': next((x for x in dati.get('mail') or [] if x), ''),
                               'nota': ('PROVA — si può cancellare. ' if prova else '') + 'Arrivato dal QR WhatsApp il %s' % time.strftime('%d/%m/%Y')},
