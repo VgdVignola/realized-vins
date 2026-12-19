@@ -8860,7 +8860,10 @@ def _piano_poller():
 
 # --- v3.57.0 (21/10/2026): QR «scrivimi su WhatsApp» → risposta automatica (Realized S.r.l. + Vincenzo + scheda contatto)
 QR_FRASE = 'Ciao, vorrei avere maggiori informazioni riguardo Realized S.r.l.'
-QR_RX = re.compile(r'maggiori informazioni riguardo edilizi\s*realized(?:\s*\((\w{1,3})\))?', re.I)
+# v2.44.3 (19/12/2026): riconosce sia la frase attuale («… riguardo Realized S.r.l. (V)») sia quella dei QR già stampati
+#   («… riguardo edilizi realized (B)»): prima la regola cercava solo la vecchia, quindi chi inquadrava un QR nuovo non riceveva risposta
+QR_FRASE_VECCHIA = 'maggiori informazioni riguardo edilizi realized'
+QR_RX = re.compile(r'maggiori informazioni riguardo (?:edilizi\s*realized|realized(?:\s*s\.?\s*r\.?\s*l\.?)?)(?:\s*\((\w{1,3})\))?', re.I)
 QR_SUPPORTI = {'B': 'Badge', 'S1': 'Scheda servizi', 'F1': 'Scheda finanziamenti', 'R1': 'Scheda restauri', 'C': 'Cartellina A3',
                'K': 'Corner', 'L': 'Locandina', 'V': 'Biglietto da visita', 'T': 'Scheda sul telefono (Wallet)', 'G': 'Guida dal preventivo al cantiere'}
 QR_FILE = os.path.join(DATI, 'qr-whatsapp.json')       # registro: numeri già accolti, interruttore, statistiche
@@ -17778,7 +17781,7 @@ def wa_scrivi_filtro():
     """dati/wa_filtro.json: lo legge il ponte Node ogni pochi secondi, prima di scrivere un messaggio su disco."""
     c = _wa_liste_config()
     nuovo = {'leggi': {'attivo': bool(c.get('leggiSolo')), 'etichette': c.get('etichette') or [],
-                       'numeri': c.get('numeri') or [], 'frasiSempre': [QR_FRASE]}}
+                       'numeri': c.get('numeri') or [], 'frasiSempre': [QR_FRASE, QR_FRASE_VECCHIA]}}
     if leggi_json(WA_FILTRO_F, None) != nuovo:              # v2.44.2: si riscrive solo se cambia (lo si controlla a ogni giro)
         scrivi_json(WA_FILTRO_F, nuovo)
 
