@@ -8924,6 +8924,20 @@ QR_SEQUENZA_BASE = {
                   'Sito: https://www.realizedpa.it\n_Per non ricevere altri messaggi risponda NO._'),
     'grazie': 'Grazie {nome}, l’ho registrata tra i miei contatti! 🙏 La ricontatto a breve.\n— Arch. Vincenzo Vignola · Realized PA',
     'etichetta': 'Realized',
+    # v2.46.3 — Vincenzo 19/12/2026: messaggio a chi riscrive dal QR (entro 24 ore) modificabile, con le istruzioni;
+    # parole chiave (comandi) che mandano schede, singola scheda, scheda contatto. Comandi SPENTI finché non li accende.
+    'ritorno': ('Bentornato/a! 👋 Le rispondo a breve personalmente.\n{comandi}\n— Arch. Vincenzo Vignola · Realized PA'),
+    'comandiAttivi': False,
+    'comandi': [
+        {'parole': ['schede', 'pdf', 'materiale', 'informazioni', 'info'], 'cosa': 'schede', 'testo': '',
+         'aiuto': '*SCHEDE* per ricevere le schede Realized PA'},
+        {'parole': ['scheda 1', 'scheda 2', 'scheda 3', 'scheda 4'], 'cosa': 'scheda', 'testo': '',
+         'aiuto': '*SCHEDA 1* … *SCHEDA 4* per una sola scheda'},
+        {'parole': ['contatto', 'vcard', 'biglietto'], 'cosa': 'vcard', 'testo': '',
+         'aiuto': '*CONTATTO* per la mia scheda contatto'},
+        {'parole': ['sito'], 'cosa': 'testo', 'testo': 'Il nostro sito: https://www.realizedpa.it',
+         'aiuto': '*SITO* per il sito di Realized PA'},
+    ],
 }
 
 
@@ -8932,6 +8946,69 @@ def qr_sequenza(reg=None):
     d = dict(QR_SEQUENZA_BASE)
     d.update({k: v for k, v in (reg.get('sequenza') or {}).items() if k in QR_SEQUENZA_BASE})
     return d
+
+
+def qr_testo_comandi(seq):
+    """elenco delle istruzioni da mettere al posto di {comandi} (vuoto se i comandi sono spenti)"""
+    if not seq.get('comandiAttivi'):
+        return ''
+    righe = ['• ' + c['aiuto'] for c in seq.get('comandi') or [] if c.get('aiuto') and c.get('parole')]
+    return ('\nIntanto può scrivermi:\n' + '\n'.join(righe) + '\n') if righe else ''
+
+
+def qr_testo_ritorno(seq):
+    t = (seq.get('ritorno') or QR_SEQUENZA_BASE['ritorno']).replace('{comandi}', qr_testo_comandi(seq))
+    return re.sub(r'\n{3,}', '\n\n', t).strip()
+
+
+def qr_comandi(m, cli=None):
+    """v2.46.3 — chi ha già scritto dal QR (entro 90 giorni) manda una parola chiave: «SCHEDE», «SCHEDA 2», «CONTATTO», «SITO».
+    Solo messaggi brevi (≤ 30 caratteri) che sono ESATTAMENTE una delle parole: il resto lo legge Vincenzo."""
+    testo = re.sub(r'[\s.!?]+$', '', (m.get('testo') or '').strip()).lower()
+    testo = re.sub(r'\s+', ' ', testo)
+    if not testo or len(testo) > 30 or not _qr_recente(m):
+        return False
+    reg = leggi_json(QR_FILE, {})
+    seq = qr_sequenza(reg)
+    if not seq.get('comandiAttivi') or reg.get('attivo') is False:
+        return False
+    k = re.sub(r'\D', '', m.get('numero') or '')[-10:]
+    mn = (reg.get('menu') or {}).get(k) or (reg.get('numeri') or {}).get(k)
+    prova = k == re.sub(r'\D', '', CAMP_TEST)[-10:]
+    if not mn and not prova:
+        return False
+    try:
+        if not prova and (datetime.datetime.now() - datetime.datetime.fromisoformat(mn.get('ultima') or mn.get('il'))).days >= 90:
+            return False
+    except Exception:
+        return False
+    cmd = next((c for c in seq.get('comandi') or [] if testo in [str(p).strip().lower() for p in c.get('parole') or []]), None)
+    if not cmd:
+        return False
+    num, linea = m.get('numero') or '', m.get('linea')
+    cosa = cmd.get('cosa') or 'testo'
+    if cosa == 'schede':
+        wa_invia_auto(num, cmd.get('testo') or qr_testo_schede(seq), linea)
+    elif cosa == 'scheda':
+        n = re.search(r'(\d+)', testo)
+        sc = (seq.get('schede') or [])
+        x = sc[int(n.group(1)) - 1] if n and 0 < int(n.group(1)) <= len(sc) else None
+        wa_invia_auto(num, ('*%s*\n%s' % (x.get('titolo', ''), x.get('link', ''))) if x and x.get('link')
+                      else 'Questa scheda non c’è: scriva *SCHEDE* per riceverle tutte.', linea)
+    elif cosa == 'vcard':
+        pres = qr_presentazione_per('', reg)
+        vc, vc_nome = vcard_da(pres.get('vcard'))
+        wa_invia_auto(num, '', linea, {'vcard': vc, 'nome': vc_nome})
+    else:
+        if not (cmd.get('testo') or '').strip():
+            return False
+        wa_invia_auto(num, cmd['testo'], linea)
+    if not prova:
+        try:
+            _qr_nota(k, '📲 Ha scritto «%s» dopo il QR: risposta automatica (%s)' % (testo, cosa))
+        except Exception as e:
+            print('[qr] nota comando:', e, flush=True)
+    return True
 
 
 def qr_testo_schede(seq):
@@ -9056,7 +9133,7 @@ def qr_risposta(m, cli, clienti):
       # v2.46.0: tutti gli invii passano da wa_invia_auto (coda, limiti, «sta scrivendo…» 5-15 s)
       try:
         if gia:
-            wa_invia_auto(num, 'Ciao di nuovo! 👋 Le rispondo a breve.\n— Arch. Vincenzo Vignola · Realized S.r.l.', linea)
+            wa_invia_auto(num, qr_testo_ritorno(seq), linea)   # v2.46.3: testo modificabile, con le istruzioni
         elif cli:
             sal = titoli.come_rivolgersi(cli)              # v3.67.0
             wa_invia_auto(num, 'Buongiorno%s, grazie per il messaggio! Le rispondo a breve personalmente.\n— Arch. Vincenzo Vignola · Realized S.r.l.'
@@ -9480,7 +9557,24 @@ def _qr_valida_sequenza(v):
         for x in schede:
             if not isinstance(x, dict) or (x.get('link') and not str(x['link']).startswith('https://')):
                 return 'Ogni scheda vuole un link che inizia con https://'
-    for k0 in ('introSchede', 'richiesta', 'grazie', 'etichetta'):
+    cm = v.get('comandi')
+    if cm is not None:
+        if not isinstance(cm, list) or len(cm) > 20:
+            return 'Al massimo 20 parole chiave'
+        viste = {}
+        for c in cm:
+            if not isinstance(c, dict) or c.get('cosa') not in ('schede', 'scheda', 'vcard', 'testo'):
+                return 'Parola chiave non valida'
+            if c['cosa'] == 'testo' and c.get('parole') and not str(c.get('testo') or '').strip():
+                return 'La parola «%s» non ha il testo da mandare' % ', '.join(c.get('parole') or [])
+            for p0 in c.get('parole') or []:
+                p0 = str(p0).strip().lower()
+                if len(p0) < 2 or len(p0) > 30:
+                    return 'Parola «%s»: da 2 a 30 caratteri' % p0
+                if p0 in viste:
+                    return 'La parola «%s» è usata due volte' % p0
+                viste[p0] = 1
+    for k0 in ('introSchede', 'richiesta', 'grazie', 'etichetta', 'ritorno'):
         if k0 in v and len(str(v[k0] or '')) > 2000:
             return 'Testo troppo lungo: %s' % k0
     if v.get('attiva') and not str(v.get('richiesta', QR_SEQUENZA_BASE['richiesta']) or '').strip():
@@ -19738,7 +19832,7 @@ def _wa_conferme_da_v1_poller():
                         except Exception as e:
                             print('[wa-specchio]', e)
                         try:
-                            if qr_risposta(m, cli, clienti) or qr_menu(m, cli) or qr_contatto(m, cli):   # v3.57–3.59: QR, menu, contatto
+                            if qr_risposta(m, cli, clienti) or qr_menu(m, cli) or qr_comandi(m, cli) or qr_contatto(m, cli):   # v3.57–3.59: QR, menu, contatto
                                 continue
                         except Exception as e:
                             print('[qr]', e, flush=True)
@@ -23442,7 +23536,7 @@ def _sincronizza_whatsapp():
             ricevuti += 1
             if m.get('storico') and _qr_recente(m):         # v3.60.5: QR arrivato mentre il ponte si ricollegava (< 2 ore): si risponde
                 try:
-                    qr_risposta(dict(m, linea=m.get('linea')), cliente, clienti) or qr_menu(m, cliente) or qr_contatto(m, cliente)
+                    qr_risposta(dict(m, linea=m.get('linea')), cliente, clienti) or qr_menu(m, cliente) or qr_comandi(m, cliente) or qr_contatto(m, cliente)
                 except Exception as e:
                     print('[qr] storico:', e, flush=True)
             if m.get('storico'):                           # v3.5.0: recuperato al collegamento: solo archivio,
@@ -23450,7 +23544,7 @@ def _sincronizza_whatsapp():
                 conv['messaggi'].sort(key=lambda x: x.get('quando') or '')
                 continue
             try:
-                if qr_risposta(dict(m, linea=m.get('linea')), cliente, clienti) or qr_menu(m, cliente) or qr_contatto(m, cliente):     # v3.57–3.59
+                if qr_risposta(dict(m, linea=m.get('linea')), cliente, clienti) or qr_menu(m, cliente) or qr_comandi(m, cliente) or qr_contatto(m, cliente):     # v3.57–3.59
                     continue
             except Exception as e:
                 print('[qr]', e, flush=True)
