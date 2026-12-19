@@ -22945,6 +22945,21 @@ def sync_whatsapp_giro():
             ', '.join(scollegati), ' (letti %d messaggi già arrivati)' % r.get('nuovi', 0) if r.get('nuovi') else ''))
     return r
 
+def _custode_ponte():
+    """v2.44.4 — ogni 5 minuti: filtro delle liste aggiornato (anche a ponte spento) e ponte riacceso
+    per i numeri con «Aggiornamenti» acceso. Prima, dopo ogni riavvio della 9903 (aggiornamento da GitHub)
+    il ponte restava spento finché non si premeva «Avvia». Solo sul server Linux, non sul Mac."""
+    try:
+        wa_scrivi_filtro()
+    except Exception as e:
+        print('[wa] filtro liste:', e, flush=True)
+    if not sys.platform.startswith('linux') or wa_bridge_prerequisiti():
+        return
+    for l in leggi_canali()['whatsapp']:
+        if l.get('attivo') and not wa_bridge_processo_attivo(l['id']):
+            r = wa_bridge_avvia(l['id'])
+            print('[wa] ponte %s riacceso: %s' % (l.get('nome') or l['id'], r.get('errore') or 'ok'), flush=True)
+
 def _whatsapp_poller():
     """Sorveglia il file dei messaggi in arrivo e sincronizza appena cambia.
 
@@ -22959,9 +22974,13 @@ def _whatsapp_poller():
     SICUREZZA = 60      # un giro comunque, ogni tanto
     impronta = None
     ultimo_giro = 0.0
+    ultimo_custode = time.time() - 280      # v2.44.4: primo controllo del ponte ~20 s dopo l'avvio del server
     while True:
         time.sleep(CONTROLLO)
         try:
+            if time.time() - ultimo_custode >= 300:
+                ultimo_custode = time.time()
+                _custode_ponte()
             if not (os.path.exists(WA_IN) and wa_bridge_processo_attivo()):
                 continue
             st = os.stat(WA_IN)
