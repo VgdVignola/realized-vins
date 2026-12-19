@@ -13,7 +13,8 @@ const QRWa = {
         <div class="box"><b>${d.contatti}</b> contatti dal QR<br><small>${Object.entries(d.perSupporto).map(([k, n]) => U.esc(k) + ' ' + n).join(' · ') || '—'}</small></div>
         <div class="box"><b>${(d.seqConti || {}).inviate || 0}</b> hanno ricevuto le 4 schede Realized PA<br><small>i clic sui link del Drive non si possono contare</small></div>
         <div class="box"><b>${(d.seqConti || {}).dati || 0}</b> hanno lasciato nome, Ente e ruolo<br><small>salvati nella scheda cliente</small></div></div>
-      <div id="qr-pres"></div>`;
+      <div id="qr-contatti"></div><div id="qr-pres"></div>`;
+    this.disegnaContatti();
     el.insertAdjacentHTML('beforeend', `<h3 style="margin-top:14px">🖨 QR da stampare</h3>
       <p class="cl-origine">Ogni QR apre WhatsApp verso <b>+${U.esc(d.numeroQR || '')}</b> con la frase già scritta e il codice del supporto.
         Numero: <input id="qr-num" value="${U.esc(d.numeroQR || '')}" style="width:150px"> <button class="b piccolo" onclick="QRWa.salvaNumero()">Salva</button></p>
@@ -23,6 +24,32 @@ const QRWa = {
     this.seq = JSON.parse(JSON.stringify(d.sequenza || {schede:[]}));
     el.insertAdjacentHTML('beforeend', '<div id="qr-seq"></div><div id="qr-ritmo"></div><div id="qr-google"></div>');
     this.disegnaPres(); this.disegnaSeq(); this.disegnaRitmo();   // v2.46.2: rubrica Google sospesa (disegnaGoogle non mostrata)
+  },
+  /* v2.47.0 — chi ha scritto dal QR, con Ente, ruolo e i messaggi raccolti */
+  async disegnaContatti(){
+    const el = document.getElementById('qr-contatti'); if(!el) return;
+    let d; try { d = await API.get('/qr-whatsapp/contatti'); } catch(e){ return; }
+    const L = d.contatti || [], dt = x => x ? new Date(x).toLocaleString('it-IT', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}) : '';
+    el.innerHTML = `<h3 style="margin-top:14px">👥 Contatti dal QR (${L.length})</h3>
+      ${L.length ? `<div style="overflow-x:auto"><table class="tab" style="width:100%;font-size:13px;border-collapse:collapse">
+        <tr style="text-align:left;background:#eef2f8"><th>Chi</th><th>Ente · ruolo</th><th>Da</th><th>Messaggi</th><th>Ultimo messaggio</th><th></th></tr>
+        ${L.map(c => `<tr style="border-top:1px solid #dde3ec">
+          <td><b>${U.esc(c.nome || c.numero)}</b><br><small>${U.esc(c.numero)}</small></td>
+          <td>${U.esc(c.ente || '—')}${c.ruolo ? '<br><small>' + U.esc(c.ruolo) + '</small>' : ''}${c.datiLasciati ? '' : '<br><small style="color:#8a4b00">dati non ancora lasciati</small>'}</td>
+          <td><small>${U.esc(c.supporto || '')}<br>${dt(c.primo)}</small></td>
+          <td>${c.ricevuti}${c.daLeggere ? ' <b style="color:#b00020">(' + c.daLeggere + ' nuovi)</b>' : ''}</td>
+          <td><small>${U.esc(c.ultimo || '')}</small><br><small style="color:#555">${dt(c.ultimoIl)}</small></td>
+          <td><button class="b piccolo" onclick="QRWa.chat('${c.chiave}', this)">💬 Chat</button></td></tr>
+          <tr id="qr-chat-${c.chiave}" style="display:none"><td colspan="6"></td></tr>`).join('')}</table></div>`
+        : '<p class="cl-origine">Ancora nessuno ha scritto dal QR (il 377 di prova non conta).</p>'}`;
+  },
+  async chat(k, b){
+    const r = document.getElementById('qr-chat-' + k); if(!r) return;
+    if(r.style.display !== 'none'){ r.style.display = 'none'; return; }
+    const d = await API.get('/qr-whatsapp/chat?numero=' + encodeURIComponent(k));
+    r.firstElementChild.innerHTML = `<div style="max-height:360px;overflow-y:auto;background:#f7f9fc;border-radius:8px;padding:8px">${(d.messaggi || []).map(m =>
+      `<div style="margin:4px 0;${m.da === 'cliente' ? '' : 'text-align:right'}"><span style="display:inline-block;max-width:80%;text-align:left;white-space:pre-wrap;padding:6px 9px;border-radius:8px;background:${m.da === 'cliente' ? '#ffffff' : '#e3f1e3'};border:1px solid #dde3ec;color:#1a1a1a">${U.esc(m.testo || '')}<br><small style="color:#555">${U.esc((m.quando || '').replace('T', ' ').slice(0, 16))}${m.automatico ? ' · automatico' : ''}</small></span></div>`).join('') || 'Nessun messaggio salvato.'}</div>`;
+    r.style.display = '';
   },
   /* v2.46.0 — sequenza dopo il QR: presentazione, link alle schede, scheda contatto, richiesta dati; poi etichetta e rubrica */
   disegnaSeq(){

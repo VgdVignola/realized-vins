@@ -9769,6 +9769,51 @@ def qr_stato():
             'schede': {k0: v[0] for k0, v in QR_SCHEDE.items()}, 'scelte': scelte, 'si': si}
 
 
+def qr_contatti():
+    """v2.47.0 — Vincenzo 19/12/2026: lista di chi ha scritto dal QR, con Ente, ruolo e i messaggi raccolti.
+    Sola lettura: unisce il registro dei QR, le schede cliente e le conversazioni WhatsApp."""
+    reg = leggi_json(QR_FILE, {})
+    k10 = lambda n: re.sub(r'\D', '', n or '')[-10:]
+    prova = k10(CAMP_TEST)
+    codici = {}
+    for sc in reg.get('scansioni') or []:
+        k = sc.get('numero') or ''
+        codici.setdefault(k, sc.get('supporto') or '')
+    clienti = leggi_json(os.path.join(DATI, 'clienti.json'), [])
+    conv = {k10(c.get('contatto')): c for c in _leggi_conversazioni() if c.get('canale') == 'whatsapp'}
+    chiavi = set((reg.get('numeri') or {}).keys()) | set((reg.get('menu') or {}).keys())
+    out = []
+    for k in chiavi:
+        if not k or k == prova:
+            continue
+        n_ = (reg.get('numeri') or {}).get(k) or {}
+        mn = (reg.get('menu') or {}).get(k) or {}
+        c = _trova_cliente_per_telefono('39' + k, clienti) or {}
+        cv = conv.get(k) or {}
+        msg = [x for x in cv.get('messaggi') or [] if not x.get('storico')]
+        dal = [x for x in msg if x.get('da') == 'cliente']
+        out.append({'numero': '+39 ' + k, 'chiave': k, 'nome': c.get('nome') or cv.get('nomeContatto') or '',
+                    'ente': c.get('ente') or c.get('studio') or '', 'ruolo': c.get('ruoloEnte') or c.get('ruolo') or '',
+                    'supporto': n_.get('supporto') or codici.get(k, ''), 'primo': n_.get('il') or mn.get('il') or '',
+                    'ultimoQR': n_.get('ultima') or '', 'datiLasciati': bool(mn.get('registrato') or c.get('ente')),
+                    'clienteId': c.get('id', ''), 'convId': cv.get('id', ''), 'ricevuti': len(dal), 'totale': len(msg),
+                    'ultimo': (dal[-1].get('testo') or '')[:160] if dal else '', 'ultimoIl': (msg[-1].get('quando') or '') if msg else '',
+                    'daLeggere': sum(1 for x in dal if not x.get('letto'))})
+    out.sort(key=lambda x: x['ultimoIl'] or x['primo'], reverse=True)
+    return {'contatti': out}
+
+
+def qr_contatto_chat(k):
+    k = re.sub(r'\D', '', k or '')[-10:]
+    if len(k) < 9:
+        return {'errore': 'Numero non valido'}
+    for c in _leggi_conversazioni():
+        if c.get('canale') == 'whatsapp' and re.sub(r'\D', '', c.get('contatto') or '')[-10:] == k:
+            return {'nome': c.get('nomeContatto') or '', 'messaggi': [{'da': x.get('da'), 'testo': x.get('testo', ''), 'quando': x.get('quando', ''),
+                    'automatico': x.get('automatico', '')} for x in (c.get('messaggi') or [])[-200:]]}
+    return {'messaggi': []}
+
+
 def applica_toni_clienti():
     """A cascata: ogni messaggio ancora da inviare (bozze WA/SMS/mail e promemoria WhatsApp programmati)
     di un cliente con «tono di base» in scheda viene riscritto in quel registro, una volta sola per tono
@@ -16006,6 +16051,10 @@ class Gestore(SimpleHTTPRequestHandler):
             return self.invia(piano_comunicazioni())
         if p.path == '/api/qr-whatsapp':
             return self.invia(qr_stato())
+        if p.path == '/api/qr-whatsapp/contatti':        # v2.47.0: chi ha scritto dal QR
+            return self.invia(qr_contatti())
+        if p.path == '/api/qr-whatsapp/chat':
+            return self.invia(qr_contatto_chat(uno('numero') or ''))
         if p.path == '/api/wa/ritmo':                    # v2.46.0: limiti, invii fatti e coda
             return self.invia(wa_ritmo_stato())
         if p.path == '/api/google-contatti':             # v2.46.0: rubrica Google
