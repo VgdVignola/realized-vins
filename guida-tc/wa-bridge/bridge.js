@@ -384,15 +384,45 @@ http.createServer((req, res) => {
     chiediEtichette().then((r) => res.end(JSON.stringify(r)));
     return;
   }
+  if (req.method === 'POST' && req.url === '/etichetta') {          // v2.46.0: mette un'etichetta (es. «Realized») su una chat
+    let corpo = '';
+    req.on('data', (c) => (corpo += c));
+    req.on('end', async () => {
+      try {
+        const { numero, etichetta } = JSON.parse(corpo || '{}');
+        if (!sock || !stato.connesso) { res.statusCode = 503; res.end(JSON.stringify({ errore: 'Bridge non connesso' })); return; }
+        const nomeE = String(etichetta || '').trim().toLowerCase();
+        const voce = Object.entries(etichette.etichette || {}).find(([, e]) => !e.eliminata && String(e.nome || '').trim().toLowerCase() === nomeE);
+        if (!voce) { res.statusCode = 404; res.end(JSON.stringify({ errore: 'Etichetta «' + etichetta + '» non trovata sul telefono' })); return; }
+        const jid = String(numero || '').includes('@') ? numero : String(numero || '').replace(/\D/g, '') + '@s.whatsapp.net';
+        await sock.addChatLabel(jid, voce[0]);
+        const lista = new Set(etichette.chat[voce[0]] || []); lista.add(jid); etichette.chat[voce[0]] = [...lista];
+        salvaEtichette();
+        res.end(JSON.stringify({ ok: true, etichetta: voce[1].nome }));
+      } catch (e) { res.statusCode = 500; res.end(JSON.stringify({ errore: String(e) })); }
+    });
+    return;
+  }
   if (req.method === 'POST' && req.url === '/invia') {
     let corpo = '';
     req.on('data', (c) => (corpo += c));
     req.on('end', async () => {
       try {
-        const { numero, testo, vcard, nome, immagine, mime, documento, nomeFile, evento } = JSON.parse(corpo || '{}');
+        const { numero, testo, vcard, nome, immagine, mime, documento, nomeFile, evento, scrivi } = JSON.parse(corpo || '{}');
         if (!sock || !stato.connesso) { res.statusCode = 503; res.end(JSON.stringify({ errore: 'Bridge non connesso' })); return; }
         if (!numero || (!testo && !vcard && !immagine && !documento && !evento)) { res.statusCode = 400; res.end(JSON.stringify({ errore: 'numero e testo (o vcard, o immagine) richiesti' })); return; }
         const jid = numero.includes('@') ? numero : numero.replace(/\D/g, '') + '@s.whatsapp.net';
+        // v2.46.0: «sta scrivendo…» per qualche secondo prima dell'invio (scrivi = millisecondi, max 30 s).
+        // Baileys non batte i caratteri uno a uno: mostra solo lo stato e poi manda il messaggio intero.
+        const ms = Math.min(Math.max(parseInt(scrivi, 10) || 0, 0), 30000);
+        if (ms) {
+          try {
+            await sock.presenceSubscribe(jid).catch(() => {});
+            await sock.sendPresenceUpdate('composing', jid);
+            await new Promise((r) => setTimeout(r, ms));
+            await sock.sendPresenceUpdate('paused', jid);
+          } catch (e) { log('Stato «sta scrivendo» non inviato:', String(e)); }
+        }
         // scheda contatto: sul telefono compare «Salva contatto»
         let inviato;
         // v3.61.0: evento di WhatsApp (come «📎 → Evento» sul telefono): nome, descrizione, inizio/fine, luogo

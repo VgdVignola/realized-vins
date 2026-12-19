@@ -20,8 +20,82 @@ const QRWa = {
       <p style="font-size:13px;line-height:1.9">${Object.entries(d.supporti || {}).map(([k, n]) =>
         `<a class="b piccolo" target="_blank" rel="noopener" href="/api/qr-whatsapp/qr.svg?codice=${encodeURIComponent(k)}" title="${U.esc((d.linkQR || {})[k] || '')}">${U.esc(k)} · ${U.esc(n)}</a>`).join(' ')}</p>`);
     this.pres = JSON.parse(JSON.stringify(d.presentazioni || [])); this.supporti = d.supporti || {}; this.telProfilo = d.telefonoProfilo;
-    this.disegnaPres();
+    this.seq = JSON.parse(JSON.stringify(d.sequenza || {schede:[]}));
+    el.insertAdjacentHTML('beforeend', '<div id="qr-seq"></div><div id="qr-ritmo"></div><div id="qr-google"></div>');
+    this.disegnaPres(); this.disegnaSeq(); this.disegnaRitmo(); this.disegnaGoogle();
   },
+  /* v2.46.0 — sequenza dopo il QR: presentazione, link alle schede, scheda contatto, richiesta dati; poi etichetta e rubrica */
+  disegnaSeq(){
+    const el = document.getElementById('qr-seq'); if(!el) return;
+    const q = this.seq, ta = (k, h) => `<textarea data-k="${k}" class="qr-sq" style="width:100%;min-height:${h}px;font-size:13.5px;padding:8px 10px;border-radius:8px">${U.esc(q[k] || '')}</textarea>`;
+    el.innerHTML = `<h3 style="margin-top:14px">🔁 Sequenza dopo il QR
+        <label class="interruttore" style="font-size:14px;margin-left:10px"><input type="checkbox" ${q.attiva ? 'checked' : ''} onchange="QRWa.seq.attiva=this.checked"> ${q.attiva ? 'accesa' : 'spenta'}</label></h3>
+      <p class="cl-origine">Accesa, chi scrive dal QR riceve in ordine: messaggio 1 della presentazione, i link alle schede qui sotto, il messaggio 2,
+        la scheda contatto e la richiesta di <b>nome, cognome, Ente e ruolo</b>. Quando risponde, VinS mette l'etichetta WhatsApp
+        «${U.esc(q.etichetta || 'Realized')}» sulla chat, compila la scheda cliente (classe Realized) e, se la rubrica Google è collegata, crea il contatto «R Nome Cognome».
+        Se il messaggio non si capisce, non fa niente: lo leggi tu.</p>
+      <label style="font-size:12.5px">Frase prima dei link</label>${ta('introSchede', 40)}
+      ${(q.schede || []).map((x, i) => `<div style="display:flex;gap:6px;margin:4px 0"><input class="qr-sct" data-i="${i}" value="${U.esc(x.titolo || '')}" style="width:35%" placeholder="Titolo">
+        <input class="qr-scl" data-i="${i}" value="${U.esc(x.link || '')}" style="flex:1" placeholder="https://…">
+        <button class="b piccolo" onclick="QRWa.seq.schede.splice(${i},1);QRWa.disegnaSeq()">✕</button></div>`).join('')}
+      <button class="b piccolo" onclick="QRWa.leggiSeq();QRWa.seq.schede.push({titolo:'',link:''});QRWa.disegnaSeq()">+ scheda</button>
+      <label style="font-size:12.5px;display:block;margin-top:8px">Richiesta dei dati (ultimo messaggio)</label>${ta('richiesta', 90)}
+      <label style="font-size:12.5px;display:block">Grazie dopo la risposta ({nome} = il nome che ha scritto)</label>${ta('grazie', 50)}
+      <label style="font-size:12.5px">Etichetta WhatsApp Business</label> <input class="qr-sq" data-k="etichetta" value="${U.esc(q.etichetta || '')}" style="width:160px">
+      <p style="margin-top:8px"><button class="b" onclick="QRWa.salvaSeq()">Salva la sequenza</button>
+        <button class="b piccolo" onclick="QRWa.baseSeq()">Testi di base</button></p>`;
+  },
+  leggiSeq(){
+    document.querySelectorAll('.qr-sq').forEach(x => this.seq[x.dataset.k] = x.value);
+    document.querySelectorAll('.qr-sct').forEach(x => this.seq.schede[+x.dataset.i].titolo = x.value);
+    document.querySelectorAll('.qr-scl').forEach(x => this.seq.schede[+x.dataset.i].link = x.value.trim());
+  },
+  async salvaSeq(){ this.leggiSeq(); const r = await API.post('/qr-whatsapp', {sequenza:this.seq}); if(r.errore) return avviso(r.errore, 'err'); avviso('Sequenza salvata', 'ok'); this.disegna(); },
+  async baseSeq(){ if(!confirm('Torno ai testi e ai link di base della sequenza?')) return; await API.post('/qr-whatsapp', {sequenzaBase:true}); this.disegna(); },
+  /* v2.46.0 — ritmo degli invii automatici */
+  async disegnaRitmo(){
+    const el = document.getElementById('qr-ritmo'); if(!el) return;
+    let d; try { d = await API.get('/wa/ritmo'); } catch(e){ return; }
+    const c = d.config || {}, n = (k, w) => `<input type="number" id="qr-r-${k}" value="${c[k]}" style="width:${w || 60}px">`;
+    el.innerHTML = `<h3 style="margin-top:14px">⏱ Ritmo degli invii automatici
+        <label class="interruttore" style="font-size:14px;margin-left:10px"><input type="checkbox" id="qr-r-attivo" ${c.attivo ? 'checked' : ''}> ${c.attivo ? 'acceso' : 'spento'}</label></h3>
+      <p class="cl-origine">Vale per tutte le risposte automatiche (QR, parole chiave, fuori orario…), non per i messaggi che mandi tu.
+        Oltre il limite il messaggio aspetta in coda e parte appena si può. Prima di ogni invio WhatsApp mostra «sta scrivendo…» per un tempo a caso.</p>
+      <p>Al minuto ${n('alMinuto')} · all'ora ${n('allOra')} · al giorno ${n('alGiorno')} · «sta scrivendo» da ${n('pausaMin', 50)} a ${n('pausaMax', 50)} secondi
+        <button class="b piccolo" onclick="QRWa.salvaRitmo()">Salva</button></p>
+      <p class="cap-nota">Inviati: ${d.conteggi.alMinuto} nell'ultimo minuto · ${d.conteggi.allOra} nell'ultima ora · ${d.conteggi.alGiorno} in 24 ore ·
+        in coda: <b>${d.inCoda}</b>${d.inCoda && d.attesa ? ' (il prossimo tra circa ' + Math.ceil(d.attesa / 60) + ' min)' : ''}</p>`;
+  },
+  async salvaRitmo(){
+    const v = {attivo: document.getElementById('qr-r-attivo').checked};
+    ['alMinuto','allOra','alGiorno','pausaMin','pausaMax'].forEach(k => v[k] = +document.getElementById('qr-r-' + k).value);
+    const r = await API.post('/config', {whatsapp:{ritmo:v}}); if(r.errore) return avviso(r.errore, 'err'); avviso('Ritmo salvato', 'ok'); this.disegnaRitmo();
+  },
+  /* v2.46.0 — rubrica Google (Contatti di vgdvignola): consenso una volta, poi «R Nome Cognome» nel gruppo Realized */
+  async disegnaGoogle(){
+    const el = document.getElementById('qr-google'); if(!el) return;
+    let g; try { g = await API.get('/google-contatti'); } catch(e){ return; }
+    el.innerHTML = `<h3 style="margin-top:14px">📇 Rubrica Google
+        <label class="interruttore" style="font-size:14px;margin-left:10px"><input type="checkbox" ${g.attivo ? 'checked' : ''} onchange="QRWa.google({attivo:this.checked})"> ${g.attivo ? 'accesa' : 'spenta'}</label></h3>
+      <p class="cl-origine">${g.collegato ? '✅ Collegata' + (g.collegatoIl ? ' dal ' + U.esc(g.collegatoIl.slice(0, 10)) : '') + ' · ' + g.creati + ' contatti creati da VinS'
+          : (g.configurato ? '🔑 Chiavi inserite: ora premi «Collega» dal PC del server' : '1) incolla ID client e segreto client di Google · 2) premi «Collega»')}</p>
+      <p>ID client <input id="qr-g-id" placeholder="${U.esc(g.clientId || '…apps.googleusercontent.com')}" style="width:260px">
+        Segreto <input id="qr-g-sec" type="password" placeholder="${g.configurato ? '••••••' : ''}" style="width:160px">
+        <button class="b piccolo" onclick="QRWa.google({clientId:document.getElementById('qr-g-id').value, clientSecret:document.getElementById('qr-g-sec').value})">Salva chiavi</button></p>
+      <p>Prima del nome <input id="qr-g-pre" value="${U.esc(g.prefisso)}" style="width:50px"> · gruppo <input id="qr-g-gr" value="${U.esc(g.gruppo)}" style="width:120px">
+        <button class="b piccolo" onclick="QRWa.google({prefisso:document.getElementById('qr-g-pre').value, gruppo:document.getElementById('qr-g-gr').value})">Salva</button></p>
+      <p><button class="b" onclick="QRWa.collegaGoogle()" ${g.configurato ? '' : 'disabled'}>Collega</button>
+        ${g.collegato ? '<button class="b piccolo" onclick="QRWa.verificaGoogle()">Verifica</button> <button class="b piccolo" onclick="QRWa.provaGoogle()">Crea contatto di prova</button> <button class="b piccolo" onclick="QRWa.google({scollega:true, attivo:false})">Scollega</button>' : ''}</p>
+      <p class="cap-nota">Se apri «Collega» dal telefono, alla fine Google apre una pagina che non si carica (localhost): copia il suo indirizzo e incollalo qui
+        <input id="qr-g-url" style="width:220px" placeholder="http://localhost:9903/api/google-contatti/ritorno?…"> <button class="b piccolo" onclick="QRWa.incollaGoogle()">Usa</button>.
+        Indirizzo di ritorno da mettere nel client Google: <code>${U.esc(g.indirizzoRitorno)}</code></p>`;
+  },
+  async google(v){ const r = await API.post('/google-contatti', v); if(r.errore) return avviso(r.errore, 'err'); avviso('Salvato', 'ok'); this.disegnaGoogle(); },
+  async collegaGoogle(){ const r = await API.get('/google-contatti/collega'); if(r.errore) return avviso(r.errore, 'err'); window.open(r.link, '_blank', 'noopener'); },
+  async incollaGoogle(){ const r = await API.post('/google-contatti/incolla', {indirizzo:document.getElementById('qr-g-url').value}); if(r.errore) return avviso(r.errore, 'err'); avviso('Rubrica Google collegata', 'ok'); this.disegnaGoogle(); },
+  async verificaGoogle(){ const r = await API.post('/google-contatti/verifica', {}); if(r.errore) return avviso(r.errore, 'err'); avviso('Funziona. Gruppi: ' + ((r.gruppi || []).join(', ') || 'nessuno'), 'ok'); },
+  async provaGoogle(){ if(!confirm('Creo il contatto «R Prova VinS» nella tua rubrica Google? Poi lo cancelli dal telefono.')) return;
+    const r = await API.post('/google-contatti/prova', {}); if(r.errore) return avviso(r.errore, 'err'); avviso('Creato: ' + r.nome + '. Tra poco compare sul telefono.', 'ok'); },
   /* v2.45.0 — presentazioni: si creano, si modificano e si scelgono per codice QR */
   disegnaPres(){
     const el = document.getElementById('qr-pres'); if(!el) return;

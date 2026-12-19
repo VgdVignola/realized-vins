@@ -268,3 +268,9 @@ File e cartelle principali:
 - wa_out.jsonl
 - wa_out_offset.json
 - wa_sync_stato.json
+
+## v2.46.0 — ritmo degli invii automatici e rubrica Google
+- `wa_coda_auto.json`: messaggi automatici in attesa (limiti 3/min, 20/ora, 60/giorno). Si svuota da sola.
+- `wa_ritmo_log.jsonl`: registro di ogni invio automatico (si aggiunge e basta).
+- `google_contatti_creati.jsonl`: contatti creati da VinS nei Contatti Google (evita doppioni; si aggiunge e basta).
+- Chiavi della rubrica Google: solo in `config.json` → `googleContatti` (guida: `server-windows/GOOGLE_CONTATTI.md`).
