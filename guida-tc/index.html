@@ -12,6 +12,14 @@
 <style>@media(max-width:700px){body{padding-top:22px}.velo{top:22px!important}#vins-v2-etichetta{left:0!important;right:0;transform:none!important;border-radius:0!important;height:22px;line-height:16px;box-sizing:border-box;white-space:nowrap;overflow:hidden;text-align:center;font-size:11px!important}}</style>
 <div id="vins-v2-etichetta" style="position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:9999;background:#0b1fd6;color:#fff;font:700 12px system-ui;padding:3px 12px;border-radius:0 0 8px 8px;pointer-events:none">VinS Realized · porta <span id="vins-porta">9901</span></div>
 <script>document.getElementById('vins-porta').textContent = location.port || '9901';</script>
+<style>/* v2.48.0 — barra a 6 voci e barra in alto ridotta (gli elementi restano nella pagina, solo nascosti) */
+body[data-area="comuni"] #menu a.cap.sotto[data-area="comuni"],body[data-area="energia"] #menu a.cap.sotto[data-area="energia"],
+body[data-area="sapere"] #menu a.cap.sotto[data-area="sapere"],body[data-area="impostazioni"] #menu a.cap.sotto[data-area="impostazioni"]{display:flex}
+#santo-bt,#meteo-bt,#finder-bt,#sync-g,#riavvia-bt,#aiuto-bt,#navbt,#sidebar .avanz{display:none!important}
+.en-griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin-top:14px}
+.en-card{display:block;background:#fff;color:#14213d;border:1px solid #d8dee9;border-radius:10px;padding:16px;text-decoration:none}
+.en-card:hover{border-color:#0b1fd6}.en-card b{display:block;font-size:17px;margin:6px 0 4px}.en-card small{color:#4a5568}
+</style>
 <div class="wrap">
   <aside id="sidebar">
     <div class="brand">
@@ -23,69 +31,56 @@
     <div id="risultati"></div>
 
     <nav id="menu">
-      <!-- v3.19.3 (18/10/2026) — menu a 7 pagine: sotto ogni voce le sue pagine, visibili quando sei in quell'area -->
+      <!-- v2.48.0 (19/12/2026) — barra a 6 voci: sotto ogni voce le sue pagine, visibili quando sei in quell'area.
+           Le pagine tolte dal menu non sono cancellate: si trovano con «Cerca uno strumento…». -->
       <div class="gruppo-voci principale">
         <a class="cap evid area" data-vista="oggi" data-area="oggi"><span class="num">☀</span><span>Oggi</span></a>
+        <a class="cap sotto" data-vista="agenda" data-area="oggi"><span class="num">📅</span><span>Agenda</span></a>
         <a class="cap sotto" data-vista="com-giorno" data-area="oggi"><span class="num">📨</span><span>Comunicazioni del giorno</span></a>
-        <a class="cap sotto" data-vista="lavoro" data-area="oggi"><span class="num">◎</span><span>Sessione di lavoro</span></a>
-        <a class="cap sotto" data-vista="comunimese" data-area="oggi"><span class="num">🗂</span><span>Comuni del mese</span></a>
         <a class="cap sotto" data-vista="diariorealized" data-area="oggi"><span class="num">📒</span><span>Diario Realized</span></a>
         <a class="cap sotto" data-vista="vocali" data-area="oggi"><span class="num">🎙</span><span>Note vocali</span></a>
-        <a class="cap evid area" data-vista="dachiamare" data-area="dachiamare"><span class="num">📞</span><span>Da chiamare</span></a>
-        <a class="cap evid area" data-vista="rubricacomuni" data-area="clienti"><span class="num">🏛</span><span>Comuni</span></a>
-        <a class="cap sotto" data-vista="rubricacomuni" data-area="clienti"><span class="num">🏛</span><span>Rubrica Comuni</span></a>
-        <a class="cap sotto" data-vista="mappacomuni" data-area="clienti"><span class="num">🗺</span><span>Mappa dei Comuni</span></a>
-        <a class="cap sotto" href="/scheda-config.html" target="_blank" data-area="clienti"><span class="num">🗂</span><span>Impostazioni scheda</span></a>
-        <a class="cap sotto" data-vista="chiedienergia" data-area="clienti"><span class="num">⚡</span><span>Chiedi · energia PA</span></a>
-        <a class="cap sotto" data-vista="mancanti" data-area="clienti"><span class="num">❓</span><span>Dati mancanti</span></a>
-        <a class="cap sotto" data-vista="monitoraggio" data-area="clienti"><span class="num">📡</span><span>Monitoraggio dati</span></a>
-        <a class="cap sotto" data-vista="rubrica" data-area="clienti"><span class="num">📇</span><span>Rubrica</span></a>
-        <a class="cap sotto" data-vista="info" data-area="clienti"><span class="num">ℹ</span><span>Info di lavoro</span></a>
-        <a class="cap evid area" data-vista="modulifornitori" data-area="fornitori"><span class="num">📝</span><span>Moduli fornitori</span></a>
-        <a class="cap sotto" data-vista="modulifornitori" data-area="fornitori"><span class="num">🖊</span><span>Compilazione moduli</span></a>
-        <a class="cap sotto" data-vista="comparazioni" data-area="fornitori"><span class="num">⚖</span><span>Comparazioni e preventivi</span></a>
-        <a class="cap evid" id="vai-fatture" href="#" target="_blank" title="Fatture energia elettrica: estrazione, modulo EE, migliorie e confronto offerte (porta 9003)"><span class="num">⚡</span><span>Fatture energia</span></a>
-        <a class="cap evid" id="vai-libreria" href="#" target="_blank" title="Libreria (porta 9904)"><span class="num">📚</span><span>Libreria (9904)</span></a>
-        <a class="cap evid" id="vai-radar" href="#" target="_blank" title="Radar gare (porta 9905)"><span class="num">📡</span><span>Radar gare (9905)</span></a>
-        <script>[['vai-fatture',9003],['vai-libreria',9904],['vai-radar',9905]].forEach(([i,p]) => document.getElementById(i).href = location.protocol + '//' + location.hostname + ':' + p + '/');</script>
-        <a class="cap evid area" data-vista="mansionario" data-area="mansionario"><span class="num">📘</span><span>Mansionario</span></a>
-        <a class="cap sotto" data-vista="mansionariobacheca" data-area="mansionario"><span class="num">🗂</span><span>Bacheca</span></a>
-        <a class="cap sotto" data-vista="mansionarioappunti" data-area="mansionario"><span class="num">📝</span><span>Appunti e idee</span></a>
-        <a class="cap sotto" data-vista="mansionariofonti" data-area="mansionario"><span class="num">⚖</span><span>Fonti del mansionario</span></a>
-        <a class="cap sotto" data-vista="mansionarioglossario" data-area="mansionario"><span class="num">📖</span><span>Glossario</span></a>
-        <a class="cap sotto" data-vista="mansionarioversioni" data-area="mansionario"><span class="num">🧊</span><span>Versioni</span></a>
-        <a class="cap evid area" data-vista="normativa" data-area="normativa"><span class="num">⚖</span><span>Normativa</span></a>
-        <a class="cap sotto" data-vista="normativa" data-area="normativa"><span class="num">📚</span><span>Fonti</span></a>
-        <a class="cap sotto" data-vista="normativacerca" data-area="normativa"><span class="num">🔎</span><span>Cerca nei testi</span></a>
-        <a class="cap sotto" data-vista="normativachiedi" data-area="normativa"><span class="num">💬</span><span>Interpreta e cita</span></a>
-        <a class="cap evid area" data-vista="agenda" data-area="agenda"><span class="num">📅</span><span>Agenda</span></a>
+        <a class="cap evid area" data-vista="mappacomuni" data-area="comuni"><span class="num">🏛</span><span>Comuni</span></a>
+        <a class="cap sotto" data-vista="mappacomuni" data-area="comuni"><span class="num">🗺</span><span>Mappa dei Comuni</span></a>
+        <a class="cap sotto" data-vista="rubricacomuni" data-area="comuni"><span class="num">📋</span><span>Elenco Comuni</span></a>
+        <a class="cap sotto" data-vista="comunimese" data-area="comuni"><span class="num">🗂</span><span>Comuni del mese</span></a>
+        <a class="cap sotto" data-vista="dachiamare" data-area="comuni"><span class="num">📞</span><span>Da chiamare</span></a>
+        <a class="cap sotto" data-vista="pipeline" data-area="comuni"><span class="num">📈</span><span>Pipeline Comuni</span></a>
+        <a class="cap sotto" data-vista="mancanti" data-area="comuni"><span class="num">❓</span><span>Dati mancanti</span></a>
+        <a class="cap sotto" data-vista="monitoraggio" data-area="comuni"><span class="num">📡</span><span>Monitoraggio dati</span></a>
+        <a class="cap sotto" id="vai-excel" href="#" target="_blank" data-area="comuni" title="File xlsx dei Comuni per regione (porta 9906)"><span class="num">📊</span><span>Excel dei Comuni</span></a>
+        <a class="cap sotto" href="/scheda-config.html" target="_blank" data-area="comuni"><span class="num">⚙</span><span>Impostazioni scheda</span></a>
+        <a class="cap evid area" data-vista="energia" data-area="energia"><span class="num">⚡</span><span>Energia e gare</span></a>
+        <a class="cap sotto" id="vai-fatture" href="#" target="_blank" data-area="energia" title="Fatture energia elettrica: estrazione, modulo EE, migliorie e confronto offerte (porta 9003)"><span class="num">🧾</span><span>Fatture e confronto offerte</span></a>
+        <a class="cap sotto" id="vai-radar" href="#" target="_blank" data-area="energia" title="Avvisi e scadenze dei contratti (porta 9905)"><span class="num">📡</span><span>Radar gare</span></a>
+        <a class="cap sotto" data-vista="modulifornitori" data-area="energia"><span class="num">🖊</span><span>Moduli fornitori</span></a>
         <a class="cap evid area" data-vista="messaggi" data-area="messaggi"><span class="num">✉</span><span>Messaggi</span></a>
+        <a class="cap sotto" data-vista="messaggi" data-area="messaggi"><span class="num">📤</span><span>Da inviare</span></a>
         <a class="cap sotto" data-vista="comunicazioni" data-area="messaggi"><span class="num">☎</span><span>Comunicazioni e canali</span></a>
+        <a class="cap evid area" data-vista="mansionario" data-area="sapere"><span class="num">📘</span><span>Sapere</span></a>
+        <a class="cap sotto" data-vista="mansionario" data-area="sapere"><span class="num">📘</span><span>Mansionario</span></a>
+        <a class="cap sotto" data-vista="mansionariobacheca" data-area="sapere"><span class="num">🗂</span><span>Bacheca</span></a>
+        <a class="cap sotto" data-vista="mansionarioglossario" data-area="sapere"><span class="num">📖</span><span>Glossario</span></a>
+        <a class="cap sotto" data-vista="mansionarioappunti" data-area="sapere"><span class="num">📝</span><span>Appunti e idee</span></a>
+        <a class="cap sotto" data-vista="mansionariofonti" data-area="sapere"><span class="num">⚖</span><span>Fonti del mansionario</span></a>
+        <a class="cap sotto" data-vista="mansionarioversioni" data-area="sapere"><span class="num">🧊</span><span>Versioni</span></a>
+        <a class="cap sotto" data-vista="normativa" data-area="sapere"><span class="num">📚</span><span>Normativa</span></a>
+        <a class="cap sotto" data-vista="chiedienergia" data-area="sapere"><span class="num">💬</span><span>Chiedi · energia PA</span></a>
+        <a class="cap sotto" data-vista="materiale" data-area="sapere"><span class="num">📨</span><span>Materiale Realized</span></a>
+        <a class="cap sotto" data-vista="formazione" data-area="sapere"><span class="num">🎓</span><span>Formazione</span></a>
+        <a class="cap sotto" data-vista="affiancamento" data-area="sapere"><span class="num">🤝</span><span>Affiancamento</span></a>
+        <a class="cap sotto" data-vista="stampabili" data-area="sapere"><span class="num">🖨️</span><span>Modelli stampabili</span></a>
+        <a class="cap sotto" href="/informativa.html" target="_blank" data-area="sapere" data-uso="informativa"><span class="num">🌐</span><span>Sito informativo (clienti)</span></a>
+        <a class="cap evid area" data-vista="impostazioni" data-area="impostazioni"><span class="num">⚙</span><span>Impostazioni</span></a>
+        <a class="cap sotto" data-vista="impostazioni" data-area="impostazioni"><span class="num">🔑</span><span>Chiavi e motori</span></a>
+        <a class="cap sotto" data-vista="collegamenti" data-area="impostazioni"><span class="num">🔗</span><span>Collegamenti (bot, WhatsApp, mail)</span></a>
+        <a class="cap sotto" data-vista="salute" data-area="impostazioni"><span class="num">🩺</span><span>Salute e regole</span></a>
+        <a class="cap sotto" data-vista="manutenzione" data-area="impostazioni"><span class="num">🗜</span><span>Manutenzione file</span></a>
+        <a class="cap sotto" data-vista="uso" data-area="impostazioni"><span class="num">📊</span><span>Uso delle funzioni</span></a>
+        <a class="cap sotto" id="vai-libreria" href="#" target="_blank" data-area="impostazioni" title="Avanzamento dello scarico degli atti (porta 9904)"><span class="num">📚</span><span>Libreria atti (avanzamento)</span></a>
+        <a class="cap sotto" href="#" data-area="impostazioni" onclick="riavviaServer();return false" title="Serve dopo una modifica al codice"><span class="num">⟳</span><span>Riavvia server</span></a>
+        <script>[['vai-fatture',9003],['vai-libreria',9904],['vai-radar',9905],['vai-excel',9906]].forEach(([i,p]) => document.getElementById(i).href = location.protocol + '//' + location.hostname + ':' + p + '/');</script>
       </div>
-      <div class="gruppo apribile" data-gruppo="archivio"><span class="freccia">▾</span>📚 Archivio<span class="g-badge"></span></div>
-      <div class="gruppo-voci" data-gruppo="archivio">
-        <a class="cap evid" data-vista="pipeline"><span class="num">🏛</span><span>Pipeline Comuni</span></a>
-        <a class="cap evid" data-vista="formazione"><span class="num">🎓</span><span>Formazione</span></a>
-        <a class="cap evid" data-vista="affiancamento"><span class="num">🤝</span><span>Affiancamento</span></a>
-        <a class="cap" data-vista="materiale"><span class="num">📨</span><span>Materiale Realized</span></a>
-        <a class="cap" data-vista="collegamenti"><span class="num">🔗</span><span>Collegamenti</span></a>
-        <a class="cap" data-vista="stampabili"><span class="num">🖨️</span><span>Modelli stampabili</span></a>
-        <a class="cap" data-vista="note"><span class="num">≡</span><span>Note di lavoro</span></a>
-        <a class="cap" data-vista="brain"><span class="num">🧠</span><span>Brain</span></a>
-        <a class="cap" href="/vetrina.html" target="_blank" data-uso="vetrina"><span class="num">🌐</span><span>Sito illustrativo (clienti)</span></a>
-        <a class="cap" href="/informativa.html" target="_blank" data-uso="informativa"><span class="num">📘</span><span>Sito informativo (clienti)</span></a>
-      </div>
-      <div class="gruppo apribile" data-gruppo="impostazioni"><span class="freccia">▾</span>⚙ Impostazioni<span class="g-badge"></span></div>
-      <div class="gruppo-voci" data-gruppo="impostazioni">
-        <a class="cap" data-vista="impostazioni"><span class="num">⚙</span><span>Impostazioni</span></a>
-        <a class="cap" data-vista="salute"><span class="num">🩺</span><span>Salute e regole</span></a>
-        <a class="cap" data-vista="manutenzione"><span class="num">🗜</span><span>Manutenzione file</span></a>
-        <a class="cap" data-vista="punti"><span class="num">📌</span><span>Punti aperti VinS</span></a>
-        <a class="cap" data-vista="gesti"><span class="num">🖐</span><span>Gesti sul telefono</span></a>
-        <a class="cap" data-vista="voce"><span class="num">🎙</span><span>Voce di VgdV</span></a>
-      </div>
-      <div class="gruppo apribile" data-gruppo="manuale"><span class="freccia">▾</span>Manuale operativo</div>
-      <div class="gruppo-voci" data-gruppo="manuale"><div id="menu-capitoli"></div></div>
+      <div id="menu-capitoli" hidden></div>
     </nav>
 
     <div class="avanz">

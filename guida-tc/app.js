@@ -61,6 +61,7 @@ const VISTE = {
   monitoraggio:     {titolo:'Monitoraggio dati',      render:() => Monitoraggio.render()},
   comunimese:       {titolo:'Comuni del mese', render:() => ComuniMese.render()},
   modulifornitori:  {titolo:'Moduli fornitori · Compilazione moduli', render:() => '<iframe src="/moduli-fornitori.html" style="width:100%;height:calc(100vh - 170px);border:0;border-radius:10px;background:#fff"></iframe><p style="font-size:12px;margin-top:6px"><a href="/moduli-fornitori.html" target="_blank">Apri in una scheda a parte ↗</a></p>'},
+  energia:          {titolo:'Energia e gare',         render:() => EnergiaGare.render()},   // v2.48.0
   comparazioni:     {titolo:'Moduli fornitori · Comparazioni e preventivi', render:() => '<h1>⚖ Comparazioni e preventivi</h1><p><b>Sezione da attivare.</b> Qui arriveranno il confronto tra le offerte dei fornitori di energia e la preparazione dei preventivi per i Comuni.</p>'},
   mancanti:         {titolo:'Dati mancanti',          render:() => Monitoraggio.mancanti()},
   rubricacomuni:    {titolo:'Rubrica Comuni',         render:() => RubricaComuni.render()},
@@ -86,6 +87,22 @@ const VISTE = {
   salute:           {titolo:'Salute di VinS',         render:() => Salute.render()},
   uso:              {titolo:'Uso delle funzioni',     render:() => Uso.render()},
   richieste:        {titolo:'Richieste dal sito',     render:() => RichiesteSito.render()}
+};
+
+/* v2.48.0 — «Energia e gare»: una pagina sola che porta agli strumenti delle altre porte */
+const EnergiaGare = {
+  link(p){ return location.protocol + '//' + location.hostname + ':' + p + '/'; },
+  render(){
+    const c = (href, ic, t, s, nuova) => `<a class="en-card" href="${href}" ${nuova ? 'target="_blank"' : ''}><span style="font-size:26px">${ic}</span><b>${t}</b><small>${s}</small></a>`;
+    return `<h1>⚡ Energia e gare</h1>
+      <p class="occhiello">Gli strumenti sull'energia dei Comuni, in un posto solo.</p>
+      <div class="en-griglia">
+        ${c(this.link(9003), '🧾', 'Fatture e confronto offerte', 'Carica le bollette, crea il modulo EE, confronta le offerte', true)}
+        ${c(this.link(9905), '📡', 'Radar gare', 'Avvisi, adesioni Consip e scadenze dei contratti', true)}
+        ${c('#modulifornitori', '🖊', 'Moduli fornitori', 'Compila i moduli dei fornitori per un Comune', false)}
+        ${c(this.link(9906), '📊', 'Excel dei Comuni', 'Il file xlsx dei Comuni per regione', true)}
+      </div>`;
+  }
 };
 
 const contenuto = document.getElementById('contenuto');
@@ -266,6 +283,12 @@ function cerca(q){
     if(!VISTE[v] || esiti.some(e => e.vista === v && !e.dove)) return;
     const n = Dove.punti(p, t + ' ' + (VISTE[v].titolo || '') + ' ' + v);
     if(n) esiti.push({n:n + 1, titolo:t, vista:v});
+  });
+  // v2.48.0: anche le pagine tolte dal menu si trovano cercando
+  Object.entries(VISTE).forEach(([v, x]) => {
+    if(esiti.some(e => e.vista === v)) return;
+    const n = Dove.punti(p, (x.titolo || '') + ' ' + v);
+    if(n) esiti.push({n, titolo:x.titolo, vista:v, dove:'pagina fuori dal menu'});
   });
   Dove.VOCI.forEach(x => { const n = Dove.punti(p, x.q + ' ' + x.t); if(n) esiti.push({n, titolo:x.t, dove:x.dove, vista:x.vista, azione:x.azione}); });
   esiti.sort((a, b) => b.n - a.n);
