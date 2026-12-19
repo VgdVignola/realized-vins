@@ -38,6 +38,7 @@ function log(...a) { console.log('[wa-bridge ' + LINEA + ']', ...a); }
 // dati/foto-in-arrivo/ e la dashboard chiede a quale fabbricato vanno. Inviate come
 // «documento» conservano la posizione GPS e la data di scatto originali.
 const CARTELLA_FOTO = path.join(DATI, 'foto-in-arrivo');
+const CARTELLA_AUDIO = path.join(DATI, 'wa-audio');            // v2.47.1: vocali dei clienti, trascritti da VinS
 const fotoViste = new Set();
 const secondi = (t) => (t && typeof t === 'object' && t.toNumber ? t.toNumber() : Number(t)) || Date.now() / 1000;
 
@@ -348,7 +349,21 @@ async function avvia() {
       // v3.59.0: scheda contatto ricevuta (QR): si passa la vCard intera a VinS, che completa la scheda del cliente
       const vcard = (m.message.contactMessage && m.message.contactMessage.vcard) ||
         (m.message.contactsArrayMessage && ((m.message.contactsArrayMessage.contacts || [])[0] || {}).vcard) || '';
-      if (!testo) continue; // per ora solo testo e contatti: audio/immagini restano nell'app, non processati
+      // v2.47.1: messaggio vocale → si salva in dati/wa-audio/ e VinS lo trascrive (immagini e video restano nell'app)
+      let audio = '', testoA = testo;
+      if (!testo && m.message.audioMessage && !entratiVisti.has(m.key.id)) {
+        try {
+          const buf = await downloadMediaMessage(m, 'buffer', {}, { logger: pino({ level: 'silent' }), reuploadRequest: sock.updateMediaMessage });
+          if (buf && buf.length <= 15 * 1024 * 1024) {
+            fs.mkdirSync(CARTELLA_AUDIO, { recursive: true });
+            audio = m.key.id.replace(/[^A-Za-z0-9]/g, '') + '.ogg';
+            fs.writeFileSync(path.join(CARTELLA_AUDIO, audio), buf);
+          }
+        } catch (e) { log('Vocale non scaricato:', String(e)); }
+        testoA = '🎤 Messaggio vocale' + (m.message.audioMessage.seconds ? ' (' + m.message.audioMessage.seconds + ' s)' : '') +
+          (audio ? ': trascrizione in corso…' : ': non scaricato, ascoltalo sul telefono');
+      }
+      if (!testoA) continue; // testo, contatti e vocali; immagini e video restano nell'app
       if (entratiVisti.has(m.key.id)) continue;
       entratiVisti.add(m.key.id);
       // WhatsApp puo' indicare il mittente con un identificativo anonimo (@lid): quando c'e',
@@ -360,8 +375,9 @@ async function avvia() {
         numero: (alt || jid).split('@')[0],
         lid: jid.endsWith('@lid') ? jid.split('@')[0] : '',
         nome: m.pushName || '',
-        testo,
+        testo: testoA,
         vcard,
+        audio,
         quando: new Date((m.messageTimestamp || Date.now() / 1000) * 1000).toISOString(),
       });
       log('Nuovo messaggio da', jid.split('@')[0]);

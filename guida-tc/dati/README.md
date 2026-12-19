@@ -274,3 +274,4 @@ File e cartelle principali:
 - `wa_ritmo_log.jsonl`: registro di ogni invio automatico (si aggiunge e basta).
 - `google_contatti_creati.jsonl`: contatti creati da VinS nei Contatti Google (evita doppioni; si aggiunge e basta).
 - Chiavi della rubrica Google: solo in `config.json` → `googleContatti` (guida: `server-windows/GOOGLE_CONTATTI.md`).
+- `wa-audio/` (v2.47.1): messaggi vocali ricevuti su WhatsApp (dalle chat ammesse), trascritti da VinS con Gemini. Si aggiungono e basta.
