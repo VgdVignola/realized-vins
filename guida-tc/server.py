@@ -20,6 +20,7 @@ import vgdv_voce
 import report_giornaliero
 import incrocio_lead
 import mail_ra
+import porta_unica as PU   # v2.49.0 — un indirizzo solo per tutti gli strumenti
 import uso as USO   # v3.0.0 — contatore d'uso (pagine, pulsanti, funzioni del server)
 try:
     import contatti as CT   # v3.1.0 — contatti unici (dati/contatti.json) e salvataggio di una scheda alla volta
@@ -15240,6 +15241,7 @@ class Gestore(SimpleHTTPRequestHandler):
         # stesse regole di do_GET: niente dati/ e niente accessi da fuori
         p = urllib.parse.urlparse(self.path)
         percorso = urllib.parse.unquote(p.path).lstrip('/').lower()
+        if self.locale() and PU.inoltra(self, 'HEAD'): return     # v2.49.0
         if not self.locale() or p.path.startswith('/api/') or percorso.startswith('dati/') or '/.' in '/' + percorso:
             self.send_response(404); self.send_header('Content-Length', '0'); self.end_headers(); return
         return SimpleHTTPRequestHandler.do_HEAD(self)
@@ -15329,6 +15331,7 @@ class Gestore(SimpleHTTPRequestHandler):
         # anche i file statici solo da questo Mac e dalla tailnet: prima la rete Wi-Fi
         # poteva scaricare /dati/clienti.json e /dati/config.json (chiavi in chiaro)
         if not self.locale(): return self.invia({'errore': 'Solo locale'}, 403)
+        if PU.inoltra(self, 'GET'): return      # v2.49.0: /fatture /radar /excel /libreria -> altre porte
         if p.path == '/aggiornamenti' or p.path.startswith('/aggiornamenti/api/'):   # v2.0.0: dashboard di controllo degli aggiornamenti
             import importlib, dashboard_aggiornamenti as DAG; importlib.reload(DAG.PA); importlib.reload(DAG)
             if p.path.startswith('/aggiornamenti/api/'):
@@ -16822,6 +16825,7 @@ class Gestore(SimpleHTTPRequestHandler):
     def do_POST(self):
         p = urllib.parse.urlparse(self.path)
         if not self.locale(): return self.invia({'errore': 'Solo locale'}, 403)
+        if PU.inoltra(self, 'POST'): return     # v2.49.0
         if albert_caricamenti_sospesi(p.path):              # v3.98.1: caricamenti su Albert sospesi da Vincenzo (03/11/2026)
             return self.invia({'errore': 'Collegamento con Albert sospeso', 'sospeso': True}, 423)
         if p.path == '/api/albert/archivio/documento':      # v3.80.0: file di una pratica (corpo grezzo)

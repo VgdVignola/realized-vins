@@ -72,7 +72,7 @@ const VISTE = {
 
 /* v2.48.0 — «Energia e gare»: una pagina sola che porta agli strumenti delle altre porte */
 const EnergiaGare = {
-  link(p){ return location.protocol + '//' + location.hostname + ':' + p + '/'; },
+  link(p){ return {9003:'/fatture/', 9905:'/radar/', 9906:'/excel/'}[p]; },   // v2.49.0: tutto passa dal 9903
   render(){
     const c = (href, ic, t, s, nuova) => `<a class="en-card" href="${href}" ${nuova ? 'target="_blank"' : ''}><span style="font-size:26px">${ic}</span><b>${t}</b><small>${s}</small></a>`;
     return `<h1>⚡ Energia e gare</h1>
