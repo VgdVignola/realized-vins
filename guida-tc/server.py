@@ -9810,7 +9810,7 @@ def qr_contatto_chat(k):
     for c in _leggi_conversazioni():
         if c.get('canale') == 'whatsapp' and re.sub(r'\D', '', c.get('contatto') or '')[-10:] == k:
             return {'nome': c.get('nomeContatto') or '', 'messaggi': [{'da': x.get('da'), 'testo': x.get('testo', ''), 'quando': x.get('quando', ''),
-                    'automatico': x.get('automatico', '')} for x in (c.get('messaggi') or [])[-200:]]}
+                    'automatico': x.get('automatico', ''), 'audio': x.get('audio', '')} for x in (c.get('messaggi') or [])[-200:]]}
     return {'messaggi': []}
 
 
@@ -16053,6 +16053,12 @@ class Gestore(SimpleHTTPRequestHandler):
             return self.invia(qr_stato())
         if p.path == '/api/qr-whatsapp/contatti':        # v2.47.0: chi ha scritto dal QR
             return self.invia(qr_contatti())
+        if p.path == '/api/wa/audio':                    # v2.47.1: ascolto di un vocale ricevuto
+            f_ = re.sub(r'[^A-Za-z0-9.]', '', uno('file') or '')
+            pa_ = os.path.join(WA_AUDIO_DIR, f_)
+            if not f_ or '..' in f_ or not os.path.isfile(pa_):
+                return self.invia({'errore': 'Vocale non trovato'}, 404)
+            return self.invia_audio(pa_, 'audio/ogg')
         if p.path == '/api/qr-whatsapp/chat':
             return self.invia(qr_contatto_chat(uno('numero') or ''))
         if p.path == '/api/wa/ritmo':                    # v2.46.0: limiti, invii fatti e coda
@@ -23547,6 +23553,39 @@ def sincronizza_whatsapp():
     finally:
         _WA_SYNC_LOCK.release()
 
+WA_AUDIO_DIR = os.path.join(DATI, 'wa-audio')       # v2.47.1: vocali dei clienti (dal ponte), si aggiungono e basta
+WA_PROMPT_VOCALE = ("Trascrivi in italiano, parola per parola, questo messaggio vocale WhatsApp mandato a Realized PA "
+                    "(consulenza sulle forniture di energia elettrica per Comuni ed Enti pubblici: fatture, POD, contratti, "
+                    "fornitori, Consip, MePA, RUP, determina, CIG).\nRegole: testo fedele, non riassumere e non aggiungere nulla; "
+                    "punteggiatura; numeri, date, orari, importi e telefoni in cifre; parole incomprensibili come [incomprensibile]; "
+                    "se non c'è parlato scrivi soltanto [nessun parlato]. Rispondi solo con la trascrizione.")
+
+
+def wa_trascrivi_vocale(conv_id, wa_id, file):
+    """v2.47.1 — trascrive un vocale con Gemini (come le note vocali) e mette il testo nel messaggio della conversazione"""
+    percorso = os.path.join(WA_AUDIO_DIR, file)
+    try:
+        if not os.path.isfile(percorso):
+            raise RuntimeError('file del vocale non trovato')
+        mime, dati = _nv_audio_per_gemini(percorso)
+        if len(dati) > NV.LIMITE_INLINE:
+            raise RuntimeError('vocale troppo lungo')
+        r = llm_genera('gemini', '', WA_PROMPT_VOCALE, '', 0.1, 8000, immagini=[{'tipo': mime, 'dati': base64.b64encode(dati).decode('ascii')}])
+        if r.get('errore'):
+            raise RuntimeError(r['errore'])
+        testo, esito = '🎤 ' + (r.get('testo') or '').strip(), 'ok'
+    except Exception as e:
+        testo, esito = '🎤 Messaggio vocale: trascrizione non riuscita (%s). Ascoltalo dalla chat.' % str(e)[:120], 'errore'
+    with _CONV_LOCK:
+        lista = _leggi_conversazioni()
+        c = next((x for x in lista if x.get('id') == conv_id), None)
+        mm = next((x for x in (c or {}).get('messaggi') or [] if x.get('waId') == wa_id), None)
+        if mm is not None:
+            mm['testo'], mm['trascritto'] = testo, esito
+            scrivi_json(CONVERSAZIONI, lista)
+    print('[wa vocale] %s: %s' % (file, esito), flush=True)
+
+
 def _sincronizza_whatsapp():
     try:
         wa_scrivi_filtro()      # v2.44.2: prima il filtro si scriveva solo all'avvio del ponte o al salvataggio delle impostazioni,
@@ -23567,6 +23606,7 @@ def _sincronizza_whatsapp():
     parole_chiave = _wa_parole_chiave_config()          # v2.42.0
     liste = _wa_liste_config()                          # v2.44.0: risposte automatiche solo alle liste scelte
     in_lista = _wa_numeri_lista() if liste.get('rispondiSolo') else None
+    da_trascrivere = []                                 # v2.47.1: vocali da trascrivere dopo il salvataggio
     with _CONV_LOCK:
         lista = _leggi_conversazioni()
         for m in nuovi:
@@ -23580,6 +23620,9 @@ def _sincronizza_whatsapp():
             msg = {'da': 'cliente', 'testo': m.get('testo', ''), 'waId': m.get('id', ''),
                    'quando': _ora_locale(m.get('quando')) if m.get('storico') else m.get('quando', ''),
                    'letto': bool(m.get('storico'))}
+            if m.get('audio'):                             # v2.47.1: vocale salvato dal ponte, si trascrive dopo
+                msg['audio'] = re.sub(r'[^A-Za-z0-9.]', '', m['audio'])
+                da_trascrivere.append((conv['id'], msg['waId'], msg['audio']))
             conv['messaggi'].append(msg)
             archivia_messaggio(conv, msg, clienti)
             ricevuti += 1
@@ -23635,6 +23678,8 @@ def _sincronizza_whatsapp():
                                               'generataIl': time.strftime('%Y-%m-%dT%H:%M:%S'),
                                               'stato': 'in_attesa'})
         scrivi_json(CONVERSAZIONI, lista)
+    for x in da_trascrivere:
+        threading.Thread(target=wa_trascrivi_vocale, args=x, daemon=True).start()
     return {'nuovi': ricevuti + inviati, 'ricevuti': ricevuti, 'inviati': inviati}
 
 def sync_whatsapp_giro():

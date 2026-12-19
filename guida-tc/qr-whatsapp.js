@@ -48,7 +48,7 @@ const QRWa = {
     if(r.style.display !== 'none'){ r.style.display = 'none'; return; }
     const d = await API.get('/qr-whatsapp/chat?numero=' + encodeURIComponent(k));
     r.firstElementChild.innerHTML = `<div style="max-height:360px;overflow-y:auto;background:#f7f9fc;border-radius:8px;padding:8px">${(d.messaggi || []).map(m =>
-      `<div style="margin:4px 0;${m.da === 'cliente' ? '' : 'text-align:right'}"><span style="display:inline-block;max-width:80%;text-align:left;white-space:pre-wrap;padding:6px 9px;border-radius:8px;background:${m.da === 'cliente' ? '#ffffff' : '#e3f1e3'};border:1px solid #dde3ec;color:#1a1a1a">${U.esc(m.testo || '')}<br><small style="color:#555">${U.esc((m.quando || '').replace('T', ' ').slice(0, 16))}${m.automatico ? ' · automatico' : ''}</small></span></div>`).join('') || 'Nessun messaggio salvato.'}</div>`;
+      `<div style="margin:4px 0;${m.da === 'cliente' ? '' : 'text-align:right'}"><span style="display:inline-block;max-width:80%;text-align:left;white-space:pre-wrap;padding:6px 9px;border-radius:8px;background:${m.da === 'cliente' ? '#ffffff' : '#e3f1e3'};border:1px solid #dde3ec;color:#1a1a1a">${U.esc(m.testo || '')}${m.audio ? `<br><audio controls preload="none" style="height:32px;margin-top:4px" src="/api/wa/audio?file=${encodeURIComponent(m.audio)}"></audio>` : ''}<br><small style="color:#555">${U.esc((m.quando || '').replace('T', ' ').slice(0, 16))}${m.automatico ? ' · automatico' : ''}</small></span></div>`).join('') || 'Nessun messaggio salvato.'}</div>`;
     r.style.display = '';
   },
   /* v2.46.0 — sequenza dopo il QR: presentazione, link alle schede, scheda contatto, richiesta dati; poi etichetta e rubrica */
