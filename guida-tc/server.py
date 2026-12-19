@@ -33,6 +33,7 @@ import urllib.request, urllib.parse, urllib.error
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
 import archivio_foto, archivio_regole, automazioni_wa, pagamenti, ricorrenze
+import wa_ritmo, google_contatti      # v2.46.0: ritmo degli invii automatici, rubrica Google
 import anagrafica
 import math, difflib
 import itinerari
@@ -8905,6 +8906,38 @@ QR_TESTI_PA = [
     "Servono poi l’elenco delle utenze e le ultime fatture: le spiego io come recuperarle.\n\n"
     "Sito: https://www.realizedpa.it\n\n_Per non ricevere altri messaggi risponda NO._",
 ]
+# v2.46.0 — Vincenzo 19/12/2026: sequenza dopo il QR = presentazione, link alle 4 schede (Drive, «chiunque abbia il link»),
+# scheda contatto, richiesta di nome, cognome, Ente e ruolo. Dalla risposta: etichetta «Realized» sulla chat e contatto
+# «R Nome Cognome» nei Contatti Google. Parte SPENTA (attiva False) finché Vincenzo non approva i testi.
+QR_SEQUENZA_BASE = {
+    'attiva': False,
+    'introSchede': '📄 Qui trova le nostre schede: si aprono dal link, senza scaricare niente.',
+    'schede': [
+        {'titolo': '1 · Presentazione', 'link': 'https://drive.google.com/file/d/1igBe_MVPPirvwC9lK4w-y6PeiQOhKE9Y/view'},
+        {'titolo': '2 · Approfondimento tecnico', 'link': 'https://drive.google.com/file/d/1weJT1_a--XfhD8HamYjFqRxoHrU_1s3y/view'},
+        {'titolo': '3 · Approfondimento finanziario', 'link': 'https://drive.google.com/file/d/1-43mY3SqHIgZZzydi5yiBufYjuCleohU/view'},
+        {'titolo': '4 · Come procedere', 'link': 'https://drive.google.com/file/d/1xktDWM0ECwH5Oavji-I4CZye9QxrUT4r/view'},
+    ],
+    'richiesta': ('Per registrarla tra i miei contatti mi scrive, in un solo messaggio, *nome, cognome, Ente e ruolo*? 📇\n'
+                  'Ad esempio: _Mario Rossi, Comune di …, responsabile ufficio tecnico_\n\n'
+                  'Sito: https://www.realizedpa.it\n_Per non ricevere altri messaggi risponda NO._'),
+    'grazie': 'Grazie {nome}, l’ho registrata tra i miei contatti! 🙏 La ricontatto a breve.\n— Arch. Vincenzo Vignola · Realized PA',
+    'etichetta': 'Realized',
+}
+
+
+def qr_sequenza(reg=None):
+    reg = reg if reg is not None else leggi_json(QR_FILE, {})
+    d = dict(QR_SEQUENZA_BASE)
+    d.update({k: v for k, v in (reg.get('sequenza') or {}).items() if k in QR_SEQUENZA_BASE})
+    return d
+
+
+def qr_testo_schede(seq):
+    return '\n'.join([seq.get('introSchede') or ''] + ['\n*%s*\n%s' % (x.get('titolo', ''), x.get('link', ''))
+                                                      for x in seq.get('schede') or [] if x.get('link')]).strip()
+
+
 # v2.45.1 — Vincenzo 19/12/2026: «il qr deve essere verso 3779610657»: numero di lavoro dei QR e della scheda contatto
 QR_NUMERO_BASE = '393779610657'
 
@@ -9016,33 +9049,47 @@ def qr_risposta(m, cli, clienti):
         gia = False
     linea = m.get('linea')
 
+    seq = qr_sequenza(reg)
+
     def manda():
+      # v2.46.0: tutti gli invii passano da wa_invia_auto (coda, limiti, «sta scrivendo…» 5-15 s)
       try:
         if gia:
-            wa_invia(num, 'Ciao di nuovo! 👋 Le rispondo a breve.\n— Arch. Vincenzo Vignola · Realized S.r.l.', linea)
+            wa_invia_auto(num, 'Ciao di nuovo! 👋 Le rispondo a breve.\n— Arch. Vincenzo Vignola · Realized S.r.l.', linea)
         elif cli:
             sal = titoli.come_rivolgersi(cli)              # v3.67.0
-            wa_invia(num, 'Buongiorno%s, grazie per il messaggio! Le rispondo a breve personalmente.\n— Arch. Vincenzo Vignola · Realized S.r.l.'
-                     % ((' ' + sal) if sal else ''), linea)
+            wa_invia_auto(num, 'Buongiorno%s, grazie per il messaggio! Le rispondo a breve personalmente.\n— Arch. Vincenzo Vignola · Realized S.r.l.'
+                          % ((' ' + sal) if sal else ''), linea)
+        elif seq.get('attiva'):                            # v2.46.0: presentazione, schede, scheda contatto, richiesta dati
+            pres = qr_presentazione_per(cod, reg)
+            T = pres.get('testi') or QR_TESTI_PA
+            vc, vc_nome = vcard_da(pres.get('vcard'))
+            wa_invia_auto(num, T[0], linea)
+            if qr_testo_schede(seq):
+                wa_invia_auto(num, qr_testo_schede(seq), linea)
+            wa_invia_auto(num, T[1], linea)
+            wa_invia_auto(num, '', linea, {'vcard': vc, 'nome': vc_nome})
+            wa_invia_auto(num, seq.get('richiesta') or QR_SEQUENZA_BASE['richiesta'], linea)
         else:
             pres = qr_presentazione_per(cod, reg)                 # v2.45.0: presentazione scelta per il codice del QR
             T = pres.get('testi') or QR_TESTI_PA
             vc, vc_nome = vcard_da(pres.get('vcard'))
-            wa_invia(num, T[0], linea)
-            time.sleep(3); wa_invia(num, T[1], linea)
-            time.sleep(2); wa_invia(num, '', linea, {'vcard': vc, 'nome': vc_nome})
+            wa_invia_auto(num, T[0], linea)
+            wa_invia_auto(num, T[1], linea)
+            wa_invia_auto(num, '', linea, {'vcard': vc, 'nome': vc_nome})
             guida = os.path.join(PROGETTO_REALE, 'Tools', 'materiali-clienti', 'qr-whatsapp', 'guida-invio-contatto.png')
-            time.sleep(2)
             if os.path.isfile(guida):
-                wa_invia_immagine(num, guida, QR_RICHIESTA, linea)
+                wa_invia_auto(num, QR_RICHIESTA, linea, immagine=guida)
             else:
-                wa_invia(num, QR_RICHIESTA, linea)
-            time.sleep(3); wa_invia(num, T[2], linea)
+                wa_invia_auto(num, QR_RICHIESTA, linea)
+            wa_invia_auto(num, T[2], linea)
       except Exception as e:
         print('[qr] risposta non inviata:', e, flush=True)
     threading.Thread(target=manda, daemon=True).start()      # gli invii (con le pause) non bloccano la lettura dei messaggi
     if not gia:
         reg.setdefault('menu', {})[k] = {'il': time.strftime('%Y-%m-%dT%H:%M:%S'), 'inviate': [], 'prova': prova}
+        if seq.get('attiva') and not cli:
+            reg['menu'][k]['sequenza'] = True              # v2.46.0: aspetta nome, cognome, Ente e ruolo
     if not prova:
         reg['numeri'][k] = reg['numeri'].get(k) or {'il': time.strftime('%Y-%m-%dT%H:%M:%S'), 'supporto': supporto}
         if not gia:
@@ -9222,14 +9269,28 @@ def qr_contatto(m, cli):
     if not mn or (datetime.datetime.now() - datetime.datetime.fromisoformat(mn['il'])).days >= 30:
         return False
     dati = _leggi_vcard(vcard) if vcard else None
-    if not dati and not (_RX_MAIL1.search(testo) and len(testo) < 300):
+    rif = None
+    if not dati and mn.get('sequenza') and not mn.get('registrato'):
+        rif = google_contatti.leggi_riferimento(testo)   # v2.46.0: «Mario Rossi, Comune di …, responsabile ufficio tecnico»
+    if not dati and not rif and not (_RX_MAIL1.search(testo) and len(testo) < 300):
         return False                                    # testo normale: lo legge Vincenzo
+    if rif:
+        dati = {'tel': [], 'mail': _RX_MAIL1.findall(testo), 'testo': testo, 'nome': (rif['nome'] + ' ' + rif['cognome']).strip(),
+                'studio': rif['ente'], 'ruolo': rif['ruolo'], 'rif': rif}
     if not dati:
         dati = {'tel': [], 'mail': _RX_MAIL1.findall(testo), 'testo': testo}
     num, linea = m.get('numero') or '', m.get('linea')
+    seq = qr_sequenza(reg) if mn.get('sequenza') else None
     if not mn.get('grazie'):
-        wa_invia(num, 'Grazie, l’ho salvata! 🙏\n— Arch. Vincenzo Vignola · Realized S.r.l.', linea)
+        if seq:
+            nome1 = ((dati.get('rif') or {}).get('nome') or (dati.get('nome') or '').split(' ')[0]).strip()
+            wa_invia_auto(num, (seq.get('grazie') or QR_SEQUENZA_BASE['grazie']).replace('{nome}', nome1).replace('  ', ' ').replace(' ,', ','), linea)
+        else:
+            wa_invia_auto(num, 'Grazie, l’ho salvata! 🙏\n— Arch. Vincenzo Vignola · Realized S.r.l.', linea)
         mn['grazie'] = time.strftime('%Y-%m-%dT%H:%M:%S'); scrivi_json(QR_FILE, reg)
+    if seq and not mn.get('registrato'):
+        mn['registrato'] = time.strftime('%Y-%m-%dT%H:%M:%S'); scrivi_json(QR_FILE, reg)
+        threading.Thread(target=qr_registra_realized, args=(num, linea, dati, seq, bool(mn.get('prova'))), daemon=True).start()
     if mn.get('prova'):
         print('[qr] prova: dati ricevuti', json.dumps(dati, ensure_ascii=False)[:300], flush=True)
         return True
@@ -9250,6 +9311,15 @@ def qr_contatto(m, cli):
                 diff.append('%s: in VinS «%s», nel contatto «%s»' % (etichetta, c.get(campo), val))
         metti('nome', dati.get('nome'), 'nome')
         metti('studio', dati.get('studio'), 'studio')
+        if seq:                                         # v2.46.0: Ente, ruolo e classe Realized
+            if dati.get('rif') and str(c.get('fonte') or '').startswith('QR WhatsApp') and dati.get('nome') and c.get('nome') != dati['nome']:
+                presi.append('nome «%s» (era «%s», il nome WhatsApp)' % (dati['nome'], c.get('nome')))
+                c['nome'] = dati['nome']                # scheda nata dal QR: il nome scritto da lui vale più del nome WhatsApp
+            metti('ente', dati.get('studio'), 'Ente')
+            metti('ruoloEnte', dati.get('ruolo'), 'ruolo')
+            c['classe'] = c.get('classe') or 'Realized'
+            if 'Realized' not in (c.get('etichette') or []):
+                c.setdefault('etichette', []).append('Realized')
         metti('indirizzo', dati.get('indirizzo'), 'indirizzo')
         mail = next((x for x in dati.get('mail') or [] if x), '')
         metti('email', mail, 'mail')
@@ -9280,6 +9350,140 @@ def qr_contatto(m, cli):
         pass
     return True
 
+
+
+# --- v2.46.0 (19/12/2026): chi lascia i dati dopo il QR → etichetta «Realized» sulla chat + Contatti Google «R Nome Cognome»
+GOOGLE_CREATI = os.path.join(DATI, 'google_contatti_creati.jsonl')     # si aggiunge e basta: evita doppioni
+
+
+def _google_cfg():
+    return google_contatti.config(config().get('googleContatti'))
+
+
+def _google_gia_creato(numero):
+    k = re.sub(r'\D', '', numero or '')[-9:]
+    try:
+        with open(GOOGLE_CREATI, encoding='utf-8') as f:
+            return any(k and json.loads(r).get('numero', '')[-9:] == k for r in f if r.strip())
+    except (OSError, ValueError):
+        return False
+
+
+def google_crea_contatto(dati, numero='', prova=False):
+    """crea il contatto nei Contatti Google (mai modifica quelli che ci sono). {'ok','nome'} o {'errore'}"""
+    cfg = _google_cfg()
+    if not cfg.get('attivo'):
+        return {'errore': 'Rubrica Google spenta'}
+    if not cfg.get('refresh'):
+        return {'errore': 'Rubrica Google non collegata'}
+    if numero and not prova and _google_gia_creato(numero):
+        return {'ok': True, 'gia': True}
+    try:
+        r = google_contatti.crea(cfg, dati)
+    except Exception as e:
+        return {'errore': str(e)[:200]}
+    try:
+        with open(GOOGLE_CREATI, 'a', encoding='utf-8') as f:
+            f.write(json.dumps({'quando': time.strftime('%Y-%m-%dT%H:%M:%S'), 'numero': re.sub(r'\D', '', numero or ''), 'id': r.get('id', ''),
+                                'nome': r.get('nome', ''), 'prova': prova}, ensure_ascii=False) + '\n')
+    except OSError as e:
+        print('[google contatti] registro:', e, flush=True)
+    return r
+
+
+def wa_metti_etichetta(numero, etichetta, linea=None):
+    canali = leggi_canali()
+    l = _linea(linea, canali) if linea else (
+        next((x for x in canali['whatsapp'] if wa_bridge_processo_attivo(x['id'])), None) or _linea(None, canali))
+    if not l:
+        return {'errore': 'Nessun numero WhatsApp configurato'}
+    cod, txt = http(_url_linea(l) + '/etichetta', 'POST', corpo={'numero': numero, 'etichetta': etichetta}, timeout=20)
+    try:
+        return json.loads(txt)
+    except Exception:
+        return {'errore': 'Ponte WhatsApp: errore %s' % cod}
+
+
+def qr_registra_realized(num, linea, dati, seq, prova=False):
+    """etichetta WhatsApp Business + Contatti Google; avviso su Telegram con l'esito"""
+    esiti = []
+    if not prova and seq.get('etichetta'):
+        r = wa_metti_etichetta(num, seq['etichetta'], linea)
+        esiti.append('etichetta %s %s' % (seq['etichetta'], '✓' if r.get('ok') else '✗ ' + str(r.get('errore'))[:80]))
+    rif = dati.get('rif') or {}
+    if not rif:
+        parti = (dati.get('nome') or '').split()
+        rif = {'nome': parti[0] if parti else '', 'cognome': ' '.join(parti[1:]), 'ente': dati.get('studio') or '', 'ruolo': dati.get('ruolo') or ''}
+    k = re.sub(r'\D', '', num)
+    g = google_crea_contatto({'nome': rif.get('nome'), 'cognome': rif.get('cognome'), 'ente': rif.get('ente'), 'ruolo': rif.get('ruolo'),
+                              'telefono': '+' + k if len(k) > 10 else '+39' + k, 'mail': next((x for x in dati.get('mail') or [] if x), ''),
+                              'nota': ('PROVA — si può cancellare. ' if prova else '') + 'Arrivato dal QR WhatsApp il %s' % time.strftime('%d/%m/%Y')},
+                             num, prova)
+    esiti.append('rubrica Google %s' % ('✓ ' + (g.get('nome') or '') if g.get('ok') else '✗ ' + str(g.get('errore'))[:80]))
+    print('[qr] registrazione Realized:', '; '.join(esiti), flush=True)
+    try:
+        _avviso_tg('📇 Dal QR%s: %s %s · %s · %s\n%s' % (' (prova)' if prova else '', rif.get('nome', ''), rif.get('cognome', ''),
+                   rif.get('ente') or '—', rif.get('ruolo') or '—', '\n'.join(esiti)))
+    except Exception:
+        pass
+
+
+def google_stato():
+    cfg = _google_cfg()
+    n = 0
+    try:
+        with open(GOOGLE_CREATI, encoding='utf-8') as f:
+            n = sum(1 for r in f if r.strip())
+    except OSError:
+        pass
+    return {'attivo': bool(cfg.get('attivo')), 'configurato': bool(cfg.get('clientId') and cfg.get('clientSecret')),
+            'collegato': bool(cfg.get('refresh')), 'collegatoIl': cfg.get('collegatoIl', ''), 'prefisso': cfg.get('prefisso', 'R'),
+            'gruppo': cfg.get('gruppo', 'Realized'), 'creati': n,
+            'clientId': (cfg.get('clientId') or '')[:12] + '…' if cfg.get('clientId') else '', 'indirizzoRitorno': GOOGLE_RITORNO}
+
+
+GOOGLE_RITORNO = 'http://localhost:9903/api/google-contatti/ritorno'
+_GOOGLE_STATI = {}
+
+
+def _google_ritorno(q):
+    """codice del consenso Google → token permanente salvato in config.json"""
+    if q.get('error'):
+        return {'errore': 'Google: ' + q['error']}
+    st = q.get('state') or ''
+    if st not in _GOOGLE_STATI or time.time() - _GOOGLE_STATI[st] > 1800:
+        return {'errore': 'Collegamento scaduto o aperto da un altro pulsante: premi di nuovo «Collega»'}
+    if not q.get('code'):
+        return {'errore': 'Nell’indirizzo manca il codice di Google'}
+    r = google_contatti.scambia_codice(_google_cfg(), q['code'], GOOGLE_RITORNO)
+    if r.get('errore'):
+        return r
+    _GOOGLE_STATI.pop(st, None)
+    _google_salva({'refresh': r['refresh'], 'collegatoIl': time.strftime('%Y-%m-%dT%H:%M:%S')})
+    return {'ok': True}
+
+
+def _qr_valida_sequenza(v):
+    schede = v.get('schede')
+    if schede is not None:
+        if not isinstance(schede, list) or len(schede) > 8:
+            return 'Al massimo 8 schede'
+        for x in schede:
+            if not isinstance(x, dict) or (x.get('link') and not str(x['link']).startswith('https://')):
+                return 'Ogni scheda vuole un link che inizia con https://'
+    for k0 in ('introSchede', 'richiesta', 'grazie', 'etichetta'):
+        if k0 in v and len(str(v[k0] or '')) > 2000:
+            return 'Testo troppo lungo: %s' % k0
+    if v.get('attiva') and not str(v.get('richiesta', QR_SEQUENZA_BASE['richiesta']) or '').strip():
+        return 'Serve il messaggio che chiede nome, cognome, Ente e ruolo'
+    return None
+
+
+def _google_salva(campi):
+    c = config()
+    g = c.setdefault('googleContatti', {})
+    g.update(campi)
+    scrivi_json(CONFIG, c, privato=True)
 
 
 # --- v2.34.0 (17/12/2026): contatti con un onomastico riconosciuto, usato dalla cartolina e dalla sezione Santi
@@ -9449,6 +9653,7 @@ def qr_stato():
             'testi': reg.get('testi') if len(reg.get('testi') or []) == 3 else QR_TESTI, 'testiBase': QR_TESTI,
             'presentazioni': qr_presentazioni(reg), 'telefonoProfilo': bool(_mio_numero()),
             'numeroQR': qr_numero(reg), 'linkQR': {c: qr_link(c, reg) for c in QR_SUPPORTI},
+            'sequenza': qr_sequenza(reg), 'sequenzaBase': QR_SEQUENZA_BASE,
             'schede': {k0: v[0] for k0, v in QR_SCHEDE.items()}, 'scelte': scelte, 'si': si}
 
 
@@ -15680,6 +15885,7 @@ class Gestore(SimpleHTTPRequestHandler):
                             'barzellette': dict(_wa_barzellette_config(),
                                                 archivio=len(_wa_barzellette_config()['archivio'])),
                             'paroleChiave': _wa_parole_chiave_config(),
+                            'ritmo': _wa_ritmo_config(),
                             'liste': _wa_liste_config()}})
 
         if p.path == '/api/campagne-mail':
@@ -15688,6 +15894,25 @@ class Gestore(SimpleHTTPRequestHandler):
             return self.invia(piano_comunicazioni())
         if p.path == '/api/qr-whatsapp':
             return self.invia(qr_stato())
+        if p.path == '/api/wa/ritmo':                    # v2.46.0: limiti, invii fatti e coda
+            return self.invia(wa_ritmo_stato())
+        if p.path == '/api/google-contatti':             # v2.46.0: rubrica Google
+            return self.invia(google_stato())
+        if p.path == '/api/google-contatti/collega':
+            cfg = _google_cfg()
+            if not (cfg.get('clientId') and cfg.get('clientSecret')):
+                return self.invia({'errore': 'Prima incolla ID client e segreto client di Google'}, 400)
+            st = uuid.uuid4().hex
+            _GOOGLE_STATI.clear(); _GOOGLE_STATI[st] = time.time()
+            return self.invia({'link': google_contatti.link_consenso(cfg['clientId'], GOOGLE_RITORNO, st)})
+        if p.path == '/api/google-contatti/ritorno':
+            q_ = dict(urllib.parse.parse_qsl(p.query))
+            r_ = _google_ritorno(q_)
+            h_ = ('<!doctype html><meta charset="utf-8"><title>Rubrica Google</title><body style="font-family:sans-serif;background:#fff;color:#1a1a1a;'
+                  'max-width:560px;margin:40px auto;padding:0 16px"><h2>%s</h2><p>%s</p><p><a href="/">Torna a VinS</a></p></body>'
+                  % (('✅ Rubrica Google collegata', 'Da adesso VinS può creare i contatti «R Nome Cognome» nel gruppo Realized. Puoi chiudere questa pagina.')
+                     if r_.get('ok') else ('❌ Collegamento non riuscito', __import__('html').escape(r_.get('errore') or '')))).encode('utf-8')
+            self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(h_))); self.end_headers(); self.wfile.write(h_); return
         if p.path == '/api/santi':                       # v2.34.0: santi della settimana in corso e della successiva
             return self.invia(santi_settimane(uno('data') or '', uno('anno') or ''))
         if p.path == '/api/giorno':
@@ -17083,6 +17308,13 @@ class Gestore(SimpleHTTPRequestHandler):
                 reg['presentazioni'] = d['presentazioni']
             if d.get('presentazioniBase'):
                 reg.pop('presentazioni', None)
+            if isinstance(d.get('sequenza'), dict):                # v2.46.0
+                err = _qr_valida_sequenza(d['sequenza'])
+                if err:
+                    return self.invia({'errore': err}, 400)
+                reg['sequenza'] = {k0: d['sequenza'][k0] for k0 in QR_SEQUENZA_BASE if k0 in d['sequenza']}
+            if d.get('sequenzaBase'):
+                reg['sequenza'] = {'attiva': bool((reg.get('sequenza') or {}).get('attiva'))}
             if 'numeroQR' in d:                                   # v2.45.1
                 n = re.sub(r'\D', '', str(d.get('numeroQR') or ''))
                 if n and len(n) < 9:
@@ -17090,6 +17322,37 @@ class Gestore(SimpleHTTPRequestHandler):
                 reg['numeroQR'] = n
             scrivi_json(QR_FILE, reg)
             return self.invia({'ok': True, 'attivo': reg.get('attivo', True)})
+        if p.path == '/api/google-contatti':             # v2.46.0: impostazioni della rubrica Google (chiavi solo in config.json)
+            campi = {}
+            for k0 in ('clientId', 'clientSecret'):
+                v0 = str(d.get(k0) or '').strip()
+                if v0 and '•' not in v0 and '…' not in v0:
+                    campi[k0] = v0
+            if 'attivo' in d: campi['attivo'] = bool(d['attivo'])
+            if 'prefisso' in d: campi['prefisso'] = str(d['prefisso'] or '').strip()[:6]
+            if 'gruppo' in d: campi['gruppo'] = str(d['gruppo'] or '').strip()[:40]
+            if d.get('scollega'): campi['refresh'] = ''
+            if campi.get('attivo') and not (_google_cfg().get('refresh') or campi.get('refresh')):
+                return self.invia({'errore': 'Prima collega la rubrica Google (pulsante «Collega»)'}, 400)
+            _google_salva(campi)
+            return self.invia(dict(google_stato(), ok=True))
+        if p.path == '/api/google-contatti/incolla':     # aperto dal telefono: si incolla l'indirizzo della pagina che non si apre
+            q_ = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(str(d.get('indirizzo') or '')).query))
+            return self.invia(_google_ritorno(q_))
+        if p.path == '/api/google-contatti/verifica':
+            try:
+                return self.invia(google_contatti.verifica(_google_cfg()))
+            except Exception as e:
+                return self.invia({'errore': str(e)[:200]})
+        if p.path == '/api/google-contatti/prova':       # crea «R Prova VinS» per vedere che arriva sul telefono
+            cfg0 = _google_cfg()
+            if not cfg0.get('refresh'):
+                return self.invia({'errore': 'Rubrica Google non collegata'})
+            try:
+                return self.invia(google_contatti.crea(cfg0, {'nome': 'Prova', 'cognome': 'VinS', 'ente': 'Comune di Esempio', 'ruolo': 'prova',
+                                                               'nota': 'Contatto di prova creato da VinS: si può cancellare.'}))
+            except Exception as e:
+                return self.invia({'errore': str(e)[:200]})
         if p.path == '/api/attivita/rivedi':
             return self.invia(attivita_rivedi(d))
         if p.path == '/api/attivita/impara':
@@ -17225,7 +17488,7 @@ class Gestore(SimpleHTTPRequestHandler):
                 c.setdefault('integrazioni', {}).update(d['integrazioni'])
             if 'whatsapp' in d:
                 for sezione in ('rispostaAutomatica', 'promemoriaAppuntamenti',
-                                'fuoriOrario', 'ferie', 'barzellette', 'paroleChiave', 'liste'):
+                                'fuoriOrario', 'ferie', 'barzellette', 'paroleChiave', 'liste', 'ritmo'):
                     valori = d['whatsapp'].get(sezione)
                     if not valori:
                         continue
@@ -18004,6 +18267,8 @@ def _valida_whatsapp(sezione, v):
                 if corte:
                     return ('Frase troppo corta: «%s». Serve almeno 6 caratteri, '
                             'altrimenti la barzelletta parte su quasi ogni messaggio.' % corte[0])
+        if sezione == 'ritmo':                          # v2.46.0
+            return wa_ritmo.valida(v)
         if sezione == 'liste':
             nomi = [str(x).strip() for x in (v.get('etichette') or []) if str(x).strip()]
             numeri = [re.sub(r'\D', '', str(x)) for x in (v.get('numeri') or [])]
@@ -22920,7 +23185,8 @@ def wa_invia(numero, testo, linea=None, extra=None):
         next((x for x in canali['whatsapp'] if wa_bridge_processo_attivo(x['id'])), None) or _linea(None, canali))
     if not l:
         return {'errore': 'Nessun numero WhatsApp configurato'}
-    cod, txt = http(_url_linea(l) + '/invia', 'POST', corpo=dict({'numero': numero, 'testo': testo}, **(extra or {})), timeout=15)
+    cod, txt = http(_url_linea(l) + '/invia', 'POST', corpo=dict({'numero': numero, 'testo': testo}, **(extra or {})),
+                    timeout=15 + int((extra or {}).get('scrivi') or 0) / 1000)
     try:
         d = json.loads(txt)
     except Exception:
@@ -22941,6 +23207,147 @@ def wa_invia(numero, testo, linea=None, extra=None):
 
 WA_INVIATI_VINS = os.path.join(DATI, 'wa_inviati_vins.json')
 _WA_VINS_LOCK = threading.Lock()
+
+# --- v2.46.0 (19/12/2026) ritmo degli invii AUTOMATICI (risposte, QR): Vincenzo «massimo 20 in un'ora,
+# risposta in tempi random tra 5 e 15 secondi». Limiti in config whatsapp.ritmo (3/min, 20/ora, 60/giorno).
+# Ogni invio automatico entra in coda (dati/wa_coda_auto.json) e parte quando i limiti lo permettono,
+# con «sta scrivendo…» per 5-15 secondi. Oltre il limite si aspetta: al cliente non si dice niente.
+# Registro di ogni invio (si aggiunge e basta): dati/wa_ritmo_log.jsonl. Gli invii a mano non passano di qui.
+WA_CODA_F = os.path.join(DATI, 'wa_coda_auto.json')
+WA_RITMO_LOG = os.path.join(DATI, 'wa_ritmo_log.jsonl')
+_WA_CODA_LOCK = threading.Lock()
+_WA_CODA = {'thread': None, 'storico': None}
+
+
+def _wa_ritmo_config():
+    return wa_ritmo.config((config().get('whatsapp') or {}).get('ritmo'))
+
+
+def _wa_storico():
+    """istanti degli invii automatici delle ultime 24 ore (letti dal registro una volta, poi in memoria)"""
+    if _WA_CODA['storico'] is None:
+        st, da = [], time.time() - 86400
+        try:
+            with open(WA_RITMO_LOG, encoding='utf-8') as f:
+                for r in f:
+                    try:
+                        d = json.loads(r)
+                        if d.get('esito') == 'inviato' and float(d.get('t') or 0) > da:
+                            st.append(float(d['t']))
+                    except Exception:
+                        pass
+        except OSError:
+            pass
+        _WA_CODA['storico'] = st
+    return _WA_CODA['storico']
+
+
+def _wa_ritmo_registra(voce, esito, errore=''):
+    try:
+        with open(WA_RITMO_LOG, 'a', encoding='utf-8') as f:
+            f.write(json.dumps({'t': round(time.time(), 1), 'quando': time.strftime('%Y-%m-%dT%H:%M:%S'), 'numero': voce.get('numero', ''),
+                                'tipo': 'immagine' if voce.get('immagine') else ('vcard' if (voce.get('extra') or {}).get('vcard') else 'testo'),
+                                'esito': esito, 'errore': errore[:200], 'inCodaDal': voce.get('il', '')}, ensure_ascii=False) + '\n')
+    except OSError as e:
+        print('[wa ritmo] registro:', e, flush=True)
+
+
+def wa_invia_auto(numero, testo, linea=None, extra=None, immagine=None):
+    """invio AUTOMATICO: con il ritmo acceso va in coda e parte rispettando i limiti; spento = subito come prima"""
+    if not _wa_ritmo_config()['attivo']:
+        return wa_invia_immagine(numero, immagine, testo, linea) if immagine else wa_invia(numero, testo, linea, extra)
+    voce = {'id': uuid.uuid4().hex[:12], 'numero': numero, 'testo': testo or '', 'linea': linea, 'extra': extra or None,
+            'immagine': immagine or '', 'il': time.strftime('%Y-%m-%dT%H:%M:%S'), 'tentativi': 0}
+    with _WA_CODA_LOCK:
+        coda = leggi_json(WA_CODA_F, [])
+        coda.append(voce)
+        scrivi_json(WA_CODA_F, coda)
+    _wa_coda_avvia()
+    return {'ok': True, 'inCoda': True}
+
+
+def _wa_coda_avvia():
+    with _WA_CODA_LOCK:
+        t = _WA_CODA['thread']
+        if t and t.is_alive():
+            return
+        t = threading.Thread(target=_wa_coda_giro, daemon=True, name='wa-coda')
+        _WA_CODA['thread'] = t
+        t.start()
+
+
+def _wa_coda_giro():
+    vuota = 0
+    while True:
+        try:
+            with _WA_CODA_LOCK:
+                coda = leggi_json(WA_CODA_F, [])
+            if not coda:
+                vuota += 1
+                if vuota > 60:                      # un minuto senza niente: si ferma, riparte al prossimo invio
+                    return
+                time.sleep(1)
+                continue
+            vuota = 0
+            cfg = _wa_ritmo_config()
+            st = _wa_storico()
+            ora = time.time()
+            st[:] = [t for t in st if t > ora - 86400]
+            att = wa_ritmo.attesa(st, ora, cfg) if cfg['attivo'] else 0
+            if att > 0:
+                time.sleep(min(att, 20))
+                continue
+            v = coda[0]
+            ms = int(wa_ritmo.pausa(cfg) * 1000) if cfg['attivo'] else 0
+            try:
+                if v.get('immagine'):               # immagini: niente «sta scrivendo», solo la pausa
+                    time.sleep(ms / 1000)
+                    r = wa_invia_immagine(v['numero'], v['immagine'], v.get('testo', ''), v.get('linea'))
+                else:
+                    extra = dict(v.get('extra') or {})
+                    if ms:
+                        extra['scrivi'] = ms
+                    r = wa_invia(v['numero'], v.get('testo', ''), v.get('linea'), extra or None)
+            except Exception as e:
+                r = {'errore': str(e)}
+            err = (r or {}).get('errore') or ''
+            scarta = False
+            with _WA_CODA_LOCK:
+                coda = leggi_json(WA_CODA_F, [])
+                if not err:
+                    coda = [x for x in coda if x.get('id') != v['id']]
+                else:
+                    for x in coda:
+                        if x.get('id') == v['id']:
+                            x['tentativi'] = int(x.get('tentativi') or 0) + 1
+                            x['errore'] = err[:200]
+                            scarta = x['tentativi'] >= 5
+                    if scarta:
+                        coda = [x for x in coda if x.get('id') != v['id']]
+                scrivi_json(WA_CODA_F, coda)
+            if not err:
+                st.append(time.time())
+                _wa_ritmo_registra(v, 'inviato')
+            else:
+                _wa_ritmo_registra(v, 'scartato' if scarta else 'errore', err)
+                print('[wa ritmo] invio non riuscito (%s):' % ('scartato' if scarta else 'riprovo'), err, flush=True)
+                if scarta:
+                    try:
+                        _avviso_tg('⚠️ WhatsApp: un messaggio automatico a %s non è partito dopo 5 tentativi (%s).' % (v.get('numero', ''), err[:120]))
+                    except Exception:
+                        pass
+                time.sleep(60)                      # ponte spento o numero scollegato: si riprova tra un minuto
+        except Exception as e:
+            print('[wa ritmo] coda:', e, flush=True)
+            time.sleep(30)
+
+
+def wa_ritmo_stato():
+    ora = time.time()
+    st = [t for t in _wa_storico() if t > ora - 86400]
+    coda = leggi_json(WA_CODA_F, [])
+    return {'config': _wa_ritmo_config(), 'conteggi': wa_ritmo.conteggi(st, ora), 'inCoda': len(coda),
+            'prossimo': (coda[0].get('il') if coda else ''), 'attesa': round(wa_ritmo.attesa(st, ora, _wa_ritmo_config()))}
 
 def _wa_leggi_nuovi():
     if not os.path.exists(WA_IN):
@@ -23055,7 +23462,7 @@ def _sincronizza_whatsapp():
                     print('[parole chiave] avviso:', e, flush=True)
             if scelta:
                 tipo_auto, testo_auto = scelta
-                if not wa_invia(m.get('numero', ''), testo_auto, conv['linea']).get('errore'):
+                if not wa_invia_auto(m.get('numero', ''), testo_auto, conv['linea']).get('errore'):   # v2.46.0: con il ritmo
                     conv['messaggi'].append({'da': 'io', 'testo': testo_auto,
                                              'quando': time.strftime('%Y-%m-%dT%H:%M:%S'),
                                              'letto': True, 'automatico': tipo_auto})
@@ -23096,6 +23503,11 @@ def _custode_ponte():
         wa_scrivi_filtro()
     except Exception as e:
         print('[wa] filtro liste:', e, flush=True)
+    try:
+        if leggi_json(WA_CODA_F, []):                 # v2.46.0: dopo un riavvio la coda degli invii automatici riparte
+            _wa_coda_avvia()
+    except Exception as e:
+        print('[wa ritmo] coda:', e, flush=True)
     if not sys.platform.startswith('linux') or wa_bridge_prerequisiti():
         return
     for l in leggi_canali()['whatsapp']:
