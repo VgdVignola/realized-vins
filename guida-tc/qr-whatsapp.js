@@ -11,8 +11,8 @@ const QRWa = {
         Il 377 riceve sempre tutto, come prova.</p>
       <div class="griglia g3">
         <div class="box"><b>${d.contatti}</b> contatti dal QR<br><small>${Object.entries(d.perSupporto).map(([k, n]) => U.esc(k) + ' ' + n).join(' · ') || '—'}</small></div>
-        <div class="box"><b>Schede chieste</b><br><small>${Object.entries(d.schede).map(([k, n]) => 'scheda ' + k + ': ' + (d.scelte[k] || 0)).join(' · ')}</small></div>
-        <div class="box"><b>${d.si}</b> SÌ al sopralluogo</div></div>
+        <div class="box"><b>${(d.seqConti || {}).inviate || 0}</b> hanno ricevuto le 4 schede Realized PA<br><small>i clic sui link del Drive non si possono contare</small></div>
+        <div class="box"><b>${(d.seqConti || {}).dati || 0}</b> hanno lasciato nome, Ente e ruolo<br><small>${(d.seqConti || {}).rubrica || 0} messi nella rubrica Google</small></div></div>
       <div id="qr-pres"></div>`;
     el.insertAdjacentHTML('beforeend', `<h3 style="margin-top:14px">🖨 QR da stampare</h3>
       <p class="cl-origine">Ogni QR apre WhatsApp verso <b>+${U.esc(d.numeroQR || '')}</b> con la frase già scritta e il codice del supporto.
