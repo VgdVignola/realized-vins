@@ -7,8 +7,8 @@ const QRWa = {
     let d; try { d = await API.get('/qr-whatsapp'); } catch(e){ el.innerHTML = '<h2>📲 QR WhatsApp</h2><p>Server non raggiungibile.</p>'; return; }
     const et = ['1 · Presentazione di Realized S.r.l.', '2 · Presentazione di Vincenzo (poi parte la scheda contatto)', '3 · Menu delle schede'];
     el.innerHTML = `<h2>📲 QR WhatsApp <label class="interruttore" style="font-size:14px;margin-left:10px"><input type="checkbox" ${d.attivo ? 'checked' : ''} onchange="QRWa.attiva(this.checked)"> risposta automatica ${d.attivo ? 'accesa' : 'spenta'}</label></h2>
-      <p class="cl-origine">Chi inquadra il QR scrive «${U.esc(d.frase)} (codice)». VinS risponde con la presentazione del codice (3 messaggi e la scheda contatto). Nella presentazione dell'edilizia, scrivendo <b>scheda 1</b>, <b>scheda 2</b> o <b>scheda 4</b> riceve
-        ${Object.entries(d.schede).map(([k, n]) => '<b>' + U.esc(n) + '</b>').join(', ')} in PDF; con <b>SÌ</b> va in agenda la richiamata urgente. Il 377 riceve sempre tutto, come prova.</p>
+      <p class="cl-origine">Chi inquadra il QR scrive «${U.esc(d.frase)} (codice)». VinS risponde con la presentazione del codice (3 messaggi e la scheda contatto), di base Realized PA. Il menu «scheda 1/2/4» dell'edilizia è spento.
+        Il 377 riceve sempre tutto, come prova.</p>
       <div class="griglia g3">
         <div class="box"><b>${d.contatti}</b> contatti dal QR<br><small>${Object.entries(d.perSupporto).map(([k, n]) => U.esc(k) + ' ' + n).join(' · ') || '—'}</small></div>
         <div class="box"><b>Schede chieste</b><br><small>${Object.entries(d.schede).map(([k, n]) => 'scheda ' + k + ': ' + (d.scelte[k] || 0)).join(' · ')}</small></div>
@@ -49,14 +49,14 @@ const QRWa = {
       <div class="azioni"><button class="b primario" onclick="QRWa.salvaPres()">💾 Salva le presentazioni</button>
         <button class="b" onclick="QRWa.nuova()">+ Nuova presentazione</button>
         <button class="b" onclick="QRWa.basePres()">↩ Presentazioni di base</button></div>
-      <small class="cl-origine">Nel messaggio 3 dell'edilizia lascia «scheda 1», «scheda 2», «scheda 4»: VinS riconosce solo queste parole esatte. Mai cifre di risparmio nei testi.</small>`;
+      <small class="cl-origine">Mai cifre di risparmio nei testi.</small>`;
   },
   codice(i, k, si){ this.pres.forEach((p, j) => { p.codici = (p.codici || []).filter(c => c !== k); if(si && j === i) p.codici.push(k); }); this.disegnaPres(); },
   duplica(i){ const c = JSON.parse(JSON.stringify(this.pres[i])); c.id = 'p' + Date.now().toString(36); c.nome += ' (copia)'; c.predefinita = false; c.codici = []; this.pres.push(c); this.disegnaPres(); },
   nuova(){ this.pres.push({id:'p' + Date.now().toString(36), nome:'Nuova presentazione', predefinita:false, codici:[], testi:['', '', ''], vcard:Object.assign({}, (this.pres.find(p => p.predefinita) || {}).vcard || {})}); this.disegnaPres(); },
   togli(i){ if(!confirm('Togliere «' + this.pres[i].nome + '»?')) return; this.pres.splice(i, 1); this.disegnaPres(); },
   async salvaPres(){ const r = await API.post('/qr-whatsapp', {presentazioni:this.pres}); if(r.errore) return avviso(r.errore, 'err'); avviso('Presentazioni salvate', 'ok'); this.disegna(); },
-  async basePres(){ if(!confirm('Torno alle presentazioni di base (Realized PA + edilizia)? Le modifiche fatte si perdono.')) return; await API.post('/qr-whatsapp', {presentazioniBase:true}); this.disegna(); },
+  async basePres(){ if(!confirm('Torno alla presentazione di base (Realized PA)? Le modifiche fatte si perdono.')) return; await API.post('/qr-whatsapp', {presentazioniBase:true}); this.disegna(); },
   async salvaNumero(){ const r = await API.post('/qr-whatsapp', {numeroQR:(document.getElementById('qr-num') || {}).value || ''}); if(r.errore) return avviso(r.errore, 'err'); avviso('Numero dei QR salvato', 'ok'); this.disegna(); },
   async attiva(si){ await API.post('/qr-whatsapp', {attivo:si}); avviso('Risposta automatica ' + (si ? 'accesa' : 'spenta'), 'ok'); this.disegna(); },
   async salva(){ const t = [...document.querySelectorAll('.qr-t')].map(x => x.value); await API.post('/qr-whatsapp', {testi:t}); avviso('Testi salvati', 'ok'); this.disegna(); },
