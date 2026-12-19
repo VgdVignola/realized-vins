@@ -162,15 +162,6 @@ const Tour = {
       {intro:true, titolo:'Riscontri e standard', testo:'Durante un gesto compare l’<b>etichetta</b> al centro e il telefono <b>vibra</b> quando l’azione parte. «<b>↺ Torna allo standard</b>» ripristina tutto; l’interruttore in alto spegne i gesti.'}
     ]},
 
-    albert:{titolo:'Caricare le attività su gestionale', durata:'3 minuti', pagina:'albert', passi:[
-      {sel:'#menu .cap[data-vista="albert"]', titolo:'Quante ne mancano', testo:'Accanto alla voce del menu, un <b>pallino colorato per tipo</b> con il numero di attività ancora da caricare: 🔵 telefonate, 🟢 incontri, 🟠 sopralluoghi, 🩵 SMS/mail.'},
-      {vista:'albert', prima:() => { Albert.vista = 'elenco'; }, sel:'.ab-sl', facoltativo:true, titolo:'Il caricamento dal browser', testo:'<b>🚀 Carica</b> apre gestionale su «Nuova Attività» e lo script <b>Tampermonkey</b> compila la scheda da solo. La prima volta installa lo script da qui.'},
-      {sel:'.ab-tab thead', facoltativo:true, titolo:'Le colonne di gestionale', testo:'Per ogni attività: <b>Tipo, Motivo, Ramo, Categoria</b> (di base Generica · Building · IMPERMEABILIZZAZIONI) e la <b>nota</b> che andrà su Albert.'},
-      {sel:'.ab-azioni', facoltativo:true, titolo:'Carica, modifica, elimina', testo:'<b>🚀</b> avvia il caricamento, <b>✏️</b> apre la finestra con tutti i campi (si salvano da soli), <b>🗑</b> la toglie dall’elenco senza cancellare la nota d’origine.'},
-      {intro:true, titolo:'La nota: massimo 128 caratteri', testo:'Spazi compresi, con data e orario: <i>01/10/2026 ore 10:51 - Esito: parlato · …</i>. Oltre il limite la nota è rossa e il caricamento si blocca finché non la accorci.'},
-      {intro:true, titolo:'Il salvataggio resta tuo', testo:'Su gestionale controlli i campi e premi <b>💾</b>. Poi nel riquadro verde <b>«✓ Salvata, segna in VinS»</b>: l’attività esce dall’elenco e i pallini si aggiornano. Se gestionale trova omonimi, clicchi quello giusto e lo script prosegue.'}
-    ]},
-
     toni:{titolo:'Il tono dei messaggi', durata:'1 minuto', pagina:'comunicazioni', passi:[
       {vista:'comunicazioni', sel:'.tono-barra', facoltativo:true, titolo:'Quattro registri', testo:'Sopra ogni messaggio: <b>🎩 Formale tecnico</b> (Lei, titolo e cognome) · <b>🤝 Cordiale</b> (Lei, caldo) · <b>👋 Tu, per nome</b> · <b>🍻 Amico stretto</b>. Un tocco riscrive il testo cambiando solo il registro.'},
       {intro:true, titolo:'Il tono di base del cliente', testo:'Nella scheda del cliente (✏️ Modifica) scegli il <b>«Tono di base dei messaggi»</b>: bozze WhatsApp, SMS, mail e promemoria di quel cliente si adattano da soli. Date, importi, indirizzi e firma non cambiano; invii sempre tu.'}
