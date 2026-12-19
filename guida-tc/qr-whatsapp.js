@@ -42,6 +42,20 @@ const QRWa = {
       <label style="font-size:12.5px;display:block;margin-top:8px">Richiesta dei dati (ultimo messaggio)</label>${ta('richiesta', 90)}
       <label style="font-size:12.5px;display:block">Grazie dopo la risposta ({nome} = il nome che ha scritto)</label>${ta('grazie', 50)}
       <label style="font-size:12.5px">Etichetta WhatsApp Business</label> <input class="qr-sq" data-k="etichetta" value="${U.esc(q.etichetta || '')}" style="width:160px">
+      <h4 style="margin-top:14px">↩️ A chi riscrive dal QR (entro 24 ore)</h4>
+      <p class="cl-origine">Riceve questo messaggio invece della presentazione completa. <b>{comandi}</b> diventa l'elenco delle parole chiave qui sotto (se sono accese).</p>
+      ${ta('ritorno', 80)}
+      <h4 style="margin-top:14px">🔑 Parole chiave per chi ha già scritto dal QR
+        <label class="interruttore" style="font-size:13px;margin-left:8px"><input type="checkbox" id="qr-cm-on" ${q.comandiAttivi ? 'checked' : ''}> ${q.comandiAttivi ? 'accese' : 'spente'}</label></h4>
+      <p class="cl-origine">Valgono per 90 giorni dal QR e solo se il messaggio è <b>esattamente</b> una delle parole (maiuscole o minuscole uguali). Qualsiasi altro messaggio lo leggi tu.</p>
+      ${(q.comandi || []).map((c, i) => `<div class="box" style="margin:6px 0;padding:8px">
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><input class="qr-cm" data-i="${i}" data-c="parole" value="${U.esc((c.parole || []).join(', '))}" style="flex:1;min-width:200px" placeholder="parole, separate da virgola">
+          <select class="qr-cm" data-i="${i}" data-c="cosa">${[['schede','manda tutte le schede'],['scheda','manda la scheda col numero (SCHEDA 1…)'],['vcard','manda la scheda contatto'],['testo','manda il testo qui sotto']]
+            .map(([v, n]) => `<option value="${v}" ${c.cosa === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
+          <button class="b piccolo" onclick="QRWa.leggiSeq();QRWa.seq.comandi.splice(${i},1);QRWa.disegnaSeq()">✕</button></div>
+        <input class="qr-cm" data-i="${i}" data-c="aiuto" value="${U.esc(c.aiuto || '')}" style="width:100%;margin-top:4px" placeholder="riga di istruzione (va in {comandi})">
+        <textarea class="qr-cm" data-i="${i}" data-c="testo" style="width:100%;min-height:36px;margin-top:4px;font-size:13px;padding:6px 8px;border-radius:8px" placeholder="testo (solo per «manda il testo»; per le schede, vuoto = i link della sequenza)">${U.esc(c.testo || '')}</textarea></div>`).join('')}
+      <button class="b piccolo" onclick="QRWa.leggiSeq();(QRWa.seq.comandi = QRWa.seq.comandi || []).push({parole:[], cosa:'testo', testo:'', aiuto:''});QRWa.disegnaSeq()">+ parola chiave</button>
       <p style="margin-top:8px"><button class="b" onclick="QRWa.salvaSeq()">Salva la sequenza</button>
         <button class="b piccolo" onclick="QRWa.baseSeq()">Testi di base</button></p>`;
   },
@@ -49,6 +63,9 @@ const QRWa = {
     document.querySelectorAll('.qr-sq').forEach(x => this.seq[x.dataset.k] = x.value);
     document.querySelectorAll('.qr-sct').forEach(x => this.seq.schede[+x.dataset.i].titolo = x.value);
     document.querySelectorAll('.qr-scl').forEach(x => this.seq.schede[+x.dataset.i].link = x.value.trim());
+    const on = document.getElementById('qr-cm-on'); if(on) this.seq.comandiAttivi = on.checked;
+    document.querySelectorAll('.qr-cm').forEach(x => { const c = this.seq.comandi[+x.dataset.i];
+      c[x.dataset.c] = x.dataset.c === 'parole' ? x.value.split(',').map(p => p.trim()).filter(Boolean) : x.value; });
   },
   async salvaSeq(){ this.leggiSeq(); const r = await API.post('/qr-whatsapp', {sequenza:this.seq}); if(r.errore) return avviso(r.errore, 'err'); avviso('Sequenza salvata', 'ok'); this.disegna(); },
   async baseSeq(){ if(!confirm('Torno ai testi e ai link di base della sequenza?')) return; await API.post('/qr-whatsapp', {sequenzaBase:true}); this.disegna(); },
