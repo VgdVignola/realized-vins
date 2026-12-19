@@ -39,9 +39,41 @@ const QRWa = {
           <td><small>${U.esc(c.supporto || '')}<br>${dt(c.primo)}</small></td>
           <td>${c.ricevuti}${c.daLeggere ? ' <b style="color:#b00020">(' + c.daLeggere + ' nuovi)</b>' : ''}</td>
           <td><small>${U.esc(c.ultimo || '')}</small><br><small style="color:#555">${dt(c.ultimoIl)}</small></td>
-          <td><button class="b piccolo" onclick="QRWa.chat('${c.chiave}', this)">💬 Chat</button></td></tr>
+          <td style="white-space:nowrap"><button class="b piccolo" onclick="QRWa.chat('${c.chiave}', this)">💬 Chat</button>
+            <button class="b piccolo" title="Appuntamento in agenda" onclick="QRWa.azione('${c.chiave}','appuntamento')">📅</button>
+            <button class="b piccolo" title="Richiamata in agenda" onclick="QRWa.azione('${c.chiave}','richiamata')">📞</button>
+            <button class="b piccolo" title="Bozza mail con schede e documenti" onclick="QRWa.azione('${c.chiave}','mail')">📧</button></td></tr>
           <tr id="qr-chat-${c.chiave}" style="display:none"><td colspan="6"></td></tr>`).join('')}</table></div>`
         : '<p class="cl-origine">Ancora nessuno ha scritto dal QR (il 377 di prova non conta).</p>'}`;
+  },
+  /* v2.47.2 — azioni: appuntamento, richiamata, bozza mail (resta bozza: la mandi tu) */
+  async azione(k, tipo){
+    const r = document.getElementById('qr-chat-' + k); if(!r) return;
+    const m = await API.get('/qr-whatsapp/modello-azione?numero=' + encodeURIComponent(k));
+    const oggi = new Date().toISOString().slice(0, 10), td = r.firstElementChild;
+    if(tipo === 'mail'){
+      td.innerHTML = `<div class="box" style="padding:10px"><b>📧 Bozza mail</b> (finisce nelle bozze di Gmail, non parte da sola)<br>
+        A <input id="qa-mail-${k}" value="${U.esc(m.mail || '')}" style="width:260px" placeholder="mail@comune.esempio.it"><br>
+        Oggetto <input id="qa-ogg-${k}" value="${U.esc(m.oggetto)}" style="width:100%"><br>
+        <textarea id="qa-corpo-${k}" style="width:100%;min-height:220px;font-size:13px;padding:8px;border-radius:8px">${U.esc(m.corpo)}</textarea>
+        <button class="b" onclick="QRWa.faiAzione('${k}','mail')">Crea la bozza</button> <span id="qa-esito-${k}"></span></div>`;
+    } else {
+      const app = tipo === 'appuntamento';
+      td.innerHTML = `<div class="box" style="padding:10px"><b>${app ? '📅 Appuntamento' : '📞 Richiamata'}</b> con ${U.esc(m.nome || '+39 ' + k)}${m.ente ? ' · ' + U.esc(m.ente) : ''}<br>
+        Giorno <input type="date" id="qa-data-${k}" value="${app ? '' : m.giornoRichiamo}" min="${oggi}"> ora <input type="time" id="qa-ora-${k}" value="${app ? '' : '10:00'}">
+        ${app ? `durata <select id="qa-dur-${k}"><option>30</option><option selected>60</option><option>90</option></select> min · luogo <input id="qa-luogo-${k}" style="width:180px" placeholder="es. Municipio, online">` : ''}<br>
+        Nota <input id="qa-nota-${k}" style="width:100%" placeholder="${app ? 'es. presentazione al sindaco e al responsabile tecnico' : 'es. chiedere le fatture e il nome del RUP'}">
+        <button class="b" onclick="QRWa.faiAzione('${k}','${tipo}')">Metti in agenda</button> <span id="qa-esito-${k}"></span></div>`;
+    }
+    r.style.display = '';
+  },
+  async faiAzione(k, tipo){
+    const v = id => (document.getElementById('qa-' + id + '-' + k) || {}).value || '';
+    const d = tipo === 'mail' ? {numero:k, tipo, mail:v('mail'), oggetto:v('ogg'), corpo:v('corpo')}
+                              : {numero:k, tipo, data:v('data'), ora:v('ora'), durata:v('dur'), luogo:v('luogo'), nota:v('nota')};
+    const r = await API.post('/qr-whatsapp/azione', d), es = document.getElementById('qa-esito-' + k);
+    if(r.errore){ avviso(r.errore, 'err'); if(r.mailto && es) es.innerHTML = `<a href="${r.mailto}">Apri nella posta</a>`; return; }
+    avviso(r.messaggio || 'Fatto', 'ok'); if(es) es.textContent = '✓ ' + (r.messaggio || 'fatto');
   },
   async chat(k, b){
     const r = document.getElementById('qr-chat-' + k); if(!r) return;
