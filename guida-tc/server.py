@@ -9213,8 +9213,9 @@ def _contatti_onomastici(clienti):
     return out
 
 
-def santi_settimane(data=''):
+def santi_settimane(data='', anno=''):
     """v2.34.0 — sezione Santi: i santi della settimana in corso e della successiva (14 giorni da lunedì).
+    v2.43.0 — con anno=AAAA tutto il calendario di quell'anno (passati e a venire), per la pagina completa.
     Fonte: santi.py (calendario in locale, nessuna rete); nomi che si festeggiano da ricorrenze.py; contatti da clienti.json."""
     import santi as SN
     g = datetime.date.fromisoformat(data) if data else datetime.date.today()
@@ -9226,17 +9227,25 @@ def santi_settimane(data=''):
         for dx, _sx in alt:
             if k not in nomi.setdefault(dx, []):
                 nomi[dx].append(k)
-    contatti = _contatti_onomastici(leggi_json(os.path.join(DATI, 'clienti.json'), []))
+    perGiorno = {}
+    for c, date in _contatti_onomastici(leggi_json(os.path.join(DATI, 'clienti.json'), [])):
+        for dx in {dx for dx, _sx in date}:
+            perGiorno.setdefault(dx, set()).add(c.get('nome') or '')
+    if anno and str(anno).isdigit():
+        inizio = datetime.date(int(anno), 1, 1)
+        n = (datetime.date(int(anno) + 1, 1, 1) - inizio).days
+    else:
+        inizio, n = lun, 14
     giorni = []
-    for i in range(14):
-        dd = lun + datetime.timedelta(days=i)
+    for i in range(n):
+        dd = inizio + datetime.timedelta(days=i)
         mmgg = dd.strftime('%m-%d')
         info = SN.santo(mmgg)
-        chi = sorted({c.get('nome') or '' for c, date in contatti if any(dx == mmgg for dx, _sx in date)})
+        chi = sorted(perGiorno.get(mmgg, ()))
         giorni.append({'data': dd.isoformat(), 'santo': info['santo'], 'napoli': info['napoli'], 'nota': info['nota'],
-                       'festa': SN.FESTE.get(mmgg, ''), 'nomi': sorted(n.capitalize() for n in nomi.get(mmgg, [])),
+                       'festa': SN.FESTE.get(mmgg, ''), 'nomi': sorted(n0.capitalize() for n0 in nomi.get(mmgg, [])),
                        'nOnomastici': len(chi), 'contatti': chi[:12]})
-    return {'oggi': datetime.date.today().isoformat(), 'lunedi': lun.isoformat(), 'giorni': giorni}
+    return {'oggi': datetime.date.today().isoformat(), 'lunedi': lun.isoformat(), 'anno': str(anno or ''), 'giorni': giorni}
 
 
 # --- v3.60.0 (21/10/2026): cartolina del giorno — santo, onomastici e compleanni dei contatti, occasioni per chiamare
@@ -15545,7 +15554,7 @@ class Gestore(SimpleHTTPRequestHandler):
         if p.path == '/api/qr-whatsapp':
             return self.invia(qr_stato())
         if p.path == '/api/santi':                       # v2.34.0: santi della settimana in corso e della successiva
-            return self.invia(santi_settimane(uno('data') or ''))
+            return self.invia(santi_settimane(uno('data') or '', uno('anno') or ''))
         if p.path == '/api/giorno':
             return self.invia(giorno_cartolina(uno('data') or ''))
         if p.path == '/api/giorno/foto':                  # v3.60.0: foto della cartolina (cartella dei biglietti, solo .jpg)
