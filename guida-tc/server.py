@@ -8886,6 +8886,76 @@ QR_RICHIESTA = ('Così la registro subito tra i miei contatti: mi manderebbe anc
                 'Se preferisce, mi scriva in un messaggio nome, cognome, studio e mail.')
 QR_ALLEGATO_NOME = ('Tools', 'materiali-clienti', 'schede', 'uscite', '2026-10-11_vins_scheda_servizi-amministratore_verticale.png')
 
+# --- v2.45.0 (19/12/2026): PRESENTAZIONI modificabili in 9903 → Comunicazioni → 📲 QR WhatsApp.
+# Ogni presentazione = 3 messaggi + scheda contatto (vCard) + i codici QR che la usano; una è «predefinita».
+# La base è Realized PA, ricavata da www.realizedpa.it (home, servizi, chi siamo); quella dell'edilizia resta come seconda.
+# Mai cifre di risparmio nei testi.
+QR_TESTI_PA = [
+    "Buongiorno e grazie per averci scritto! 👋\n\n*Realized S.r.l.* è il partner per la *gestione energetica della Pubblica Amministrazione*: "
+    "oltre 400 enti in tutta Italia ci affidano le loro utenze elettriche.\n\n"
+    "- 🧾 gestione amministrativa delle forniture e controllo delle fatture per capitolo di bilancio\n"
+    "- 📊 monitoraggio dei consumi e *Bill Audit* ogni sei mesi\n"
+    "- 🔌 assistenza tecnica: allacci, variazioni di potenza, volture, reclami\n"
+    "- ⚖️ scelta del fornitore nel rispetto delle soglie e delle procedure\n"
+    "- 🤝 un unico referente, senza costi per l’Ente: il compenso è riconosciuto dal fornitore scelto",
+    "Sono l’*Arch. Vincenzo Vignola*, referente Realized PA. Seguo personalmente l’Ente dalla prima analisi delle forniture "
+    "ai report periodici.\n\nLe mando qui sotto la mia *scheda contatto*: tocchi «Aggiungi» e mi salvi in rubrica.",
+    "Per una *valutazione gratuita* delle forniture mi scriva:\n\n"
+    "👉 il nome del *Comune o Ente*\n👉 il suo *ruolo* (sindaco, responsabile tecnico, ragioneria…)\n\n"
+    "Servono poi l’elenco delle utenze e le ultime fatture: le spiego io come recuperarle.\n\n"
+    "Sito: https://www.realizedpa.it\n\n_Per non ricevere altri messaggi risponda NO._",
+]
+QR_VCARD_BASE = {'nome': 'Arch. Vincenzo Vignola', 'ruolo': 'Referente Realized PA', 'org': 'Realized S.r.l. · Realized PA',
+                 'telefono': '', 'email': 'vgdvignola@gmail.com', 'url': 'https://www.realizedpa.it'}
+
+
+def qr_presentazioni_base(reg=None):
+    edil = list((reg or {}).get('testi') if len((reg or {}).get('testi') or []) == 3 else QR_TESTI)
+    edil[1] = edil[1].replace(' per l’area **', '')               # segnaposto mai compilato
+    return [{'id': 'pa', 'nome': 'Realized PA (Pubbliche Amministrazioni)', 'predefinita': True, 'codici': [],
+             'testi': list(QR_TESTI_PA), 'vcard': dict(QR_VCARD_BASE)},
+            # i QR stampati sui materiali dell'edilizia (schede servizi, finanziamenti, restauri, guida al cantiere) restano all'edilizia
+            {'id': 'edilizia', 'nome': 'Edilizia su fune (vecchia)', 'predefinita': False, 'codici': ['S1', 'F1', 'R1', 'G'],
+             'testi': edil, 'vcard': dict(QR_VCARD_BASE, ruolo='Tecnico Commerciale', org='Realized S.r.l.', url='https://www.realized-service.it')}]
+
+
+def qr_presentazioni(reg=None):
+    reg = reg if reg is not None else leggi_json(QR_FILE, {})
+    return reg.get('presentazioni') or qr_presentazioni_base(reg)
+
+
+def qr_presentazione_per(codice, reg=None):
+    """La presentazione del codice QR (B, V, S1…): quella che lo elenca, altrimenti la predefinita."""
+    tutte = qr_presentazioni(reg)
+    return (next((x for x in tutte if (codice or '').upper() in [c.upper() for c in x.get('codici') or []]), None)
+            or next((x for x in tutte if x.get('predefinita')), None) or tutte[0])
+
+
+def vcard_da(v):
+    """vCard dai campi della presentazione. Telefono: quello scritto lì, se no il profilo, se no il numero WhatsApp collegato."""
+    v = dict(QR_VCARD_BASE, **{k: x for k, x in (v or {}).items() if x})
+    tel = re.sub(r'\D', '', v.get('telefono') or '') or _mio_numero()
+    if not tel:
+        try:
+            tel = re.sub(r'\D', '', (wa_stato() or {}).get('numero') or '')
+        except Exception:
+            tel = ''
+    if tel and len(tel) == 10:
+        tel = '39' + tel
+    pulito = lambda x: str(x or '').replace('\n', ' ').replace(';', ',')
+    nome = pulito(v.get('nome'))
+    parti = nome.replace('Arch.', '').strip().split()
+    righe = ['BEGIN:VCARD', 'VERSION:3.0',
+             'N:%s;%s;;%s;' % (parti[-1] if parti else '', ' '.join(parti[:-1]), 'Arch.' if 'Arch.' in nome else ''),
+             'FN:%s' % nome, 'ORG:%s' % pulito(v.get('org')), 'TITLE:%s' % pulito(v.get('ruolo'))]
+    if tel:
+        righe.append('TEL;type=CELL;type=VOICE;waid=%s:+%s' % (tel, tel))
+    if v.get('email'):
+        righe.append('EMAIL;type=WORK:%s' % pulito(v['email']))
+    if v.get('url'):
+        righe.append('URL:%s' % pulito(v['url']))
+    return '\n'.join(righe + ['END:VCARD']) + '\n', '%s · %s' % (nome, pulito(v.get('org')))
+
 
 def _giorno_richiamo():
     g = datetime.date.today() + datetime.timedelta(days=1)
@@ -8940,10 +9010,12 @@ def qr_risposta(m, cli, clienti):
             wa_invia(num, 'Buongiorno%s, grazie per il messaggio! Le rispondo a breve personalmente.\n— Arch. Vincenzo Vignola · Realized S.r.l.'
                      % ((' ' + sal) if sal else ''), linea)
         else:
-            T = (reg.get('testi') if len(reg.get('testi') or []) == 3 else None) or QR_TESTI      # testi modificati in Comunicazioni
+            pres = qr_presentazione_per(cod, reg)                 # v2.45.0: presentazione scelta per il codice del QR
+            T = pres.get('testi') or QR_TESTI_PA
+            vc, vc_nome = vcard_da(pres.get('vcard'))
             wa_invia(num, T[0], linea)
             time.sleep(3); wa_invia(num, T[1], linea)
-            time.sleep(2); wa_invia(num, '', linea, {'vcard': VCARD_VINCENZO, 'nome': 'Arch. Vincenzo Vignola · Realized S.r.l.'})
+            time.sleep(2); wa_invia(num, '', linea, {'vcard': vc, 'nome': vc_nome})
             guida = os.path.join(PROGETTO_REALE, 'Tools', 'materiali-clienti', 'qr-whatsapp', 'guida-invio-contatto.png')
             time.sleep(2)
             if os.path.isfile(guida):
@@ -9312,6 +9384,37 @@ def giorno_cartolina(data=''):
             'stagione': stag}
 
 
+def _qr_valida_presentazioni(L):
+    if not L:
+        return 'Serve almeno una presentazione'
+    if sum(1 for x in L if x.get('predefinita')) != 1:
+        return 'Una sola presentazione deve essere la predefinita'
+    ids, codici = set(), {}
+    for x in L:
+        nome = str(x.get('nome') or '').strip()
+        if not x.get('id') or x['id'] in ids:
+            return 'Presentazione «%s» senza identificativo o doppia' % nome
+        ids.add(x['id'])
+        if not nome:
+            return 'Ogni presentazione deve avere un nome'
+        t = x.get('testi') or []
+        if len(t) != 3 or not all(str(y).strip() for y in t):
+            return 'La presentazione «%s» deve avere i 3 messaggi pieni' % nome
+        if any(len(str(y)) > 2000 for y in t):
+            return 'Messaggio troppo lungo in «%s» (massimo 2000 caratteri)' % nome
+        if '**' in str(t[1]) and 'area **' in str(t[1]):
+            return 'In «%s» c’è ancora un segnaposto «**» da compilare' % nome
+        for c in x.get('codici') or []:
+            c = str(c).upper()
+            if c in codici:
+                return 'Il codice QR %s è in due presentazioni: «%s» e «%s»' % (c, codici[c], nome)
+            codici[c] = nome
+        tel = re.sub(r'\D', '', ((x.get('vcard') or {}).get('telefono') or ''))
+        if tel and len(tel) < 9:
+            return 'Telefono non valido nella scheda contatto di «%s»' % nome
+    return None
+
+
 def qr_stato():
     reg = leggi_json(QR_FILE, {'attivo': True, 'numeri': {}, 'scansioni': []})
     per = {}
@@ -9326,6 +9429,7 @@ def qr_stato():
     return {'attivo': reg.get('attivo', True), 'frase': QR_FRASE, 'supporti': QR_SUPPORTI, 'perSupporto': per,
             'contatti': len(reg.get('numeri') or {}), 'ultime': (reg.get('scansioni') or [])[-20:],
             'testi': reg.get('testi') if len(reg.get('testi') or []) == 3 else QR_TESTI, 'testiBase': QR_TESTI,
+            'presentazioni': qr_presentazioni(reg), 'telefonoProfilo': bool(_mio_numero()),
             'schede': {k0: v[0] for k0, v in QR_SCHEDE.items()}, 'scelte': scelte, 'si': si}
 
 
@@ -16945,6 +17049,13 @@ class Gestore(SimpleHTTPRequestHandler):
             if 'attivo' in d: reg['attivo'] = bool(d.get('attivo'))
             if isinstance(d.get('testi'), list) and len(d['testi']) == 3: reg['testi'] = [str(x)[:2000] for x in d['testi']]
             if d.get('testiBase'): reg.pop('testi', None)
+            if isinstance(d.get('presentazioni'), list):          # v2.45.0
+                err = _qr_valida_presentazioni(d['presentazioni'])
+                if err:
+                    return self.invia({'errore': err}, 400)
+                reg['presentazioni'] = d['presentazioni']
+            if d.get('presentazioniBase'):
+                reg.pop('presentazioni', None)
             scrivi_json(QR_FILE, reg)
             return self.invia({'ok': True, 'attivo': reg.get('attivo', True)})
         if p.path == '/api/attivita/rivedi':
@@ -20458,7 +20569,7 @@ def _camp_lavora():
         try:
             r = _invia_bozza_cliente(b, testo, '', False)
             if not r.get('errore') and c.get('vcard'):
-                wa_invia(x['numero'], '', extra={'vcard': VCARD_VINCENZO, 'nome': 'Arch. Vincenzo Vignola · Realized S.r.l.'})
+                wa_invia(x['numero'], '', extra=dict(zip(('vcard', 'nome'), vcard_da(qr_presentazione_per('').get('vcard')))))
         except Exception as e:
             r = {'errore': str(e)}
         with _CAMP_LOCK:
@@ -20569,7 +20680,7 @@ def benvenuto_wa(d):
     r = _invia_bozza_cliente(b, testo, '', False)
     if r.get('errore'):
         return r
-    v = wa_invia(b['destinatario'], '', extra={'vcard': VCARD_VINCENZO, 'nome': 'Arch. Vincenzo Vignola · Realized S.r.l.'})
+    v = wa_invia(b['destinatario'], '', extra=dict(zip(('vcard', 'nome'), vcard_da(qr_presentazione_per('').get('vcard')))))
     if not d.get('test'):
         with _SYNC_LOCK:
             cl = leggi_json(os.path.join(DATI, 'clienti.json'), [])
