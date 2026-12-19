@@ -14,8 +14,6 @@ const VISTE = {
   settimane:        {titolo:'Settimane',              render:() => Settimane.render()},   // v3.63.0   // v3.16.0
   compenso:         {titolo:'Compenso e incassi',     render:() => Compenso.render()},   // v3.5 fase 6
   dachiamare:       {titolo:'Da chiamare',            render:() => DaChiamare.render()},   // v3.19.1: pagina unica delle telefonate
-  capasso:          {titolo:'Telefonate Capasso della settimana', render:() => CapassoSett.render()},   // v3.17.0
-  corner:           {titolo:'Scheda corner',          render:() => Corner.render()},      // v3.27.0
   agenda:           {titolo:'Agenda',                 render:() => Agenda.render()},
   sopralluoghi:     {titolo:'Sopralluoghi',           render:() => Sopralluoghi.render()},
   vocali:           {titolo:'Note vocali',            render:() => NoteVocali.render()},
@@ -71,17 +69,8 @@ const VISTE = {
   archivio:         {titolo:'Archivio',               render:() => Archivio.render()},
   manutenzione:     {titolo:'Manutenzione file',      render:() => Manutenzione.render()},
   pagamenti:        {titolo:'Pagamenti',              render:() => Pagamenti.render()},
-  albert:           {titolo:'Da caricare su gestionale',  render:() => Albert.render()},
-  estrazione:       {titolo:'Estrai pratiche da gestionale', render:() => EstrazioneAlbert.render()},   // v3.57.0
   'recupero-app':   {titolo:'Recupero appuntamenti', render:() => RecuperoApp.render()},       // v3.64.0
   'com-giorno':     {titolo:'Comunicazioni del giorno', render:() => ComGiorno.render()},   // v3.65.0
-  'albert-allinea': {titolo:'Allineamento con gestionale', render:() => AlbAtt.render()},     // v3.70.0
-  pianotc:          {titolo:'Piano T.C.',             render:() => PianoTC.render()},
-  reportlunedi:     {titolo:'Report del lunedì',      render:() => ReportLunedi.render()},   // v3.81.0
-  preventivo:       {titolo:'Preventivo come gestionale', render:() => PreventivoAlbert.render()},
-  dimensiona:       {titolo:'Dimensiona (M-COM-2 → M-COM-4)', render:() => Dimensiona.render()},   // v3.82.0
-  interventi:       {titolo:'Dimensionatore interventi', render:() => Dimensionatore.render()},   // v3.85.0
-  guidato:          {titolo:'VinSore — preventivatore guidato', render:() => Guidato.render()},   // v3.86.0
   note:             {titolo:'Note di lavoro',         render:() => Note.render()},
   impostazioni:     {titolo:'Impostazioni',           render:() => Impostazioni.render()},
   salute:           {titolo:'Salute di VinS',         render:() => Salute.render()},
@@ -290,7 +279,8 @@ function cerca(q){
     const n = Dove.punti(p, (x.titolo || '') + ' ' + v);
     if(n) esiti.push({n, titolo:x.titolo, vista:v, dove:'pagina fuori dal menu'});
   });
-  Dove.VOCI.forEach(x => { const n = Dove.punti(p, x.q + ' ' + x.t); if(n) esiti.push({n, titolo:x.t, dove:x.dove, vista:x.vista, azione:x.azione}); });
+  Dove.VOCI.forEach(x => { if(x.vista && !VISTE[x.vista]) return;   // v2.48.1: niente rimandi a pagine tolte
+ const n = Dove.punti(p, x.q + ' ' + x.t); if(n) esiti.push({n, titolo:x.t, dove:x.dove, vista:x.vista, azione:x.azione}); });
   esiti.sort((a, b) => b.n - a.n);
   boxRis.innerHTML = '';
   esiti.slice(0, 12).forEach(e => {
