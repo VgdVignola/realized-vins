@@ -8888,7 +8888,7 @@ QR_ALLEGATO_NOME = ('Tools', 'materiali-clienti', 'schede', 'uscite', '2026-10-1
 
 # --- v2.45.0 (19/12/2026): PRESENTAZIONI modificabili in 9903 → Comunicazioni → 📲 QR WhatsApp.
 # Ogni presentazione = 3 messaggi + scheda contatto (vCard) + i codici QR che la usano; una è «predefinita».
-# La base è Realized PA, ricavata da www.realizedpa.it (home, servizi, chi siamo); quella dell'edilizia resta come seconda.
+# La base è Realized PA, ricavata da www.realizedpa.it (home, servizi, chi siamo); quella dell'edilizia tolta il 19/12 (v2.45.2).
 # Mai cifre di risparmio nei testi.
 QR_TESTI_PA = [
     "Buongiorno e grazie per averci scritto! 👋\n\n*Realized S.r.l.* è il partner per la *gestione energetica della Pubblica Amministrazione*: "
@@ -8926,18 +8926,17 @@ QR_VCARD_BASE = {'nome': 'Arch. Vincenzo Vignola', 'ruolo': 'Referente Realized 
 
 
 def qr_presentazioni_base(reg=None):
-    edil = list((reg or {}).get('testi') if len((reg or {}).get('testi') or []) == 3 else QR_TESTI)
-    edil[1] = edil[1].replace(' per l’area **', '')               # segnaposto mai compilato
     return [{'id': 'pa', 'nome': 'Realized PA (Pubbliche Amministrazioni)', 'predefinita': True, 'codici': [],
-             'testi': list(QR_TESTI_PA), 'vcard': dict(QR_VCARD_BASE)},
-            # i QR stampati sui materiali dell'edilizia (schede servizi, finanziamenti, restauri, guida al cantiere) restano all'edilizia
-            {'id': 'edilizia', 'nome': 'Edilizia su fune (vecchia)', 'predefinita': False, 'codici': ['S1', 'F1', 'R1', 'G'],
-             'testi': edil, 'vcard': dict(QR_VCARD_BASE, ruolo='Tecnico Commerciale', org='Realized S.r.l.', url='https://www.realized-service.it')}]
+             'testi': list(QR_TESTI_PA), 'vcard': dict(QR_VCARD_BASE)}]
 
 
 def qr_presentazioni(reg=None):
     reg = reg if reg is not None else leggi_json(QR_FILE, {})
-    return reg.get('presentazioni') or qr_presentazioni_base(reg)
+    # v2.45.2 — Vincenzo 19/12/2026: la presentazione dell'edilizia non si usa più su WhatsApp (anche se era stata salvata)
+    tutte = [x for x in (reg.get('presentazioni') or []) if x.get('id') != 'edilizia']
+    if tutte and not any(x.get('predefinita') for x in tutte):
+        tutte[0] = dict(tutte[0], predefinita=True)
+    return tutte or qr_presentazioni_base(reg)
 
 
 def qr_presentazione_per(codice, reg=None):
@@ -9118,10 +9117,13 @@ def _wa_pdf(num, percorso, didascalia, linea=None):
         return {'errore': 'Risposta del ponte non valida (%s)' % cod}
 
 
+QR_MENU_EDILIZIA = False      # v2.45.2: «scheda 1/2/4» (PDF dell'edilizia) spento su WhatsApp, come la presentazione dell'edilizia
+
+
 def qr_menu(m, cli):
     """risposta «1», «2», «4» (anche «1 e 4», «scheda 2») entro 7 giorni dal QR → manda le schede in PDF; «SÌ» dopo una scheda → richiamata urgente"""
     testo = (m.get('testo') or '').strip()
-    if not testo or not _qr_recente(m) or len(testo) > 40:
+    if not QR_MENU_EDILIZIA or not testo or not _qr_recente(m) or len(testo) > 40:
         return False
     reg = leggi_json(QR_FILE, {'attivo': True, 'numeri': {}, 'scansioni': [], 'menu': {}})
     k = re.sub(r'\D', '', m.get('numero') or '')[-10:]
