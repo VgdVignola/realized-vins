@@ -15545,7 +15545,8 @@ class Gestore(SimpleHTTPRequestHandler):
                             'ferie': _wa_ferie_config(),
                             'barzellette': dict(_wa_barzellette_config(),
                                                 archivio=len(_wa_barzellette_config()['archivio'])),
-                            'paroleChiave': _wa_parole_chiave_config()}})
+                            'paroleChiave': _wa_parole_chiave_config(),
+                            'liste': _wa_liste_config()}})
 
         if p.path == '/api/campagne-mail':
             return self.invia(campagne_mail())
@@ -15740,6 +15741,8 @@ class Gestore(SimpleHTTPRequestHandler):
         if p.path == '/api/canali/gmail-composio':
             return self.invia(gmail_composio())
 
+        if p.path == '/api/whatsapp/etichette':               # v2.44.0
+            return self.invia(wa_etichette())
         if p.path == '/api/whatsapp/stato':
             return self.invia(wa_stato())
 
@@ -16876,6 +16879,15 @@ class Gestore(SimpleHTTPRequestHandler):
             return self.invia(campagna_mail_nuova(d))
         if p.path == '/api/piano-comunicazioni':
             return self.invia(piano_salva(d))
+        if p.path == '/api/whatsapp/etichette/aggiorna':      # v2.44.0: chiede al telefono di rimandare le etichette
+            for l in leggi_canali()['whatsapp']:
+                if wa_bridge_processo_attivo(l['id']):
+                    try:
+                        cod, txt = http(_url_linea(l) + '/etichette/aggiorna', 'POST', corpo={}, timeout=60)
+                        return self.invia(json.loads(txt))
+                    except Exception as e:
+                        return self.invia({'errore': 'Ponte non raggiungibile: %s' % e})
+            return self.invia({'errore': 'Nessun numero WhatsApp collegato'})
         if p.path == '/api/wa/prova-parole-chiave':         # v2.42.0: quale regola scatterebbe (nessun invio)
             cfg = dict(_wa_parole_chiave_config(), attiva=True)
             r = automazioni_wa.regola_parola_chiave(str(d.get('testo') or ''), cfg)
@@ -17067,7 +17079,7 @@ class Gestore(SimpleHTTPRequestHandler):
                 c.setdefault('integrazioni', {}).update(d['integrazioni'])
             if 'whatsapp' in d:
                 for sezione in ('rispostaAutomatica', 'promemoriaAppuntamenti',
-                                'fuoriOrario', 'ferie', 'barzellette', 'paroleChiave'):
+                                'fuoriOrario', 'ferie', 'barzellette', 'paroleChiave', 'liste'):
                     valori = d['whatsapp'].get(sezione)
                     if not valori:
                         continue
@@ -17082,6 +17094,11 @@ class Gestore(SimpleHTTPRequestHandler):
                 for k, v in d['altre'].items():
                     if v and '•' not in v: c.setdefault('altre', {})[k] = v
             scrivi_json(CONFIG, c, privato=True)
+            if 'whatsapp' in d:
+                try:
+                    wa_scrivi_filtro()                         # v2.44.0: il ponte legge il filtro delle liste
+                except Exception as e:
+                    print('[wa] filtro liste:', e, flush=True)
             return self.invia({'ok': True})
 
         if p.path == '/api/albert/accorcia':             # v1.183.1: nota troppo lunga per Albert
@@ -17747,6 +17764,56 @@ def _wa_parole_chiave_config():
     d.update((config().get('whatsapp') or {}).get('paroleChiave') or {})
     return d
 
+WA_FILTRO_F = os.path.join(DATI, 'wa_filtro.json')
+
+def _wa_liste_config():
+    """v2.44.0 — il numero è anche privato: leggere e rispondere solo alle liste scelte
+    (etichette di WhatsApp Business come «Realized») e ai numeri scritti a mano."""
+    d = {'leggiSolo': False, 'rispondiSolo': False, 'etichette': ['Realized'], 'numeri': []}
+    d.update((config().get('whatsapp') or {}).get('liste') or {})
+    return d
+
+def wa_scrivi_filtro():
+    """dati/wa_filtro.json: lo legge il ponte Node ogni pochi secondi, prima di scrivere un messaggio su disco."""
+    c = _wa_liste_config()
+    scrivi_json(WA_FILTRO_F, {'leggi': {'attivo': bool(c.get('leggiSolo')), 'etichette': c.get('etichette') or [],
+                                        'numeri': c.get('numeri') or [], 'frasiSempre': [QR_FRASE]}})
+
+def wa_etichette(linea=None):
+    """Etichette viste dal ponte: [{id, nome, chat}] dalla prima linea che le ha."""
+    for l in leggi_canali()['whatsapp']:
+        if linea and l['id'] != linea:
+            continue
+        e = leggi_json(os.path.join(DATI, 'wa_etichette_%s.json' % l['id']), {})
+        if e.get('etichette'):
+            return {'linea': l['id'], 'aggiornato': e.get('aggiornato', ''),
+                    'etichette': sorted([{'id': k, 'nome': v.get('nome', ''), 'chat': len((e.get('chat') or {}).get(k) or [])}
+                                         for k, v in e['etichette'].items() if not v.get('eliminata')], key=lambda x: x['nome'].lower())}
+    return {'linea': '', 'aggiornato': '', 'etichette': []}
+
+def _wa_numeri_lista():
+    """Insieme delle cifre (numeri e @lid) dei contatti nelle liste scelte, per le risposte automatiche."""
+    c = _wa_liste_config()
+    nomi = set(str(x).strip().lower() for x in c.get('etichette') or [] if str(x).strip())
+    out = set()
+    for l in leggi_canali()['whatsapp']:
+        e = leggi_json(os.path.join(DATI, 'wa_etichette_%s.json' % l['id']), {})
+        for k, v in (e.get('etichette') or {}).items():
+            if v.get('eliminata') or str(v.get('nome', '')).strip().lower() not in nomi:
+                continue
+            for jid in (e.get('chat') or {}).get(k) or []:
+                out.add(jid.split('@')[0].split(':')[0])
+                alias = (e.get('alias') or {}).get(jid)
+                if alias:
+                    out.add(alias.split('@')[0].split(':')[0])
+    for n in c.get('numeri') or []:
+        n = re.sub(r'\D', '', str(n))
+        if n:
+            out.add(n)
+            if len(n) <= 10:
+                out.add('39' + n)
+    return out
+
 BARZELLETTE_F = os.path.join(DATI, 'barzellette.json')
 
 
@@ -17788,6 +17855,13 @@ def _valida_whatsapp(sezione, v):
                 if corte:
                     return ('Frase troppo corta: «%s». Serve almeno 6 caratteri, '
                             'altrimenti la barzelletta parte su quasi ogni messaggio.' % corte[0])
+        if sezione == 'liste':
+            nomi = [str(x).strip() for x in (v.get('etichette') or []) if str(x).strip()]
+            numeri = [re.sub(r'\D', '', str(x)) for x in (v.get('numeri') or [])]
+            if any(len(n) < 6 for n in numeri):
+                return 'Numero non valido nella lista: servono almeno 6 cifre'
+            if (v.get('leggiSolo') or v.get('rispondiSolo')) and not nomi and not numeri:
+                return 'Indica almeno un’etichetta (es. Realized) o un numero: senza, VinS non leggerebbe nulla'
         if sezione == 'paroleChiave' and 'regole' in v:
             visti = set()
             for r in v['regole'] or []:
@@ -17930,6 +18004,13 @@ def wa_bridge_avvia(linea='principale', abbina=''):
             return {'ok': True, 'gia_attivo': True}
         if not os.path.isdir(WA_BRIDGE_DIR):
             return {'errore': 'Cartella wa-bridge non trovata'}
+        manca = wa_bridge_prerequisiti()                     # v2.44.0: prima diceva solo «ponte spento»
+        if manca:
+            return {'errore': manca}
+        try:
+            wa_scrivi_filtro()                               # v2.44.0: filtro delle liste pronto prima del primo messaggio
+        except Exception as e:
+            print('[wa] filtro liste:', e, flush=True)
         try:
             log = open(WA_BRIDGE_LOG, 'a', encoding='utf-8')
             env = dict(os.environ, WA_PORTA=str(_l_porta(l)), WA_LINEA=l['id'],
@@ -17942,7 +18023,46 @@ def wa_bridge_avvia(linea='principale', abbina=''):
                 f.write(str(proc.pid))
         except Exception as e:
             return {'errore': 'Impossibile avviare il ponte: %s' % e}
+    try:                                                     # v2.44.0: il ponte che muore subito lo dice
+        proc.wait(timeout=3)
+        return {'errore': 'Il ponte si è fermato appena acceso: %s' % (wa_bridge_ultimo_errore(l['id']) or 'vedi dati/wa_bridge.log')}
+    except subprocess.TimeoutExpired:
+        pass
     return {'ok': True}
+
+def wa_bridge_prerequisiti():
+    """v2.44.0 — testo dell'errore se sul server manca qualcosa per il ponte, altrimenti ''."""
+    rimedio = ' Sul server, in Ubuntu: bash server-windows/attiva_whatsapp.sh'
+    node = shutil.which('node')
+    if not node:
+        return 'Node.js non è installato sul server.' + rimedio
+    try:
+        v = subprocess.run([node, '--version'], capture_output=True, text=True, timeout=10).stdout.strip()
+        if int(v.lstrip('v').split('.')[0]) < 20:
+            return 'Node.js %s è troppo vecchio (serve la 20 o più nuova).%s' % (v, rimedio)
+    except Exception:
+        pass
+    if not os.path.isdir(os.path.join(WA_BRIDGE_DIR, 'node_modules', '@whiskeysockets', 'baileys')):
+        return 'Mancano le librerie del ponte (node_modules).' + rimedio
+    return ''
+
+def wa_bridge_ultimo_errore(linea):
+    """Ultima riga utile del registro del ponte per questa linea (o un errore di Node senza linea)."""
+    try:
+        with open(WA_BRIDGE_LOG, 'rb') as f:
+            f.seek(0, 2); f.seek(max(0, f.tell() - 20000))
+            righe = f.read().decode('utf-8', 'replace').splitlines()
+    except OSError:
+        return ''
+    for r in reversed(righe):
+        r = r.strip()
+        if not r or r.startswith('at ') or set(r) <= set('^~ '):
+            continue
+        if '[wa-bridge' in r and ('[wa-bridge %s]' % linea) not in r:
+            continue
+        if any(x in r for x in ('Error', 'errore', 'Errore', 'chiusa', 'Cannot', 'non ', 'SyntaxError')):
+            return r[:300]
+    return ''
 
 def _ferma_ponte(l):
     proc = _ponti.get(l['id'])
@@ -17986,6 +18106,10 @@ def wa_bridge_ferma(linea=None):
     return esito
 
 def _avvia_linee_attive():
+    try:
+        wa_scrivi_filtro()                                   # v2.44.0
+    except Exception as e:
+        print('[wa] filtro liste:', e)
     for l in leggi_canali()['whatsapp']:
         if l.get('attivo'):
             r = wa_bridge_avvia(l['id'])
@@ -21483,7 +21607,8 @@ def wa_stato(linea=None):
             'processoAttivo': attivo, 'ultimoMessaggio': _wa_ultimo_messaggio(l['id']),
             'ultimoControllo': time.strftime('%Y-%m-%dT%H:%M:%S')}
     if not attivo:
-        return dict(base, connesso=False, numero='', qr='')
+        return dict(base, connesso=False, numero='', qr='',
+                    motivo=wa_bridge_prerequisiti() or wa_bridge_ultimo_errore(l['id']))   # v2.44.0
     try:
         cod, txt = http(_url_linea(l) + '/stato', timeout=5)
         if cod == 200:
@@ -22719,6 +22844,8 @@ def _sincronizza_whatsapp():
     saluto, fuori, ferie = _wa_config(), _wa_fuori_config(), _wa_ferie_config()
     barzellette = _wa_barzellette_config()
     parole_chiave = _wa_parole_chiave_config()          # v2.42.0
+    liste = _wa_liste_config()                          # v2.44.0: risposte automatiche solo alle liste scelte
+    in_lista = _wa_numeri_lista() if liste.get('rispondiSolo') else None
     with _CONV_LOCK:
         lista = _leggi_conversazioni()
         for m in nuovi:
@@ -22759,6 +22886,8 @@ def _sincronizza_whatsapp():
             scelta = automazioni_wa.scegli_risposta_automatica(
                 precedenti, m.get('quando', ''), datetime.datetime.now(), saluto, fuori, ferie,
                 barzellette=barzellette, testo_arrivato=m.get('testo', ''), parole_chiave=parole_chiave)
+            if in_lista is not None and not ({re.sub(r'\D', '', m.get('numero') or ''), re.sub(r'\D', '', m.get('lid') or '')} - {''}) & in_lista:
+                scelta = None                                  # v2.44.0: contatto fuori dalle liste: nessuna risposta automatica
             regola_pc = automazioni_wa.regola_parola_chiave(m.get('testo', ''), parole_chiave)
             ultimo_av = (conv.get('avvisiParole') or {}).get(str((regola_pc or {}).get('id')), '')
             if regola_pc and regola_pc.get('avvisa') and (not ultimo_av or (datetime.datetime.now() - datetime.datetime.fromisoformat(ultimo_av)).total_seconds()

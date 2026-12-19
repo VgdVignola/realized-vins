@@ -83,6 +83,100 @@ function chatValida(jid) {
   return jid && !jid.endsWith('@g.us') && jid !== 'status@broadcast' && !jid.endsWith('@newsletter') && !jid.endsWith('@broadcast');
 }
 
+/* v2.44.0 — LISTE: il numero è anche privato. Se in VinS è acceso «Leggi solo le liste», nei file
+   wa_in/wa_out finiscono SOLO le chat con le etichette di WhatsApp Business scelte (es. «Realized»)
+   o con i numeri scritti a mano. Il resto non tocca mai il disco. Il filtro lo scrive server.py in
+   dati/wa_filtro.json; le etichette arrivano dal telefono e si salvano in dati/wa_etichette_<linea>.json. */
+const FILE_FILTRO = path.join(DATI, 'wa_filtro.json');
+const FILE_ETICHETTE = path.join(DATI, 'wa_etichette_' + LINEA + '.json');
+let etichette = { etichette: {}, chat: {} };
+try { etichette = Object.assign(etichette, JSON.parse(fs.readFileSync(FILE_ETICHETTE, 'utf-8'))); } catch (e) { /* prima volta */ }
+const FILE_DA_FRASE = path.join(DATI, 'wa_ammessi_qr_' + LINEA + '.json');
+let daFrase = new Set();
+try { daFrase = new Set(JSON.parse(fs.readFileSync(FILE_DA_FRASE, 'utf-8'))); } catch (e) { /* nessuno ancora */ }
+let filtroCache = { letto: 0, dati: null };
+let ammessiCache = { chiave: '', set: new Set() };
+const utente = (jid) => String(jid || '').split('@')[0].split(':')[0];
+const cifre = (n) => String(n || '').replace(/\D/g, '');
+
+function leggiFiltro() {
+  if (Date.now() - filtroCache.letto > 5000) {
+    try { filtroCache.dati = JSON.parse(fs.readFileSync(FILE_FILTRO, 'utf-8')); } catch (e) { filtroCache.dati = null; }
+    filtroCache.letto = Date.now();
+  }
+  return (filtroCache.dati && filtroCache.dati.leggi) || { attivo: false };
+}
+
+let salvaTimer = null;
+function salvaEtichette() {
+  clearTimeout(salvaTimer);
+  salvaTimer = setTimeout(async () => {
+    etichette.aggiornato = new Date().toISOString();
+    // per ogni chat in @lid si aggiunge il numero vero (e viceversa), così il filtro riconosce
+    // il contatto comunque WhatsApp lo indichi nel messaggio
+    try {
+      const lm = sock && sock.signalRepository && sock.signalRepository.lidMapping;
+      etichette.alias = etichette.alias || {};
+      for (const lista of Object.values(etichette.chat)) {
+        for (const jid of lista) {
+          if (etichette.alias[jid] || !lm) continue;
+          try {
+            const altro = jid.endsWith('@lid') ? await lm.getPNForLID(jid) : await lm.getLIDForPN(jid);
+            if (altro) etichette.alias[jid] = altro;
+          } catch (e) { /* mappa non ancora nota */ }
+        }
+      }
+    } catch (e) { /* niente alias: si confrontano solo gli identificativi così come arrivano */ }
+    try {
+      fs.mkdirSync(DATI, { recursive: true });
+      fs.writeFileSync(FILE_ETICHETTE + '.tmp', JSON.stringify(etichette, null, 1), 'utf-8');
+      fs.renameSync(FILE_ETICHETTE + '.tmp', FILE_ETICHETTE);
+    } catch (e) { log('Etichette non salvate:', String(e)); }
+    ammessiCache.chiave = '';
+  }, 1500);
+}
+
+function ammessi(f) {
+  const chiave = JSON.stringify([f, etichette.aggiornato || '']);
+  if (ammessiCache.chiave === chiave) return ammessiCache.set;
+  const nomi = new Set((f.etichette || []).map((x) => String(x).trim().toLowerCase()).filter(Boolean));
+  const set = new Set();
+  for (const [id, e] of Object.entries(etichette.etichette || {})) {
+    if (e.eliminata || !nomi.has(String(e.nome || '').trim().toLowerCase())) continue;
+    for (const jid of (etichette.chat[id] || [])) {
+      set.add(utente(jid));
+      const alias = (etichette.alias || {})[jid];
+      if (alias) set.add(utente(alias));
+    }
+  }
+  for (const u of daFrase) set.add(u);
+  for (const n of f.numeri || []) {
+    const c = cifre(n);
+    if (!c) continue;
+    set.add(c);
+    if (c.length <= 10) set.add('39' + c);          // numero italiano scritto senza prefisso
+  }
+  ammessiCache = { chiave, set };
+  return set;
+}
+
+/* true se il messaggio può entrare nei file di VinS */
+function chatAmmessa(m) {
+  const f = leggiFiltro();
+  if (!f.attivo) return true;
+  const set = ammessi(f);
+  const k = m.key || {};
+  if ([k.remoteJid, k.remoteJidAlt, k.senderPn, k.participantPn].some((j) => j && set.has(utente(j)))) return true;
+  // chi scrive la frase del QR stampato (nuovo contatto, non ancora in lista) entra comunque,
+  // e da quel momento resta ammesso (le risposte «scheda 1», «SÌ»... devono arrivare a VinS)
+  const t = String(testoDi(m.message) || '').toLowerCase();
+  if (!t || !(f.frasiSempre || []).some((x) => x && t.includes(String(x).toLowerCase()))) return false;
+  for (const j of [k.remoteJid, k.remoteJidAlt, k.senderPn]) if (j) daFrase.add(utente(j));
+  try { fs.writeFileSync(FILE_DA_FRASE, JSON.stringify([...daFrase]), 'utf-8'); } catch (e) { /* resta in memoria */ }
+  ammessiCache.chiave = '';
+  return true;
+}
+
 function mioNumero() {
   return sock && sock.user ? [sock.user.id, sock.user.lid].filter(Boolean).map((x) => x.split(':')[0].split('@')[0]) : [];
 }
@@ -93,6 +187,7 @@ function registra(m, storico) {
   const jid = m.key.remoteJid || '';
   if (!chatValida(jid)) return false;
   if (mioNumero().includes(jid.split('@')[0])) return false;      // chat con me stesso (foto del sopralluogo)
+  if (!chatAmmessa(m)) return false;                               // v2.44.0: chat privata, fuori dalle liste
   const testo = testoDi(m.message);
   if (!testo) return false;
   const quando = new Date(secondi(m.messageTimestamp) * 1000);
@@ -119,6 +214,18 @@ const entratiVisti = new Set();
 function scriviMessaggioInArrivo(msg) {
   fs.mkdirSync(DATI, { recursive: true });
   fs.appendFileSync(FILE_IN, JSON.stringify(msg) + '\n', 'utf-8');
+}
+
+async function chiediEtichette() {
+  if (!sock || !stato.connesso) return { errore: 'Bridge non connesso' };
+  try {
+    await sock.resyncAppState(['regular', 'regular_low', 'regular_high'], true);
+    log('Etichette richieste al telefono:', Object.keys(etichette.etichette).length, 'note finora');
+    return { ok: true };
+  } catch (e) {
+    log('Etichette non ricevute:', String(e));
+    return { errore: String(e) };
+  }
 }
 
 async function avvia() {
@@ -156,6 +263,8 @@ async function avvia() {
       stato.codice = '';
       stato.numero = (sock.user && sock.user.id || '').split(':')[0];
       log('Connesso. Numero:', stato.numero);
+      // v2.44.0: senza etichette salvate (prima volta, o sessione vecchia) si chiede al telefono di rimandarle
+      if (!Object.keys(etichette.etichette || {}).length) setTimeout(chiediEtichette, 15000);
     }
     if (connection === 'close') {
       stato.connesso = false;
@@ -165,6 +274,20 @@ async function avvia() {
       if (riprova) setTimeout(avvia, 3000);
       else { stato.scollegato = true; stato.qr = ''; stato.codice = ''; }
     }
+  });
+
+  // v2.44.0 — etichette di WhatsApp Business (liste): nomi e chat associate, per il filtro
+  sock.ev.on('labels.edit', (l) => {
+    if (!l || !l.id) return;
+    etichette.etichette[l.id] = { nome: l.name || '', colore: l.color, eliminata: !!l.deleted };
+    salvaEtichette();
+  });
+  sock.ev.on('labels.association', ({ association, type }) => {
+    if (!association || association.type !== 'label_jid' || !association.labelId || !association.chatId) return;
+    const lista = new Set(etichette.chat[association.labelId] || []);
+    if (type === 'remove') lista.delete(association.chatId); else lista.add(association.chatId);
+    etichette.chat[association.labelId] = [...lista];
+    salvaEtichette();
   });
 
   // v3.5.0 — al collegamento WhatsApp manda lo storico recente: entra in VinS (ultimi STORICO_GIORNI giorni),
@@ -193,6 +316,7 @@ async function avvia() {
         if (jid.endsWith('@g.us') || jid === 'status@broadcast') continue;
         const io = sock && sock.user ? [sock.user.id, sock.user.lid].filter(Boolean).map((x) => x.split(':')[0].split('@')[0]) : [];
         if (io.includes(jid.split('@')[0])) continue;   // chat con me stesso (foto del sopralluogo)
+        if (!chatAmmessa(m)) continue;                  // v2.44.0: chat privata, fuori dalle liste
         const testo = m.message.conversation || (m.message.extendedTextMessage && m.message.extendedTextMessage.text) ||
           (m.message.imageMessage && (m.message.imageMessage.caption || '[immagine]')) ||
           (m.message.videoMessage && (m.message.videoMessage.caption || '[video]')) ||
@@ -214,6 +338,7 @@ async function avvia() {
       if (!m.message || m.key.fromMe) continue;
       const jid = m.key.remoteJid || '';
       if (jid.endsWith('@g.us') || jid === 'status@broadcast') continue; // niente gruppi/status
+      if (!chatAmmessa(m)) continue;                    // v2.44.0: chat privata, fuori dalle liste
       const testo = m.message.conversation ||
         (m.message.extendedTextMessage && m.message.extendedTextMessage.text) ||
         (m.message.imageMessage && m.message.imageMessage.caption) ||
@@ -249,6 +374,14 @@ http.createServer((req, res) => {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   if (req.method === 'GET' && req.url === '/stato') {
     res.end(JSON.stringify(stato));
+    return;
+  }
+  if (req.method === 'GET' && req.url === '/etichette') {          // v2.44.0
+    res.end(JSON.stringify(etichette));
+    return;
+  }
+  if (req.method === 'POST' && req.url === '/etichette/aggiorna') { // v2.44.0: «Rileggi le etichette dal telefono»
+    chiediEtichette().then((r) => res.end(JSON.stringify(r)));
     return;
   }
   if (req.method === 'POST' && req.url === '/invia') {

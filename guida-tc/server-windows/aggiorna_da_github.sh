@@ -28,7 +28,12 @@ fatture(){ systemctl cat vins-9003 >/dev/null 2>&1 || return 0; sudo -n systemct
 # v2.33.0: 9906 (Excel dei Comuni, schede_server.py): come la 9003, solo se attivata con server-windows/attiva_9906.sh e senza far tornare indietro il resto
 excel(){ systemctl cat vins-9906 >/dev/null 2>&1 || return 0; sudo -n systemctl restart vins-9906 2>/dev/null || { log "9906: riavvio non permesso (lanciare attiva_9906.sh)"; return 0; }
   sleep 4; curl -s -o /dev/null -m 15 http://127.0.0.1:9906/ && log "ok, 9906 risponde" || log "!! 9906 non risponde: guardare journalctl -u vins-9906"; }
-git reset -q --hard "$DOPO"; copia
+# v2.44.0: ponte WhatsApp (Node): se sono cambiate le sue librerie le reinstalla (solo se attiva_whatsapp.sh ha già messo Node)
+ponte_wa(){ W="$G/wa-bridge"; command -v npm >/dev/null || return 0; [ -d "$W/node_modules" ] || return 0
+  ( cd "$W" && sha1sum package-lock.json | cmp -s - node_modules/.vins-lock ) && return 0
+  ( cd "$W" && npm ci --omit=dev --no-audit --no-fund >/dev/null 2>&1 && sha1sum package-lock.json > node_modules/.vins-lock ) \
+    && log "ok, librerie del ponte WhatsApp aggiornate" || log "!! librerie del ponte WhatsApp non aggiornate: lanciare attiva_whatsapp.sh"; }
+git reset -q --hard "$DOPO"; copia; ponte_wa
 log "codice $PRIMA -> $DOPO: $(git log --oneline "$PRIMA..$DOPO" 2>/dev/null | wc -l) modifiche"; git log --oneline "$PRIMA..$DOPO" 2>/dev/null | sed 's/^/    /' >> "$L"
 if riavvia; then echo "$DOPO" > "$G/.versione-github"; log "ok, 9903-9905 rispondono"; fatture; excel
 else log "!! una porta non risponde: torno a $PRIMA"; avvisa "aggiornamento codice" "Il codice nuovo da GitHub non partiva (una porta tra 9903 e 9905 non rispondeva): il server è tornato da solo alla versione di prima. Registro: dati/aggiornamenti-github.log"; git reset -q --hard "$PRIMA"; copia; riavvia && log "ripristinato $PRIMA" || { log "!! anche dopo il ripristino una porta non risponde: guardare journalctl -u vins-9903"; avvisa "server fermo" "Anche dopo il ritorno alla versione di prima una porta tra 9903 e 9905 non risponde: guardare journalctl -u vins-9903"; }; echo "$DOPO" > "$G/.versione-scartata"; fi
