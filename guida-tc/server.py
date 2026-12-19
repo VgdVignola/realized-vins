@@ -17777,8 +17777,10 @@ def _wa_liste_config():
 def wa_scrivi_filtro():
     """dati/wa_filtro.json: lo legge il ponte Node ogni pochi secondi, prima di scrivere un messaggio su disco."""
     c = _wa_liste_config()
-    scrivi_json(WA_FILTRO_F, {'leggi': {'attivo': bool(c.get('leggiSolo')), 'etichette': c.get('etichette') or [],
-                                        'numeri': c.get('numeri') or [], 'frasiSempre': [QR_FRASE]}})
+    nuovo = {'leggi': {'attivo': bool(c.get('leggiSolo')), 'etichette': c.get('etichette') or [],
+                       'numeri': c.get('numeri') or [], 'frasiSempre': [QR_FRASE]}}
+    if leggi_json(WA_FILTRO_F, None) != nuovo:              # v2.44.2: si riscrive solo se cambia (lo si controlla a ogni giro)
+        scrivi_json(WA_FILTRO_F, nuovo)
 
 def wa_etichette(linea=None):
     """Etichette viste dal ponte: [{id, nome, chat}] dalla prima linea che le ha."""
@@ -22832,6 +22834,10 @@ def sincronizza_whatsapp():
         _WA_SYNC_LOCK.release()
 
 def _sincronizza_whatsapp():
+    try:
+        wa_scrivi_filtro()      # v2.44.2: prima il filtro si scriveva solo all'avvio del ponte o al salvataggio delle impostazioni,
+    except Exception as e:      # e un ponte già acceso restava con il filtro vecchio (spento)
+        print('[wa] filtro liste:', e, flush=True)
     inviati = 0
     try:
         inviati = wa_traccia_inviati().get('nuovi', 0)   # v1.183.0: anche i messaggi inviati (a mano o da VinS)
