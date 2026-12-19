@@ -7,12 +7,12 @@ const QRWa = {
     let d; try { d = await API.get('/qr-whatsapp'); } catch(e){ el.innerHTML = '<h2>📲 QR WhatsApp</h2><p>Server non raggiungibile.</p>'; return; }
     const et = ['1 · Presentazione di Realized S.r.l.', '2 · Presentazione di Vincenzo (poi parte la scheda contatto)', '3 · Menu delle schede'];
     el.innerHTML = `<h2>📲 QR WhatsApp <label class="interruttore" style="font-size:14px;margin-left:10px"><input type="checkbox" ${d.attivo ? 'checked' : ''} onchange="QRWa.attiva(this.checked)"> risposta automatica ${d.attivo ? 'accesa' : 'spenta'}</label></h2>
-      <p class="cl-origine">Chi inquadra il QR scrive «${U.esc(d.frase)} (codice)». VinS risponde con la presentazione del codice (3 messaggi e la scheda contatto), di base Realized PA. Il menu «scheda 1/2/4» dell'edilizia è spento.
+      <p class="cl-origine">Chi inquadra il QR scrive «${U.esc(d.frase)} (codice)». VinS risponde con la presentazione del codice (3 messaggi e la scheda contatto), di base Realized PA. Il codice dice da quale materiale arriva il contatto: B badge, V biglietto da visita.
         Il 377 riceve sempre tutto, come prova.</p>
       <div class="griglia g3">
         <div class="box"><b>${d.contatti}</b> contatti dal QR<br><small>${Object.entries(d.perSupporto).map(([k, n]) => U.esc(k) + ' ' + n).join(' · ') || '—'}</small></div>
         <div class="box"><b>${(d.seqConti || {}).inviate || 0}</b> hanno ricevuto le 4 schede Realized PA<br><small>i clic sui link del Drive non si possono contare</small></div>
-        <div class="box"><b>${(d.seqConti || {}).dati || 0}</b> hanno lasciato nome, Ente e ruolo<br><small>${(d.seqConti || {}).rubrica || 0} messi nella rubrica Google</small></div></div>
+        <div class="box"><b>${(d.seqConti || {}).dati || 0}</b> hanno lasciato nome, Ente e ruolo<br><small>salvati nella scheda cliente</small></div></div>
       <div id="qr-pres"></div>`;
     el.insertAdjacentHTML('beforeend', `<h3 style="margin-top:14px">🖨 QR da stampare</h3>
       <p class="cl-origine">Ogni QR apre WhatsApp verso <b>+${U.esc(d.numeroQR || '')}</b> con la frase già scritta e il codice del supporto.
@@ -22,7 +22,7 @@ const QRWa = {
     this.pres = JSON.parse(JSON.stringify(d.presentazioni || [])); this.supporti = d.supporti || {}; this.telProfilo = d.telefonoProfilo;
     this.seq = JSON.parse(JSON.stringify(d.sequenza || {schede:[]}));
     el.insertAdjacentHTML('beforeend', '<div id="qr-seq"></div><div id="qr-ritmo"></div><div id="qr-google"></div>');
-    this.disegnaPres(); this.disegnaSeq(); this.disegnaRitmo(); this.disegnaGoogle();
+    this.disegnaPres(); this.disegnaSeq(); this.disegnaRitmo();   // v2.46.2: rubrica Google sospesa (disegnaGoogle non mostrata)
   },
   /* v2.46.0 — sequenza dopo il QR: presentazione, link alle schede, scheda contatto, richiesta dati; poi etichetta e rubrica */
   disegnaSeq(){
@@ -32,7 +32,7 @@ const QRWa = {
         <label class="interruttore" style="font-size:14px;margin-left:10px"><input type="checkbox" ${q.attiva ? 'checked' : ''} onchange="QRWa.seq.attiva=this.checked"> ${q.attiva ? 'accesa' : 'spenta'}</label></h3>
       <p class="cl-origine">Accesa, chi scrive dal QR riceve in ordine: messaggio 1 della presentazione, i link alle schede qui sotto, il messaggio 2,
         la scheda contatto e la richiesta di <b>nome, cognome, Ente e ruolo</b>. Quando risponde, VinS mette l'etichetta WhatsApp
-        «${U.esc(q.etichetta || 'Realized')}» sulla chat, compila la scheda cliente (classe Realized) e, se la rubrica Google è collegata, crea il contatto «R Nome Cognome».
+        «${U.esc(q.etichetta || 'Realized')}» sulla chat, compila la scheda cliente (classe Realized) e ti avvisa su Telegram.
         Se il messaggio non si capisce, non fa niente: lo leggi tu.</p>
       <label style="font-size:12.5px">Frase prima dei link</label>${ta('introSchede', 40)}
       ${(q.schede || []).map((x, i) => `<div style="display:flex;gap:6px;margin:4px 0"><input class="qr-sct" data-i="${i}" value="${U.esc(x.titolo || '')}" style="width:35%" placeholder="Titolo">
