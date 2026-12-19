@@ -9803,6 +9803,87 @@ def qr_contatti():
     return {'contatti': out}
 
 
+QR_MAIL_OGGETTO = 'Realized PA – schede informative e documenti per la valutazione'
+QR_MAIL_CORPO = ('Gentile {nome},\n\ngrazie per l’interesse. Come anticipato su WhatsApp, le invio le nostre schede:\n\n{schede}\n\n'
+                 'Per la valutazione delle forniture mi servono:\n'
+                 '- l’ultimo ciclo di fatturazione dell’energia elettrica (fatture in PDF, una per POD o capitolo);\n'
+                 '- il nominativo del RUP o del referente dell’Ufficio che segue le utenze.\n\n'
+                 'Può rispondere a questa mail allegando i documenti, oppure mandarli su WhatsApp.\n\n'
+                 'Cordiali saluti\nArch. Vincenzo Vignola\nRealized PA · https://www.realizedpa.it')
+
+
+def qr_azione_modello(k):
+    """testi proposti per la bozza mail (modificabili nella pagina prima di crearla)"""
+    k = re.sub(r'\D', '', k or '')[-10:]
+    c = _trova_cliente_per_telefono('39' + k, leggi_json(os.path.join(DATI, 'clienti.json'), [])) or {}
+    seq = qr_sequenza()
+    schede = '\n'.join('- %s: %s' % (x.get('titolo', ''), x.get('link', '')) for x in seq.get('schede') or [] if x.get('link'))
+    nome = (c.get('nome') or '').strip()
+    return {'mail': c.get('email') or '', 'oggetto': QR_MAIL_OGGETTO,
+            'corpo': QR_MAIL_CORPO.replace('{nome}', nome or 'Dottore/Dottoressa').replace('{schede}', schede),
+            'giornoRichiamo': _giorno_richiamo(), 'nome': nome, 'ente': c.get('ente') or c.get('studio') or ''}
+
+
+def qr_azione(d):
+    """v2.47.2 — azioni su un contatto dal QR: appuntamento e richiamata in agenda, bozza mail (mai inviata da sola)"""
+    k = re.sub(r'\D', '', str(d.get('numero') or ''))[-10:]
+    if len(k) < 9:
+        return {'errore': 'Numero non valido'}
+    tipo = d.get('tipo')
+    clienti = leggi_json(os.path.join(DATI, 'clienti.json'), [])
+    c = _trova_cliente_per_telefono('39' + k, clienti) or {}
+    chi = (c.get('nome') or '+39 ' + k) + ((' (' + (c.get('ente') or c.get('studio')) + ')') if (c.get('ente') or c.get('studio')) else '')
+    nota = str(d.get('nota') or '').strip()[:500]
+    if tipo in ('appuntamento', 'richiamata'):
+        data = str(d.get('data') or '') or (_giorno_richiamo() if tipo == 'richiamata' else '')
+        ora = str(d.get('ora') or '') or ('10:00' if tipo == 'richiamata' else '')
+        try:
+            datetime.date.fromisoformat(data); datetime.datetime.strptime(ora, '%H:%M')
+        except ValueError:
+            return {'errore': 'Data o ora non valida'}
+        app = tipo == 'appuntamento'
+        voce = {'id': 'qr%s-%s-%s' % ('app' if app else 'ric', k, time.strftime('%H%M%S')),
+                't': ('📅 Appuntamento — ' if app else '📞 Richiamare — ') + chi + ((' · ' + str(d.get('luogo'))[:80]) if app and d.get('luogo') else ''),
+                'area': 'Commerciale', 'q': 1, 'tipo': 'una', 'data': data, 'ora': ora,
+                'durata': int(d.get('durata') or (60 if app else 15)), 'avviso': 30 if app else 15,
+                'nota': (nota + ' · ' if nota else '') + 'Contatto dal QR WhatsApp · +39' + k,
+                'clienteId': c.get('id', ''), 'origine': {'clienteId': c.get('id', '')}}
+        try:
+            agenda_salva_cambi({'voci': {'nuove': [voce]}})
+        except Exception as e:
+            return {'errore': 'Agenda: %s' % e}
+        try:
+            _qr_nota(k, '%s il %s alle %s%s' % ('📅 Fissato appuntamento' if app else '📞 Richiamata in agenda', data, ora, (' · ' + nota) if nota else ''))
+        except Exception:
+            pass
+        return {'ok': True, 'messaggio': ('Appuntamento' if app else 'Richiamata') + ' in agenda il %s alle %s' % (data, ora)}
+    if tipo == 'mail':
+        mail = str(d.get('mail') or '').strip()
+        if not _RX_MAIL1.fullmatch(mail):
+            return {'errore': 'Indirizzo mail non valido'}
+        oggetto = str(d.get('oggetto') or QR_MAIL_OGGETTO)[:200]
+        corpo = str(d.get('corpo') or '')[:8000]
+        if not corpo.strip():
+            return {'errore': 'Il testo della mail è vuoto'}
+        if c.get('id') and not c.get('email'):
+            with _ANAG_LOCK:
+                tutti = leggi_json(os.path.join(DATI, 'clienti.json'), [])
+                x = next((y for y in tutti if y.get('id') == c['id']), None)
+                if x is not None and not x.get('email'):
+                    x['email'] = mail
+                    scrivi_json(os.path.join(DATI, 'clienti.json'), tutti)
+        r = gmail_bozza(mail, oggetto, corpo)          # solo BOZZA in Gmail: la mandi tu (regola 6)
+        if r.get('errore'):
+            return {'ok': False, 'bozzaGmail': False, 'errore': 'Bozza in Gmail non creata (%s): copia il testo o usa «Apri nella posta».' % str(r['errore'])[:120],
+                    'mailto': 'mailto:%s?subject=%s&body=%s' % (mail, urllib.parse.quote(oggetto), urllib.parse.quote(corpo))}
+        try:
+            _qr_nota(k, '📧 Bozza mail in Gmail per %s: %s' % (mail, oggetto))
+        except Exception:
+            pass
+        return {'ok': True, 'messaggio': 'Bozza creata in Gmail (vgdvignola): controllala e inviala tu'}
+    return {'errore': 'Azione sconosciuta'}
+
+
 def qr_contatto_chat(k):
     k = re.sub(r'\D', '', k or '')[-10:]
     if len(k) < 9:
@@ -16059,6 +16140,8 @@ class Gestore(SimpleHTTPRequestHandler):
             if not f_ or '..' in f_ or not os.path.isfile(pa_):
                 return self.invia({'errore': 'Vocale non trovato'}, 404)
             return self.invia_audio(pa_, 'audio/ogg')
+        if p.path == '/api/qr-whatsapp/modello-azione':  # v2.47.2
+            return self.invia(qr_azione_modello(uno('numero') or ''))
         if p.path == '/api/qr-whatsapp/chat':
             return self.invia(qr_contatto_chat(uno('numero') or ''))
         if p.path == '/api/wa/ritmo':                    # v2.46.0: limiti, invii fatti e coda
@@ -17489,6 +17572,8 @@ class Gestore(SimpleHTTPRequestHandler):
                 reg['numeroQR'] = n
             scrivi_json(QR_FILE, reg)
             return self.invia({'ok': True, 'attivo': reg.get('attivo', True)})
+        if p.path == '/api/qr-whatsapp/azione':          # v2.47.2: appuntamento, richiamata, bozza mail
+            return self.invia(qr_azione(d))
         if p.path == '/api/google-contatti':             # v2.46.0: impostazioni della rubrica Google (chiavi solo in config.json)
             campi = {}
             for k0 in ('clientId', 'clientSecret'):
