@@ -21,8 +21,9 @@ const Cartolina = {
   badge(){
     const m = document.getElementById('meteo-bt'); if(!m || !this.d) return;
     let b = document.getElementById('santo-bt');
-    if(!b){ b = document.createElement('button'); b.id = 'santo-bt'; b.className = 'bt santo-bt'; b.onclick = () => this.santi(); m.parentNode.insertBefore(b, m.nextSibling); }
-    b.title = 'Santi della settimana in corso e della prossima';
+    if(!b){ b = document.createElement('button'); b.id = 'santo-bt'; b.className = 'bt santo-bt'; m.parentNode.insertBefore(b, m.nextSibling); }
+    b.onclick = () => this.santi();   // v2.43.0: anche sul pulsante già scritto in index.html (prima apriva la cartolina)
+    b.title = 'Calendario completo dei santi (passati e a venire)';
     b.innerHTML = '🕯 ' + U.esc(this.d.santo) + (this.d.nOnomastici ? ' · 🎉 ' + this.d.nOnomastici : '');
   },
 
@@ -85,7 +86,7 @@ const Cartolina = {
           <button class="b piccolo" onclick="event.stopPropagation();Cartolina.vai(Cartolina.piu('${d.data}', 1))" title="Giorno dopo">▶</button>
           <button class="b piccolo" onclick="event.stopPropagation();Cartolina.vai(Cartolina.piu('${d.data}', -7))" title="Settimana prima">◀◀</button>
           <button class="b piccolo" onclick="event.stopPropagation();Cartolina.vai(Cartolina.piu('${d.data}', 7))" title="Settimana dopo">▶▶</button></div>
-        <div class="ct-santo" onclick="event.stopPropagation();Cartolina.santi()" title="Santi della settimana in corso e della prossima" style="cursor:pointer">🕯 ${U.esc(d.santo)} <small style="font-size:14px;font-weight:600;color:#F5E84B">› tutti i santi</small></div>
+        <div class="ct-santo" onclick="event.stopPropagation();Cartolina.santi()" title="Calendario completo dei santi" style="cursor:pointer">🕯 ${U.esc(d.santo)} <small style="font-size:14px;font-weight:600;color:#F5E84B">› tutti i santi</small></div>
         ${d.nota ? `<div class="ct-nota">${U.esc(d.nota)}</div>` : ''}${d.napoli ? '<div class="ct-nota">⭐ festa sentita a Napoli</div>' : ''}
       </div>
       <div class="ct-sett" id="ct-sett"><small class="cl-origine">Carico la settimana…</small></div>
@@ -108,26 +109,63 @@ const Cartolina = {
   },
 
   /* v2.34.0 (17/12/2026) — sezione Santi: cliccando il santo del giorno, i santi della settimana in corso e della prossima.
+     v2.43.0 (19/12/2026) — calendario completo: anno per anno (◀ ▶), mese per mese, ricerca per santo o nome.
      Calendario in locale (santi.py), nessuna rete. Un clic su un giorno apre la sua cartolina. */
-  async santi(){
-    let r; try { r = await API.get('/santi'); } catch(e){ return avviso('Server non raggiungibile', 'err'); }
-    const blocco = (titolo, gg) => `<h3 class="sn-tit">${titolo}</h3>` + gg.map(g => {
-      const dt = new Date(g.data + 'T12:00'), oggi = g.data === r.oggi, passato = g.data < r.oggi;
-      const extra = [];
-      if(g.festa && g.festa !== g.santo) extra.push('🏛 <b>' + U.esc(g.festa) + '</b>');
-      if(g.napoli) extra.push('⭐ festa sentita a Napoli');
-      if(g.nota) extra.push(U.esc(g.nota));
-      if(g.nomi.length) extra.push('Onomastico di: ' + g.nomi.map(U.esc).join(', '));
-      const cont = g.nOnomastici ? `<div class="sn-cont">🎉 ${g.nOnomastici} tra i tuoi contatti: ${g.contatti.map(U.esc).join(', ')}${g.nOnomastici > g.contatti.length ? '…' : ''}</div>` : '';
-      return `<div class="sn-g ${oggi ? 'oggi' : ''} ${passato ? 'passato' : ''}" onclick="Cartolina.vai('${g.data}')" title="Apri la cartolina di questo giorno">
-        <div class="sn-d"><b>${dt.toLocaleDateString('it-IT', {weekday:'short'})}</b><span>${dt.getDate()}</span><small>${dt.toLocaleDateString('it-IT', {month:'short'})}</small></div>
-        <div class="sn-t"><div class="sn-s">${U.esc(g.santo)}${oggi ? ' <em>oggi</em>' : ''}</div>${extra.length ? '<div class="sn-x">' + extra.join(' · ') + '</div>' : ''}${cont}</div></div>`;
-    }).join('');
-    modale(`<div class="sn"><h2>🕯 Santi della settimana</h2>
+  _sn: {}, snVista: null,
+  async snAnno(a){
+    if(!this._sn[a]) this._sn[a] = await API.get('/santi?anno=' + a);
+    return this._sn[a];
+  },
+  snRiga(g, oggiIso){
+    const dt = new Date(g.data + 'T12:00'), oggi = g.data === oggiIso, passato = g.data < oggiIso;
+    const extra = [];
+    if(g.festa && g.festa !== g.santo) extra.push('🏛 <b>' + U.esc(g.festa) + '</b>');
+    if(g.napoli) extra.push('⭐ festa sentita a Napoli');
+    if(g.nota) extra.push(U.esc(g.nota));
+    if(g.nomi.length) extra.push('Onomastico di: ' + g.nomi.map(U.esc).join(', '));
+    const cont = g.nOnomastici ? `<div class="sn-cont">🎉 ${g.nOnomastici} tra i tuoi contatti: ${g.contatti.map(U.esc).join(', ')}${g.nOnomastici > g.contatti.length ? '…' : ''}</div>` : '';
+    return `<div class="sn-g ${oggi ? 'oggi' : ''} ${passato ? 'passato' : ''}" ${oggi ? 'id="sn-oggi"' : ''} onclick="Cartolina.vai('${g.data}')" title="Apri la cartolina di questo giorno">
+      <div class="sn-d"><b>${dt.toLocaleDateString('it-IT', {weekday:'short'})}</b><span>${dt.getDate()}</span><small>${dt.toLocaleDateString('it-IT', {month:'short'})}</small></div>
+      <div class="sn-t"><div class="sn-s">${U.esc(g.santo)}${oggi ? ' <em>oggi</em>' : ''}</div>${extra.length ? '<div class="sn-x">' + extra.join(' · ') + '</div>' : ''}${cont}</div></div>`;
+  },
+  async santi(anno, mese){
+    const oggiIso = U.oggi();
+    anno = anno || +oggiIso.slice(0, 4);
+    if(mese === undefined) mese = anno === +oggiIso.slice(0, 4) ? +oggiIso.slice(5, 7) - 1 : 0;   // si apre sul mese di oggi
+    let r; try { r = await this.snAnno(anno); } catch(e){ return avviso('Server non raggiungibile', 'err'); }
+    this.snVista = {anno, mese};
+    const MESI = ['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','Dic'];
+    const meseOggi = anno === +oggiIso.slice(0, 4) ? +oggiIso.slice(5, 7) - 1 : -1;
+    const chip = (v, t) => `<button class="b piccolo sn-chip ${mese === v ? 'sel' : ''} ${v === meseOggi ? 'ora' : ''}" onclick="Cartolina.santi(${anno}, ${typeof v === 'string' ? "'" + v + "'" : v})">${t}</button>`;
+    let corpo;
+    if(mese === 'sett'){
+      let w; try { w = await API.get('/santi'); } catch(e){ return avviso('Server non raggiungibile', 'err'); }
+      corpo = '<h3 class="sn-tit">Questa settimana</h3>' + w.giorni.slice(0, 7).map(g => this.snRiga(g, oggiIso)).join('')
+            + '<h3 class="sn-tit">Settimana prossima</h3>' + w.giorni.slice(7, 14).map(g => this.snRiga(g, oggiIso)).join('');
+    } else {
+      const gg = r.giorni.filter(g => +g.data.slice(5, 7) - 1 === mese);
+      corpo = `<h3 class="sn-tit">${new Date(anno, mese, 15).toLocaleDateString('it-IT', {month:'long', year:'numeric'})}</h3>` + gg.map(g => this.snRiga(g, oggiIso)).join('');
+    }
+    this._snCorpo = corpo;
+    modale(`<div class="sn"><h2>🕯 Calendario dei santi</h2>
       <p class="cl-origine">Tocca un giorno per aprire la sua cartolina con onomastici e occasioni per chiamare.</p>
-      ${blocco('Questa settimana', r.giorni.slice(0, 7))}${blocco('Settimana prossima', r.giorni.slice(7, 14))}
+      <div class="sn-anno"><button class="b piccolo" onclick="Cartolina.santi(${anno - 1}, ${mese === 'sett' ? 0 : mese})" title="Anno prima">◀</button>
+        <b>${anno}</b><button class="b piccolo" onclick="Cartolina.santi(${anno + 1}, ${mese === 'sett' ? 0 : mese})" title="Anno dopo">▶</button>
+        <input type="search" id="sn-cerca" placeholder="Cerca un santo o un nome…" oninput="Cartolina.snCerca(this.value)"></div>
+      <div class="sn-mesi">${chip('sett', '📌 2 settimane')}${MESI.map((m, i) => chip(i, m)).join('')}</div>
+      <div id="sn-lista">${corpo}</div>
       <div class="azioni" style="margin-top:12px"><button class="b primario" onclick="Cartolina.vai(U.oggi())">🃏 Cartolina di oggi</button>
+        ${anno !== +oggiIso.slice(0, 4) || mese !== meseOggi ? `<button class="b" onclick="Cartolina.santi(${+oggiIso.slice(0, 4)}, ${+oggiIso.slice(5, 7) - 1})">📅 Torna a oggi</button>` : ''}
         <a class="b" onclick="chiudiModale();vaiA('agenda').then(()=>Agenda.vai('ricorrenze'))">🎂 Ricorrenze</a></div></div>`);
+    const t = document.getElementById('sn-oggi'); if(t && mese !== 'sett') t.scrollIntoView({block:'center'});
+  },
+  snCerca(q){
+    const el = document.getElementById('sn-lista'), v = this.snVista; if(!el || !v) return;
+    q = (q || '').trim().toLowerCase();
+    if(q.length < 2){ el.innerHTML = this._snCorpo || ''; return; }
+    const r = this._sn[v.anno]; if(!r) return;
+    const tr = r.giorni.filter(g => [g.santo, g.festa, g.nota].concat(g.nomi, g.contatti).join(' ').toLowerCase().includes(q));
+    el.innerHTML = `<h3 class="sn-tit">«${U.esc(q)}» nel ${v.anno}: ${tr.length} giorn${tr.length === 1 ? 'o' : 'i'}</h3>` + (tr.map(g => this.snRiga(g, U.oggi())).join('') || '<p class="cl-origine">Nessun giorno trovato.</p>');
   },
 
   auguri(id){
@@ -154,6 +192,10 @@ const Cartolina = {
   .ct-r{display:flex;justify-content:space-between;gap:10px;align-items:center;border-bottom:1px solid #E3E7EF;padding:7px 0;flex-wrap:wrap}
   .ct-az{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.ct-occ{margin:6px 0 0 18px;display:grid;gap:6px}
   .ct-piede{border-top:1px solid #E3E7EF;padding-top:10px;align-items:center}
+  .sn-anno{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}.sn-anno b{font-size:18px;color:#001F52}
+  .sn-anno input{flex:1;min-width:180px;padding:7px 10px;border:1px solid #CBD5E1;border-radius:8px;color:#1F2937;background:#fff}
+  .sn-mesi{display:flex;gap:5px;flex-wrap:wrap;margin:4px 0 6px}.sn-chip{background:#fff;color:#001F52}
+  .sn-chip.sel{background:#EEF3FF;border:2px solid #1D3F8F;font-weight:700}.sn-chip.ora{text-decoration:underline}
   .sn h2{margin:0 0 4px}.sn-tit{margin:14px 0 6px;color:#001F52}
   .sn-g{display:flex;gap:12px;align-items:flex-start;border:1px solid #E3E7EF;border-radius:10px;padding:8px 10px;margin-bottom:6px;background:#fff;color:#1F2937;cursor:pointer}
   .sn-g:hover{border-color:#1D3F8F}.sn-g.oggi{border:2px solid #1D3F8F;background:#EEF3FF}.sn-g.passato{opacity:.7}

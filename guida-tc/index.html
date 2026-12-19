@@ -114,7 +114,7 @@
       <button class="bt sync-g" id="sync-g"><span class="sg-t">↻ Sync G</span><small>…</small></button>
       <button class="bt finder-bt" id="finder-bt" onclick="apriFinderCorrente()" title="Apre nel Finder la cartella di ciò che stai guardando">📂 Finder</button>
       <button class="bt aiuto-sez" id="aiuto-sez" onclick="Aiuto.apri()" title="Guida, esempio animato e tutorial di questa sezione">❓ Aiuto</button>
-      <button class="bt santo-bt" id="santo-bt" onclick="typeof Cartolina!=='undefined'&&Cartolina.apri()" title="Santo del giorno: apre la cartolina con onomastici e compleanni">🕯 …</button>
+      <button class="bt santo-bt" id="santo-bt" onclick="typeof Cartolina!=='undefined'&&Cartolina.santi()" title="Santo del giorno: apre il calendario completo dei santi">🕯 …</button>
       <script>fetch('/api/giorno').then(r=>r.json()).then(d=>{const b=document.getElementById('santo-bt');if(b&&d.santo)b.textContent='🕯 '+d.santo}).catch(()=>{});</script>
       <button class="bt meteo-bt" id="meteo-bt" onclick="Meteo.apri()" title="Meteo su Napoli: oggi e i prossimi 7 giorni">☁ Meteo…</button>
       <button class="bt aiuto-bt" id="aiuto-bt" onclick="Tour.apriElenco()" title="Guide passo passo su tutti gli strumenti">? Guide</button>
