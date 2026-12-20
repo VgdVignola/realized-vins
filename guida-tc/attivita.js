@@ -11,7 +11,7 @@
      Il modello si sceglie fra quelli configurati (Gemini, Nemotron…); nome, telefoni e mail del cliente
      escono dal Mac come segnaposto. Le correzioni restano in dati/stile-correzioni.json e insegnano lo stile. */
 const Attivita = {
-  TIPI: {telefonata:'📞 Telefonata', incontro:'🤝 Incontro', sopralluogo:'🏢 Sopralluogo', whatsapp:'💬 WhatsApp', mail:'✉️ Mail'},
+  TIPI: {telefonata:'📞 Telefonata', incontro:'🤝 Incontro', sopralluogo:'🏢 Visita tecnica', whatsapp:'💬 WhatsApp', mail:'✉️ Mail'},
   // sottoprodotti proposti per tipo (si possono cambiare prima di salvare)
   SP: {telefonata:['telefonateNuovi'], incontro:['incontriNuovi'], sopralluogo:['ispezioni'], whatsapp:[], mail:[]},
   ICONE_TONO: {formale:'🎩', consuetudine:'🤝', tu:'👋', amico:'🍻', famiglia:'🏠'},
@@ -58,7 +58,7 @@ const Attivita = {
 
       <div id="at-app" class="at-blocco at-app" style="display:none">
         <div class="griglia g4">
-          <div class="campo"><label>📅 Appuntamento per</label><select id="at-app-tipo"><option value="incontro">🤝 Incontro</option><option value="sopralluogo">🏢 Sopralluogo</option></select></div>
+          <div class="campo"><label>📅 Appuntamento per</label><select id="at-app-tipo"><option value="incontro">🤝 Incontro</option><option value="sopralluogo">🏢 Visita tecnica</option></select></div>
           <div class="campo"><label>Giorno</label><input type="date" id="at-app-data" oninput="Attivita.anteprima()"></div>
           <div class="campo"><label>Ora</label><input type="time" id="at-app-ora" oninput="Attivita.anteprima()"></div>
           <div class="campo"><label>Durata (min)</label><input type="number" id="at-app-dur" value="60" min="15" step="15"></div>
@@ -285,7 +285,7 @@ const Attivita = {
       const tipoA = v('at-app-tipo'), luogo = v('at-app-luogo').trim();
       n.esito = 'parlato';
       n.appuntamento = {tipo:tipoA, data:v('at-app-data'), ora:v('at-app-ora'), luogo, stato:'preso'};
-      appVoce = {id:'app-' + U.id(), t:(tipoA === 'sopralluogo' ? '🏢 Sopralluogo — ' : '🤝 Incontro — ') + c.nome + (luogo ? ' · ' + luogo.split(',')[0] : ''),
+      appVoce = {id:'app-' + U.id(), t:(tipoA === 'sopralluogo' ? '🏢 Visita tecnica — ' : '🤝 Incontro — ') + c.nome + (luogo ? ' · ' + luogo.split(',')[0] : ''),
         area:'Commerciale', q:1, tipo:'una', data:v('at-app-data'), ora:v('at-app-ora'), durata:Number(v('at-app-dur')) || 60, avviso:30,
         nota:'Appuntamento preso al telefono il ' + (v('at-data') || U.oggi()).split('-').reverse().join('/') + (c.telefono ? ' · ' + c.telefono : ''),
         indirizzo:luogo, clienteId:c.id, origine:{clienteId:c.id, notaId:n.id},
@@ -347,10 +347,10 @@ const WaEvento = {
   },
   proponi(o){   // o: {clienteId, tipo:'incontro'|'sopralluogo'|'call', data, ora, durata, luogo, note}
     const c = STATO.clienti.find(x => x.id === o.clienteId); if(!c) return;
-    const nomi = {incontro:'Incontro', sopralluogo:'Sopralluogo', call:'Telefonata'};
+    const nomi = {incontro:'Incontro', sopralluogo:'Visita tecnica', call:'Telefonata'};
     const nome = (nomi[o.tipo] || 'Appuntamento') + ' con l’Arch. Vincenzo Vignola · Realized S.r.l.';
     const luogo = o.tipo === 'call' ? 'Telefonata · [cellulare]' : (o.luogo || c.indirizzo || '');
-    const desc = (o.tipo === 'call' ? 'La chiamo io all’orario indicato.' : o.tipo === 'sopralluogo' ? 'Sopralluogo gratuito.' : 'Ci vediamo all’orario indicato.')
+    const desc = (o.tipo === 'call' ? 'La chiamo io all’orario indicato.' : o.tipo === 'sopralluogo' ? 'Visita tecnica in Comune.' : 'Ci vediamo all’orario indicato.')
       + (o.note ? '\n' + o.note : '') + '\nArch. Vincenzo Vignola · 348 541 1306';
     modale(`<h3>📅 Mando l'evento su WhatsApp a ${U.esc(c.nome)}?</h3>
       <p class="cl-origine">Come «📎 → Evento» sul telefono: il cliente lo vede in chat e lo aggiunge al suo calendario. Parte dal 348 al ${U.esc(c.telefono || '—')}.</p>
