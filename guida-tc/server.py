@@ -2755,7 +2755,7 @@ def _condizione_operativa(ora, prima):
     if a == 0:
         return ('Start up o invisibilità', 'Nessun sottoprodotto registrato questa settimana: '
                 'instaura le linee di comunicazione. Telefonate su nuovi e promo mail, il '
-                'terminale corretto è l’amministratore.')
+                'terminale corretto è l’ufficio del Comune (ragioneria o ufficio tecnico).')
     if b == 0:
         return ('Prima settimana misurata', 'Non c’è ancora una settimana precedente da '
                 'confrontare: registra i sottoprodotti anche la prossima settimana per leggere il trend.')
@@ -8565,9 +8565,9 @@ def codifica_tutte_note():
 TONI_MESSAGGI = {   # v1.180.2 — registri piu' marcati: lei istituzionale · lei di consuetudine · tu · tu affettuoso
     'formale': ('Formale tecnico',
                 "REGISTRO ISTITUZIONALE. Dai SEMPRE del Lei (Lei, Le, Sua, La ringrazio). Apertura «Gentile» o «Egregio» + "
-                "titolo e cognome (Gentile Avv. Rossi, Egregio Dott. Bianchi, Gentile Amministratore); se il titolo non e' noto "
-                "amministratori «Gentile Amm. Cognome», privati «Gentile Dott. Cognome» o «Gentile Dott.ssa Cognome» (mai «Sig.»). Lessico tecnico e istituzionale: sopralluogo, intervento, verifica dello stato "
-                "conservativo, manutenzione straordinaria, documentazione tecnica, assemblea condominiale, preventivo. "
+                "titolo e cognome (Gentile Sindaco, Egregio Dott. Bianchi, Gentile Responsabile del Servizio); se il titolo non e' noto "
+                "«Gentile Dott. Cognome» o «Gentile Dott.ssa Cognome» (mai «Sig.»). Lessico tecnico e istituzionale: fornitura di energia, "
+                "utenze e POD, fatture, offerte, convenzione Consip, MePA, determina, delibera, consulenza tecnica e finanziaria. "
                 "Formule di cortesia complete («Resto a Sua disposizione per ogni chiarimento», «Cordiali saluti»). "
                 "Niente esclamativi, niente emoji, niente nome di battesimo da solo, niente «Ciao»."),
     'consuetudine': ('Cordiale, con consuetudine',
@@ -8712,8 +8712,8 @@ def attivita_rivedi(d):
                   "(le aggiunge il programma); \"prossimo\": {\"testo\": azione successiva breve o \"\", \"data\": AAAA-MM-GG o \"\", "
                   "\"ora\": HH:MM o \"\"}; \"avvisi\": [frasi brevi]}.\n"
                   "Regole: non inventare fatti; tieni i segnaposto tra graffe esattamente come sono; una data detta "
-                  "(\"giovedi'\", \"tra una settimana\") diventa la data vera; ricorda che il lunedi' non si telefona agli "
-                  "amministratori e che le telefonate agli amministratori vanno dalle 9:00 alle 12:30.\n"
+                  "(\"giovedi'\", \"tra una settimana\") diventa la data vera; gli uffici dei Comuni si chiamano "
+                  "nei giorni feriali in orario d'ufficio.\n"
                   "Note precedenti del cliente:\n%s\n\nNOTA:\n%s" % (d.get('tipo') or 'telefonata', ruolo, oggi, mx, storia or '-', t_ps))
     else:
         esempi = ''.join('\n--- proposta:\n%s\n--- come l\'ha corretta Vincenzo:\n%s' % (x['proposta'][:600], x['finale'][:600])
@@ -9086,7 +9086,7 @@ def vcard_da(v):
 
 def _giorno_richiamo():
     g = datetime.date.today() + datetime.timedelta(days=1)
-    while g.weekday() in (0, 5, 6):        # mai sabato, domenica o lunedì (niente telefonate agli amministratori il lunedì)
+    while g.weekday() in (5, 6):           # v2.49.1: mai sabato e domenica (il lunedì era una regola dell'edilizia)
         g += datetime.timedelta(days=1)
     return g.isoformat()
 
@@ -9197,7 +9197,7 @@ def qr_risposta(m, cli, clienti):
     try:
         agenda_salva_cambi({'voci': {'nuove': [{'id': 'qr-' + c['id'] + '-' + ora.strftime('%H%M%S'), 't': '📞 Richiamare — ' + c['nome'] + ' (scritto dal QR · ' + supporto + ')',
             'area': 'Commerciale', 'q': 1, 'tipo': 'una', 'data': _giorno_richiamo(), 'ora': '10:00', 'durata': 15, 'avviso': 15,
-            'nota': 'Ha scritto dal QR WhatsApp: chiedere chi è (amministratore, tecnico, privato), di cosa ha bisogno, consenso per le liste · +39' + k,
+            'nota': 'Ha scritto dal QR WhatsApp: chiedere di quale Comune o ente è e che ruolo ha (sindaco, assessore, ragioneria, ufficio tecnico), di cosa ha bisogno, consenso per le liste · +39' + k,
             'clienteId': c['id'], 'origine': {'clienteId': c['id']}}]}})
     except Exception as e:
         print('[qr] richiamata non messa in agenda:', e, flush=True)
@@ -9665,7 +9665,7 @@ def giorno_cartolina(data=''):
         fid = any(((c.get('fidelizzazione') or {}).get('canali') or {}).values())
         ono.append({'id': c['id'], 'nome': c.get('nome') or '', 'santo': hit, 'telefono': c.get('telefono') or '', 'ruolo': c.get('ruolo') or '',
                     'attivo': c.get('statoCrm') == 'attivo', 'fidelizzato': fid, 'proprieta': c.get('proprieta') or 'mio',
-                    'telefonaOggi': not (lun and c.get('ruolo') == 'amministratore')})
+                    'telefonaOggi': True})
     ono.sort(key=lambda x: (not x['attivo'], not x['fidelizzato'], x['nome']))
     # compleanni e ricorrenze (pagina Ricorrenze) oggi e nei 3 giorni dopo
     comp = []
@@ -9703,7 +9703,7 @@ def giorno_cartolina(data=''):
     pc = leggi_json(PIANO_COM, {'settimane': []})
     lun_sett = (g - datetime.timedelta(days=g.weekday())).isoformat()
     sett = next((w for w in pc.get('settimane') or [] if w.get('data') == lun_sett), None)
-    stag = 'assemblee' if g.month in (11, 12) else ''
+    stag = ''         # v2.49.1: niente più «stagione delle assemblee» (edilizia)
     return {'data': g.isoformat(), 'giorno': ricorrenze_data_lunga(g) if 'ricorrenze_data_lunga' in globals() else g.isoformat(), 'lunedi': lun,
             'santo': info['santo'], 'napoli': info['napoli'], 'nota': info['nota'], 'onomastici': ono[:40], 'nOnomastici': len(ono),
             'compleanni': comp, 'feste': feste, 'unAnnoFa': anno, 'piano': {'tema': sett.get('tema'), 'canale': sett.get('canale')} if sett else None,
@@ -9763,11 +9763,11 @@ def qr_stato():
     seq_conti = {'inviate': len(mseq), 'dati': sum(1 for v in mseq if v.get('registrato')), 'rubrica': rubrica}
     return {'attivo': reg.get('attivo', True), 'frase': QR_FRASE, 'supporti': QR_SUPPORTI, 'perSupporto': per,
             'contatti': len(reg.get('numeri') or {}), 'ultime': (reg.get('scansioni') or [])[-20:],
-            'testi': reg.get('testi') if len(reg.get('testi') or []) == 3 else QR_TESTI, 'testiBase': QR_TESTI,
+            'testi': reg.get('testi') if len(reg.get('testi') or []) == 3 else QR_TESTI_PA, 'testiBase': QR_TESTI_PA,
             'presentazioni': qr_presentazioni(reg), 'telefonoProfilo': bool(_mio_numero()),
             'numeroQR': qr_numero(reg), 'linkQR': {c: qr_link(c, reg) for c in QR_SUPPORTI},
             'sequenza': qr_sequenza(reg), 'sequenzaBase': QR_SEQUENZA_BASE, 'seqConti': seq_conti,
-            'schede': {k0: v[0] for k0, v in QR_SCHEDE.items()}, 'scelte': scelte, 'si': si}
+            'schede': {k0: v[0] for k0, v in QR_SCHEDE.items()} if QR_MENU_EDILIZIA else {}, 'scelte': scelte, 'si': si}
 
 
 def qr_contatti():
@@ -17534,7 +17534,7 @@ class Gestore(SimpleHTTPRequestHandler):
             cl = leggi_json(os.path.join(DATI, 'clienti.json'), [])
             cli0 = _trova_cliente_per_telefono(num, cl)
             ok = qr_risposta({'numero': num, 'testo': QR_FRASE + ' (%s)' % (d.get('codice') or ''), 'nome': d.get('nome') or ''}, cli0, cl)
-            schede = [x for x in (d.get('schede') or []) if x in QR_SCHEDE]
+            schede = [x for x in (d.get('schede') or []) if x in QR_SCHEDE] if QR_MENU_EDILIZIA else []   # v2.49.1: niente PDF dell'edilizia
             if ok and schede:                                # v3.60.8: anche le schede in PDF, come se le avesse chieste dal menu
                 def dopo():
                     time.sleep(25)
@@ -20374,7 +20374,7 @@ def controlla_si(cli, testo, quando=''):
     if not camp:
         return False
     d = datetime.date.today() + datetime.timedelta(days=1)
-    while d.weekday() in (0, 5, 6):                       # niente sabato, domenica e lunedì (telefonate agli amministratori)
+    while d.weekday() in (5, 6):                          # v2.49.1: niente sabato e domenica
         d += datetime.timedelta(days=1)
     voce = {'id': 'si-' + uuid.uuid4().hex[:10], 't': '📞 Richiamare (ha risposto SÌ) — %s' % cli.get('nome', ''), 'area': 'Commerciale', 'q': 1,
             'tipo': 'una', 'data': d.isoformat(), 'ora': '10:00', 'durata': 15, 'avviso': 30, 'clienteId': cli['id'],
@@ -21473,7 +21473,7 @@ def salva_impostazioni_recap(nuove):
 # possibile (si programma «adesso» tra i promemoria WhatsApp) e ricorda anche fatture e pagamenti aperti.
 CTA_FILE = os.path.join(DATI, 'cta-incontri.json')
 MSG_EXTRA = os.path.join(DATI, 'messaggi-programmati.json')
-CTA_GRADINI = {1: 'Sopralluogo', 2: 'Preventivo', 3: 'Nuovo incontro', 4: 'Nominativi di colleghi', 5: 'Offerte del mese (resta in contatto)'}
+CTA_GRADINI = {1: 'Raccolta delle bollette', 2: 'Confronto offerte e report', 3: 'Nuovo incontro', 4: 'Contatti di altri Comuni', 5: 'Restare in contatto'}   # v2.49.1: scala per i Comuni
 
 
 def _fatture_aperte(cid):
@@ -21562,16 +21562,16 @@ def proponi_cta(chiave):
     note = _note_dell_incontro(v, gi, c, leggi_json(os.path.join(DATI, 'note-vocali.json'), []))
     fatt = _fatture_aperte((c or {}).get('id'))
     nome = (c or {}).get('nome') or recap_clienti.nome_dal_titolo(v.get('t'))
-    base = {'gradino': 5, 'motivo': 'Nessuna nota vocale dell’incontro: il minimo è restare in contatto con le offerte del mese.',
-            'azione': 'Iscrivere alle offerte del mese e risentirsi tra 30 giorni', 'data': '', 'ora': '',
+    base = {'gradino': 5, 'motivo': 'Nessuna nota vocale dell’incontro: il minimo è restare in contatto.',
+            'azione': 'Risentirsi tra 30 giorni con un aggiornamento su energia e bandi', 'data': '', 'ora': '',
             'fatture': fatt, 'note': note, 'cliente': nome, 'clienteId': (c or {}).get('id', ''),
             'destinatario': recap_clienti.cellulare(c) if c else ''}
     righe_f = '; '.join('fattura n. %s, residuo %.2f euro, scadenza %s%s' % (f['numero'], f['residuo'], f['scadenza'],
                         ' (in ritardo di %d giorni)' % f['giorniRitardo'] if f['giorniRitardo'] > 0 else '') for f in fatt)
-    sistema = ('Sei l’assistente di Vincenzo Vignola, tecnico commerciale di Realized S.r.l. (lavori su fune per condomini, Napoli). '
-               'Dopo ogni incontro scegli il prossimo passo (call to action) dalla scala: 1 sopralluogo, 2 preventivo, 3 nuovo incontro, '
-               '4 nominativi di colleghi, 5 offerte del mese per restare in contatto (minimo garantito). Scegli il gradino piu’ alto '
-               'che la nota giustifica, citando la frase della nota. Non inventare fatti, stabili o date non scritti. '
+    sistema = ('Sei l’assistente di Vincenzo Vignola, consulente di Realized PA (energia elettrica per i Comuni, con consulenza tecnica e finanziaria). '
+               'Dopo ogni incontro con un Comune scegli il prossimo passo (call to action) dalla scala: 1 raccolta delle bollette (fatture e POD), '
+               '2 confronto offerte e report, 3 nuovo incontro, 4 contatti di altri Comuni, 5 restare in contatto (minimo garantito). Scegli il gradino piu’ alto '
+               'che la nota giustifica, citando la frase della nota. Non inventare fatti o date non scritti. Mai promettere cifre di risparmio. '
                'Rispondi SOLO con JSON: {"gradino":1-5,"motivo":"…","azione":"cosa fare, breve","data":"AAAA-MM-GG o vuoto",'
                '"ora":"HH:MM o vuoto","messaggio":"WhatsApp al cliente"}. Il messaggio: dai del lei, ringrazia per l’incontro, '
                'riassume in una riga cosa vi siete detti, propone il prossimo passo con giorno e ora se ci sono, e se ci sono fatture '
@@ -21595,9 +21595,9 @@ def proponi_cta(chiave):
                 pass
     if not base.get('messaggio'):
         promemoria_f = (' Le ricordo anche ' + righe_f + '.') if righe_f else ''
-        base['messaggio'] = ('Buonasera %s, grazie per il tempo dedicatomi. Ogni mese le mando l’offerta del mese e qualche consiglio '
-                             'per la manutenzione degli stabili: se le serve un sopralluogo mi scriva pure qui.%s\n'
-                             'Arch. Vincenzo Vignola — Realized S.r.l.' % (nome, promemoria_f))
+        base['messaggio'] = ('Buonasera %s, grazie per il tempo dedicatomi. Resto a disposizione per le utenze elettriche dell’ente '
+                             'e per le novità su convenzioni e bandi: per qualsiasi cosa mi scriva pure qui.%s\n'
+                             'Arch. Vincenzo Vignola — Realized PA' % (nome, promemoria_f))
     return base
 
 

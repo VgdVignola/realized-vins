@@ -69,15 +69,14 @@ const Cartolina = {
       const tel = (o.telefono || '').replace(/[^\d+]/g, '');
       const prop = o.proprieta && o.proprieta !== 'mio' ? ` <small class="cl-origine">(${U.esc(o.proprieta.replace('girato:', 'di '))})</small>` : '';
       return `<div class="ct-r"><span><b>${U.esc(o.nome)}</b>${prop}<br><small>${U.esc(o.santo)}${o.attivo ? ' · cliente attivo' : o.fidelizzato ? ' · fidelizzato' : ''}</small></span>
-        <span class="ct-az">${o.telefonaOggi && tel ? `<a class="b piccolo primario" href="tel:${U.esc(tel)}">📞 Chiama per gli auguri</a>` : (lun ? '<small class="cl-origine">📞 martedì (lunedì niente telefonate agli amministratori)</small>' : '')}
+        <span class="ct-az">${o.telefonaOggi && tel ? `<a class="b piccolo primario" href="tel:${U.esc(tel)}">📞 Chiama per gli auguri</a>` : ''}
           <button class="b piccolo" onclick="Cartolina.auguri('${o.id}')">💬 Auguri</button>
           <button class="b piccolo" onclick="chiudiModale();Attivita.apri('${o.id}','telefonata')">＋</button></span></div>`;
     };
     const occ = [];
     d.compleanni.forEach(x => occ.push(`🎂 ${U.esc(x.testo)}${x.giorno !== d.data ? ' · ' + U.data(x.giorno) : ''}`));
-    d.feste.forEach(x => occ.push(`🏛 ${x.tra ? 'Tra ' + x.tra + ' giorn' + (x.tra === 1 ? 'o' : 'i') : 'Oggi'}: <b>${U.esc(x.festa)}</b> — «Prima del ponte, c'è qualcosa da verificare nei suoi stabili?»`));
-    d.unAnnoFa.forEach(x => occ.push(`📆 Un anno fa: ${U.esc(x.cosa)} con <a onclick="chiudiModale();Clienti.apri('${x.id}')">${U.esc(x.nome)}</a> — «vuole un controllo a un anno?»`));
-    if(d.stagione === 'assemblee') occ.push('🗓 Stagione delle assemblee: «Ha l’assemblea in programma? Le preparo l’offerta in tempo».');
+    d.feste.forEach(x => occ.push(`🏛 ${x.tra ? 'Tra ' + x.tra + ' giorn' + (x.tra === 1 ? 'o' : 'i') : 'Oggi'}: <b>${U.esc(x.festa)}</b> — prima del ponte gli uffici chiudono: buon momento per sentire i Comuni aperti e fare gli auguri`));
+    d.unAnnoFa.forEach(x => occ.push(`📆 Un anno fa: ${U.esc(x.cosa)} con <a onclick="chiudiModale();Clienti.apri('${x.id}')">${U.esc(x.nome)}</a> — «come va con le utenze dopo un anno?»`));
     if(d.piano) occ.push(`📰 Questa settimana nel piano: ${d.piano.canale === 'email' ? '✉️' : '💬'} <b>${U.esc(d.piano.tema)}</b> — «Ha visto quello che le ho mandato?»`);
     modale(`<div class="ct" onclick="try{localStorage.setItem('vins_cartolina','${d.data}')}catch(e){}">
       <div class="ct-testa" style="${f ? `background-image:linear-gradient(90deg,rgba(0,31,82,.92),rgba(0,31,82,.45)),url('/api/giorno/foto?n=${encodeURIComponent(f)}')` : ''}">
@@ -93,19 +92,14 @@ const Cartolina = {
       <div class="ct-corpo">
         <h3>🎉 Onomastici di oggi tra i tuoi contatti (${d.nOnomastici})</h3>
         ${d.onomastici.length ? d.onomastici.map(riga).join('') : '<p class="cl-origine">Nessun onomastico oggi tra i tuoi contatti.</p>'}
-        <h3>💡 Altre occasioni per chiamare</h3>
-        <div id="ct-meteo" class="cl-origine">🌧 Controllo il meteo di ieri…</div>
+        ${occ.length ? '<h3>💡 Altre occasioni per chiamare</h3>' : ''}
         ${occ.length ? '<ul class="ct-occ">' + occ.map(x => '<li>' + x + '</li>').join('') + '</ul>' : ''}
       </div>
       <div class="azioni ct-piede"><button class="b primario" onclick="try{localStorage.setItem('vins_cartolina','${d.data}')}catch(e){};chiudiModale()">Buona giornata! 💪</button>
         <a class="b" onclick="chiudiModale();vaiA('agenda').then(()=>Agenda.vai('ricorrenze'))">🎂 Ricorrenze</a>
         <label class="cl-origine"><input type="checkbox" onchange="try{localStorage.setItem('vins_cartolina_spenta', this.checked ? '1' : '')}catch(e){}"> non mostrare più all'apertura</label></div></div>`);
     this.settimana();
-    if(d.data !== U.oggi()){ const e0 = document.getElementById('ct-meteo'); if(e0) e0.textContent = ''; return; }
-    const m = await this.meteoIeri(), el = document.getElementById('ct-meteo');
-    if(el) el.innerHTML = !m ? '' : m.forte
-      ? `🌧 <b>Ieri a Napoli ${m.pioggia ? m.pioggia.toFixed(0) + ' mm di pioggia' : ''}${m.pioggia && m.vento >= 45 ? ' e ' : ''}${m.vento >= 45 ? 'vento fino a ' + m.vento.toFixed(0) + ' km/h' : ''}</b>: «Con il maltempo di ieri, tutto bene nei suoi stabili? Nessuna infiltrazione?» — buona scusa per i clienti attivi.`
-      : `☀️ Ieri niente maltempo forte a Napoli (${m.pioggia.toFixed(0)} mm, vento ${m.vento.toFixed(0)} km/h).`;
+    // v2.49.1: tolto il meteo «tutto bene nei suoi stabili?» (edilizia)
   },
 
   /* v2.34.0 (17/12/2026) — sezione Santi: cliccando il santo del giorno, i santi della settimana in corso e della prossima.
