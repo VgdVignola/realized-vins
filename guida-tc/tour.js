@@ -11,168 +11,38 @@ const Tour = {
   CHIAVE:'guida-tc-tour-fatti',
 
   /* ------------------------------------------------------------ le guide */
-  GUIDE:{
-    primi:{titolo:'Primi passi', durata:'2 minuti', pagina:'', passi:[
-      {sel:'.brand', titolo:'VinS', testo:'Questo è <b>VinS</b>, il tuo strumento di lavoro da Tecnico Commerciale: clienti, agenda, messaggi, sopralluoghi, offerte e gestionale in un posto solo. L’icona della scheda del browser è il pallino giallo con la V.'},
-      {sel:'#vins-v2-etichetta', facoltativo:true, titolo:'Quale VinS stai usando', testo:'La fascia in alto dice la versione e la porta: <b>VinS v3 · porta 9901</b> è la copia in ristrutturazione (7 pagine, un solo modo per ogni cosa). Il lavoro di tutti i giorni resta sulla v2 (9900) finché la v3 non è pronta.'},
-      {sel:'#menu', titolo:'Le pagine del lavoro', testo:'In alto le pagine di tutti i giorni: <b>Oggi</b>, <b>Clienti</b>, <b>Agenda</b>, <b>Messaggi</b>, <b>Sopralluoghi</b>. Il resto è in <b>Altro</b> (si apre e si chiude con un clic) e sotto c’è il <b>Manuale operativo</b>.'},
-      {sel:'#q', titolo:'Dove lo trovo?', testo:'Scrivi cosa vuoi fare («chiudere una nota», «creare il cliente su gestionale», «piano di battaglia») e VinS ti dice dove andare. L’ultima riga passa la domanda a VgdV.'},
-      {sel:'#brain-drop', facoltativo:true, titolo:'📥 Companybrain', testo:'Trascina qui file o cartelle: entrano intatti nell’archivio e poi li classifichi dal <b>Brain</b>.'},
-      {sel:'#versione', titolo:'La versione e le novità', testo:'Il numero della versione: un clic apre lo <b>storico</b>, con cosa è cambiato e, su ogni voce, «Apri» e «❓ Guida» per provare subito la novità.'},
-      {sel:'#wa-switch', titolo:'WhatsApp', testo:'Pallino <b>verde</b>: il numero è collegato e i messaggi arrivano da soli. <b>Giallo</b>: da collegare con il QR. Si vedono anche i messaggi che mandi dal telefono.'},
-      {sel:'#mail-switch', titolo:'Mail', testo:'La casella che VinS legge, con le ultime 50 mail e la ricerca. Verde = aggiornata da poco, giallo = vecchia, rosso = errore.'},
-      {sel:'#sync-g', titolo:'↻ Sync G: aggiorna tutto', testo:'Un solo tasto per WhatsApp, mail, Google Calendar e Google Tasks. <b>Verde</b> allineato, <b>giallo</b> modifiche in attesa, <b>rosso</b> errore. Parte da solo ogni 15 minuti (nella copia di sviluppo è spento).'},
-      {sel:'#meteo-bt', titolo:'Meteo su Napoli', testo:'Oggi e i 7 giorni dopo con la % di pioggia: <b>rosse oltre il 30%</b>, attenzione ai sopralluoghi.'},
-      {sel:'#piu-bolla', titolo:'＋ Tutte le funzioni veloci', testo:'Il tasto ＋ in basso a destra: nuovo cliente, nuovo preventivo, nuovo sopralluogo, bigliettino, 🎙 registra, piramide, VgdV e 🐞 segnala. Sul telefono le stesse funzioni stanno nella barra in basso.'},
-      {sel:'#aiuto-sez', titolo:'❓ Aiuto della pagina', testo:'Su ogni pagina: la <b>guida</b> (a cosa serve e come si usa), un <b>esempio animato</b> e, dove c’è, il <b>tutorial</b> sulla pagina vera.'},
-      {sel:'#aiuto-bt', titolo:'? Guide', testo:'Tutti i tutorial e il <b>percorso completo</b>, capitolo per capitolo, nell’ordine in cui si lavora.'}
+  GUIDE:{   // v2.49.2 (20/12/2026): guide riscritte per Realized PA (Comuni ed energia); tolte quelle dell'edilizia
+    primi:{titolo:'Primi passi', durata:'1 minuto', pagina:'', passi:[
+      {sel:'.brand', titolo:'VinS Realized', testo:'Questo è <b>VinS</b>, lo strumento di lavoro di Realized PA: i Comuni, l’energia elettrica delle loro utenze, le gare, l’agenda e i messaggi in un posto solo.'},
+      {sel:'#menu', titolo:'Sei voci', testo:'<b>Oggi</b> (la giornata e l’agenda), <b>Comuni</b> (mappa, elenco, da chiamare), <b>Energia e gare</b> (fatture, confronto offerte, radar), <b>Messaggi</b>, <b>Sapere</b> (mansionario, normativa, chiedi) e <b>Impostazioni</b>. Sotto ogni voce compaiono le sue pagine.'},
+      {sel:'#q', titolo:'Cerca uno strumento', testo:'Scrivi cosa vuoi fare («confronto offerte», «scadenze Consip», «giro dei Comuni») e VinS ti dice dove andare. Trova anche le pagine che non sono nel menu.'},
+      {sel:'#versione', titolo:'La versione e le novità', testo:'Un clic sul numero apre lo <b>storico</b> con cosa è cambiato.'},
+      {sel:'#wa-switch', titolo:'WhatsApp e mail', testo:'Pallino <b>verde</b>: collegato. <b>Giallo</b>: da collegare. Si aprono con un clic.'},
+      {sel:'#piu-bolla', facoltativo:true, titolo:'＋ Le funzioni veloci', testo:'Il tasto ＋ in basso a destra: agente, attività, nota vocale, calendario, VgdV.'},
+      {sel:'#aiuto-sez', titolo:'❓ Aiuto della pagina', testo:'Su ogni pagina la guida: a cosa serve e come si usa.'}
     ]},
 
-    dashboard:{titolo:'Dashboard e sottoprodotti', durata:'2 minuti', pagina:'dashboard', passi:[
-      {vista:'dashboard', testo_:'Dashboard', dove:'#contenuto h1', titolo:'La settimana a colpo d’occhio', testo:'In alto la <b>condizione operativa</b> (cap. 9): confronta questa settimana con la precedente e ti dice cosa fare (start up, rischio, allarme, ritmo, prosperità).'},
-      {testo_:'Sottoprodotti della settimana', dove:'#contenuto h2', titolo:'I sottoprodotti', testo:'I risultati intermedi che portano alla vendita: telefonate su nuovi, appuntamenti, incontri, richieste, sopralluoghi, preventivi, chiusure. Le barre li confrontano con l’obiettivo del mansionario.'},
-      {sel:'[data-sp="telefonateNuovi"]', azione:'scrivi', esempio:'0', min:1, titolo:'Si aggiornano quasi da soli', testo:'Molti numeri arrivano da soli: note dei clienti, esiti delle telefonate ai possibili clienti, attività chiuse in Agenda. Qui puoi correggerli a mano. <b>Prova a scrivere un numero</b> (non salviamo).'},
-      {testo_:'Salva la settimana', dove:'#contenuto button', titolo:'Salvare', testo:'Con questo pulsante salvi le correzioni. Adesso <b>non premerlo</b>: era solo una prova.'},
-      {testo_:'Genera il piano di battaglia', dove:'#contenuto button', titolo:'Il piano di battaglia', testo:'Il piano si consegna il <b>giovedì entro le 17</b>: xlsx compilato e caricato su gestionale (regola d’area), e si discute il lunedì 9–11. Da qui prepari il testo con i numeri della settimana già inseriti.'}
-    ], dopo:() => { if(vistaCorrente === 'dashboard') vaiA('dashboard'); }},
-
-    agenda:{titolo:'Agenda: impegni, recap e bozze', durata:'3 minuti', pagina:'agenda', passi:[
-      {vista:'agenda', sotto:'matrice', testo_:'Q1', dove:'#contenuto h2, #contenuto h3', titolo:'La matrice delle priorità', testo:'Gli impegni divisi in 4 riquadri: <b>Q1 fai subito</b>, <b>Q2 pianifica</b> (dove si costruisce il lavoro), Q3 delega o raggruppa, Q4 elimina.'},
-      {testo_:'+ Impegno', dove:'#contenuto button', azione:'clic', titolo:'Nuovo impegno', testo:'<b>Clicca qui</b> per vedere come si crea un impegno.'},
-      {sel:'#ag-cliente', facoltativo:true, contenitore:'.campo', titolo:'Collega il cliente', testo:'Scegli il cliente dell’appuntamento: così la dashboard prepara da sola i <b>recap</b> (3 giorni prima, 24 ore prima, la mattina, il grazie della sera) come bozze da approvare.'},
-      {sel:'#ag-luogo', facoltativo:true, contenitore:'.campo', titolo:'Il luogo', testo:'Il luogo serve per la mappa, i tempi di viaggio e l’indirizzo nei recap.'},
-      {sel:'#modale .chiudi', azione:'clic', titolo:'Chiudi senza salvare', testo:'<b>Clicca la ×</b> per chiudere: era solo per vedere il modulo.'},
-      {testo_:'✉️ Da inviare', dove:'#contenuto button', azione:'clic', titolo:'Le bozze da approvare', testo:'<b>Clicca</b>: qui trovi recap degli appuntamenti, solleciti delle fatture e ricevute, già scritti.'},
-      {sel:'#bz-box', titolo:'Approvi sempre tu', testo:'Leggi la bozza, correggila se vuoi, poi <b>Approva e invia</b>: parte e finisce nella cartella del cliente. <b>Copia</b> per incollarla in Outlook, <b>Scarta</b> se non serve. Nessun messaggio parte da solo.'},
-      {testo_:'€ Pagamenti', dove:'#contenuto button', titolo:'Pagamenti del giorno', testo:'Le scadenze e i solleciti delle fatture messi nel calendario.'},
-      {testo_:'Arretrati', dove:'#contenuto button', titolo:'Gli arretrati', testo:'Le attività scadute e non chiuse: vanno completate, riprogrammate o archiviate con una nota. Quando chiudi un’attività fatta, indichi i <b>sottoprodotti</b> ottenuti e si sommano alla settimana.'},
-      {vista:'agenda', sotto:'matrice', testo_:'✉️ Recap di domani', dove:'#contenuto button', titolo:'Il recap per te', testo:'Il riepilogo della giornata di domani per te (mail, calendario, WhatsApp): impegni, pagamenti, ricorrenze, sottoprodotti da recuperare.'}
-    ], dopo:() => { if(typeof Agenda !== 'undefined') Agenda.vista = 'matrice'; }},
-
-    clienti:{titolo:'Clienti: anagrafica e scheda', durata:'3 minuti', pagina:'clienti', passi:[
-      {vista:'clienti', prima:() => { Clienti.vista = 'elenco'; Clienti.cerca = ''; }, testo_:'Clienti', dove:'#contenuto h1', titolo:'L’anagrafica', testo:'Il portafoglio clienti: quelli della lista aziendale e quelli che aggiungi tu. Lo stato (potenziale, attivo, fidelizzato…) si calcola dalle delibere, come nel cap. 5.'},
-      {sel:'#cl-cerca', azione:'scrivi', esempio:'Caracciolo', min:3, titolo:'Cerca', testo:'<b>Scrivi</b> un nome, un telefono, una via o un codice CRM: l’elenco si filtra mentre scrivi.'},
-      {sel:'.tabdati', titolo:'Cosa vedi in ogni riga', testo:'📍 indirizzo trovato sulla mappa · zona di Napoli · ⚠ cose da sistemare con la % di scheda completa · ⏰ il prossimo richiamo in scadenza.'},
-      {sel:'#cl-stato', contenitore:'.campo', titolo:'Filtri', testo:'Filtra per stato. L’ultima voce, <b>«Da seguire oggi e in ritardo»</b>, ti mostra solo chi devi richiamare.'},
-      {testo_:'Importa lista base', dove:'#contenuto button', titolo:'Liste dall’azienda', testo:'Quando l’azienda ti manda una nuova lista, la importi da qui: archivia una copia e aggiunge solo le novità, senza toccare le tue correzioni.'},
-      {testo_:'Apri', dove:'.tabdati button', azione:'clic', titolo:'La scheda del cliente', testo:'<b>Clicca «Apri»</b> su un cliente.'},
-      {sel:'#cl-com', facoltativo:true, titolo:'Comunicazioni', testo:'Le ultime mail e i messaggi WhatsApp del cliente, e la cartella in cui sono archiviati.'},
-      {sel:'.cl-diario', titolo:'Le note', testo:'Le note degli incontri e delle telefonate, con le azioni da fare e le date. C’è una guida dedicata: «Scrivere una nota».'},
-      {sel:'#modale .chiudi', azione:'clic', titolo:'Chiudi la scheda', testo:'<b>Clicca la ×</b> per tornare all’elenco.'}
-    ], dopo:() => { if(typeof Clienti !== 'undefined'){ Clienti.cerca = ''; if(vistaCorrente === 'clienti') vaiA('clienti'); } }},
-
-    note:{titolo:'Scrivere una nota dopo un incontro', durata:'2 minuti', pagina:'clienti', passi:[
-      {vista:'clienti', prima:() => { Clienti.vista = 'elenco'; const c = STATO.clienti[0]; if(c) Clienti.apri(c.id); },
-       testo_:'+ Nuova nota', dove:'#modale button', azione:'clic', titolo:'Nuova nota', testo:'Dopo ogni incontro o telefonata: <b>clicca «+ Nuova nota»</b>.'},
-      {sel:'#n-ora', contenitore:'.griglia', titolo:'Quando e quanto', testo:'Data, ora e durata. Se hai usato il <b>timer della telefonata</b> nella scheda ▽, la durata è già scritta.'},
-      {sel:'.nt-arg-k', contenitore:'.campo', titolo:'Argomenti trattati', testo:'Spunta di cosa avete parlato; sotto puoi aggiungerne altri a parole tue.'},
-      {sel:'#n-testo', azione:'scrivi', esempio:'Ha 12 condomini al Vomero, assemblea il 25', min:5, titolo:'Il recap', testo:'<b>Scrivi</b> cosa vi siete detti, chi decide, i tempi: è la traccia per la prossima volta.'},
-      {sel:'#n-fase', contenitore:'.campo', titolo:'Fase della piramide', testo:'Fin dove sei arrivato (approccio, indagine, stimolazione…): la piramide ▽ mostrerà dove è fermo ogni cliente e cosa fare dopo.'},
-      {sel:'.nt-sp', contenitore:'.campo', titolo:'Sottoprodotti ottenuti', testo:'Sono già proposti dal tipo di contatto: si sommano da soli alla settimana.'},
-      {sel:'.nt-a-testo', azione:'scrivi', esempio:'Mandare il preventivo', min:3, contenitore:'.nt-riga', titolo:'Da fare', testo:'<b>Scrivi</b> la prossima azione e dalle una data (con il menu «rapido»): comparirà nei promemoria e nella piramide.'},
-      {sel:'#modale .azioni', titolo:'Salvare', testo:'«Salva nota» la salverebbe. Adesso chiudiamo <b>senza salvare</b>.'},
-      {sel:'#modale .chiudi', azione:'clic', titolo:'Chiudi', testo:'<b>Clicca la ×</b>.'}
+    comuni:{titolo:'I Comuni: mappa, elenco e giro', durata:'2 minuti', pagina:'mappacomuni', passi:[
+      {vista:'mappacomuni', intro:true, titolo:'La mappa dei Comuni', testo:'Ogni pallino è un Comune: colore e dimensione dicono punteggio, come compra l’energia e a che punto sei. I filtri regione e provincia valgono anche per l’elenco.'},
+      {intro:true, titolo:'Clic su un Comune', testo:'Si apre la scheda: dati, ultima azione, note, e i <b>Vicini</b> per costruire il <b>giro della giornata</b>.'},
+      {vista:'rubricacomuni', intro:true, titolo:'L’elenco dei Comuni', testo:'Provincia → Comune → organi e uffici → persone: sindaco, giunta, ragioneria, ufficio tecnico, con i recapiti trovati nelle fonti.'},
+      {vista:'dachiamare', intro:true, titolo:'Da chiamare', testo:'Chi telefonare oggi, con l’esito da segnare dopo la chiamata.'}
     ]},
 
-    mappa:{titolo:'Mappa e giro della giornata', durata:'2 minuti', pagina:'clienti', passi:[
-      {vista:'clienti', prima:() => { Clienti.vista = 'mappa'; }, ricarica:true, sel:'.cl-legenda', titolo:'Cosa vedi', testo:'Amministratori (pallino giallo), condomini (quadrato blu), cantieri aperti (✕ rossa). Spunta o togli le caselle per vedere solo quelli che ti servono.'},
-      {sel:'#cl-mappa', titolo:'La mappa', testo:'Clicca un punto: vedi chi c’è, il telefono, «Apri in Google Maps» e <b>«+ Aggiungi al giro»</b>.'},
-      {testo_:'🎯 La mia posizione', dove:'#contenuto button', titolo:'Da dove parti', testo:'Rileva dove sei: il giro partirà da qui.'},
-      {sel:'#cl-giro', titolo:'Il giro migliore', testo:'Con le tappe aggiunte premi <b>«Calcola il giro migliore»</b>: ordine, minuti con il traffico e il link per aprire tutto il giro in Google Maps.'}
-    ], dopo:() => { if(typeof Clienti !== 'undefined'){ Clienti.vista = 'elenco'; if(vistaCorrente === 'clienti') vaiA('clienti'); } }},
-
-    prospetti:{titolo:'Possibili clienti e telefonate', durata:'2 minuti', pagina:'prospetti', passi:[
-      {vista:'prospetti', testo_:'Possibili clienti', dove:'#contenuto h1', titolo:'Separati dai clienti', testo:'Le liste di contatti da acquisire, tue. Diventano clienti quando fissi l’appuntamento o nasce il rapporto.'},
-      {testo_:'Importa contatti', dove:'#contenuto button', titolo:'Da dove arrivano', testo:'Studi trovati su Google Maps (con telefono), Registro Imprese (senza telefono, da completare) o un elenco incollato. Chi è già cliente viene saltato.'},
-      {sel:'.pr-imbuto', titolo:'Le fasi', testo:'Da contattare → in contatto → interessato → appuntamento → cliente. Dopo 3 tentativi a vuoto va in pausa 30 giorni.'},
-      {testo_:'📞 Da chiamare ora', dove:'#contenuto button', titolo:'La coda di chiamata', testo:'Prima i richiami scaduti, poi i nuovi più promettenti. Dopo ogni telefonata premi l’<b>esito</b>: «parlato» conta come telefonata su nuovi, «appuntamento» anche come appuntamento preso.'},
-      {sel:'#contenuto .kpi', titolo:'I numeri della settimana', testo:'Telefonate su nuovi e appuntamenti si aggiornano da soli con gli esiti.'}
+    energia:{titolo:'Energia e gare', durata:'1 minuto', pagina:'energia', passi:[
+      {vista:'energia', intro:true, titolo:'Gli strumenti dell’energia', testo:'<b>Fatture e confronto offerte</b>: carichi le bollette del Comune, VinS estrae POD e consumi, crea il modulo EE e confronta le offerte. <b>Radar gare</b>: avvisi, adesioni Consip e scadenze dei contratti. <b>Moduli fornitori</b>: compilazione dei moduli per il Comune.'},
+      {intro:true, titolo:'Mai cifre di risparmio', testo:'Nei testi per i Comuni non si promettono cifre di risparmio: il confronto mostra i dati, la decisione resta all’ente.'}
     ]},
 
-    comunicazioni:{titolo:'Comunicazioni, WhatsApp e mail', durata:'2 minuti', pagina:'comunicazioni', passi:[
-      {vista:'comunicazioni', testo_:'Comunicazioni', dove:'#contenuto h1', titolo:'Tutto in un posto', testo:'I messaggi WhatsApp e le mail dei clienti, raggruppati per cliente, con bozze di risposta da rivedere.'},
-      {sel:'.cz-box', facoltativo:true, titolo:'Mittenti da censire', testo:'Chi ti ha scritto ma non è tra i clienti: <b>Crea cliente</b>, <b>Collega a…</b> un cliente esistente, <b>Possibile cliente</b> o <b>Ignora</b>. Solo dopo i messaggi vanno nella sua cartella.'},
-      {testo_:'↻ Sincronizza WhatsApp', dove:'#contenuto button', titolo:'Aggiornare', testo:'I messaggi arrivano da soli; con questi pulsanti forzi un controllo subito.'},
-      {sel:'#wa-switch', azione:'clic', titolo:'I canali collegati', testo:'<b>Clicca</b> per vedere numeri e caselle.'},
-      {sel:'#canali-righe-wa', titolo:'Numeri WhatsApp', testo:'Ogni numero ha l’interruttore <b>Aggiornamenti</b> e il numero previsto (✎). «+ Aggiungi numero» mostra il QR da inquadrare con il telefono.'},
-      {sel:'#canali-righe-mail', titolo:'Caselle mail', testo:'Con la ✎ scegli quali mail leggere (es. la cartella Realized S.r.l.) e chi le inoltra: il mittente vero viene letto nel testo dell’inoltro.'},
-      {sel:'#modale .chiudi', azione:'clic', titolo:'Chiudi', testo:'<b>Clicca la ×</b>.'}
+    agenda:{titolo:'Agenda e appuntamenti', durata:'1 minuto', pagina:'agenda', passi:[
+      {vista:'agenda', intro:true, titolo:'L’agenda', testo:'Impegni con i Comuni, telefonate, scadenze. Collega sempre il Comune o il referente all’impegno: così promemoria e recap si preparano da soli.'},
+      {intro:true, titolo:'Dopo l’incontro', testo:'VinS propone il prossimo passo: raccolta delle bollette, confronto offerte, nuovo incontro, contatti di altri Comuni, restare in contatto.'}
     ]},
 
-    pagamenti:{titolo:'Pagamenti, fatture e solleciti', durata:'2 minuti', pagina:'pagamenti', passi:[
-      {vista:'pagamenti', testo_:'Pagamenti', dove:'#contenuto h1', titolo:'Contratti e fatture', testo:'Per ogni lavoro: contratto, fatture, pagamenti ricevuti. La dashboard calcola scadenze e ritardi e prepara i messaggi.'},
-      {testo_:'Impostazioni solleciti', dove:'#contenuto button', titolo:'Prima cosa: l’IBAN', testo:'Inserisci qui <b>IBAN e intestatario</b>: finiscono in tutti i messaggi al cliente.'},
-      {testo_:'+ Contratto', dove:'#contenuto button', azione:'clic', titolo:'Nuovo contratto', testo:'<b>Clicca</b> per vedere il modulo.'},
-      {sel:'.pag-pdf', facoltativo:true, titolo:'Dal PDF', testo:'Carica il PDF del contratto: i campi si compilano da soli, tu li controlli.'},
-      {sel:'#pc-soggetto', contenitore:'.campo', titolo:'Chi paga', testo:'Amministratore o privato: il primo messaggio con la fattura cambia tono e contenuto.'},
-      {sel:'#pc-terminiGiorni', contenitore:'.campo', titolo:'I termini', testo:'Giorni per pagare e decorrenza (data fattura o fine mese): da qui si calcola la scadenza di ogni fattura.'},
-      {sel:'#modale .chiudi', azione:'clic', titolo:'Chiudi senza salvare', testo:'<b>Clicca la ×</b>. Le bozze dei solleciti (all’emissione, −15, −7, −1, poi +1, +3, +7, +15) le trovi in Agenda → Da inviare.'}
-    ]},
-
-    piramide:{titolo:'Piramide, telefonata di 5 minuti e sottoprodotti', durata:'3 minuti', pagina:'', passi:[
-      {prima:() => { if(typeof Piramide !== 'undefined' && !Piramide.aperto) Piramide.commuta(); }, intro:true, titolo:'Apri la piramide', testo:'La piramide si apre dal tasto <b>＋ → 🔺 Piramide</b>. Ora la apro io per te.'},
-      {sel:'.pir-svg', titolo:'Dove sono fermi i clienti', testo:'Ogni gradino è una fase della vendita (cap. 3): approccio, indagine, stimolazione, soluzione, obiezioni, chiusura. Clicca un gradino: come si fa, quando passare avanti, chi è fermo lì.'},
-      {testo_:'📞 Telefonata', dove:'.pir-schede button', azione:'clic', titolo:'La telefonata di 5 minuti', testo:'<b>Clicca</b> per la guida alla telefonata di primo contatto.'},
-      {sel:'.tel-timer', titolo:'Il timer', testo:'Avvialo quando l’amministratore risponde: la guida sotto segue il tempo e ti mostra la fase in cui dovresti essere. A 4:30 ti avvisa di chiudere.'},
-      {sel:'.tel-guida', titolo:'Gli spunti', testo:'Per ogni fase: obiettivo e frasi pronte (script diretto o da referral, risposte alle obiezioni).'},
-      {testo_:'📊 Sottoprodotti', dove:'.pir-schede button', azione:'clic', titolo:'I sottoprodotti', testo:'<b>Clicca</b> per l’imbuto della settimana.'},
-      {sel:'.sp-oggi', titolo:'Obiettivo di oggi', testo:'Quanti te ne servono oggi per chiudere la settimana, e la condizione operativa.'},
-      {sel:'.sp-tab', titolo:'Settimana per settimana', testo:'Questa settimana e le due precedenti. Clicca una riga per vedere da dove arrivano i numeri. Più sotto: la tua resa reale e il <b>fisso da 1.000 €</b> dell’Allegato 2.'},
-      {sel:'#pir-pannello .pir-testa button', azione:'clic', titolo:'Chiudi', testo:'<b>Clicca la ×</b>.'}
-    ]},
-
-    settimana:{titolo:'Settimana tipo e piano di battaglia', durata:'2 minuti', pagina:'agenda', passi:[
-      {vista:'agenda', sotto:'settimanaTipo', testo_:'Settimana tipo', dove:'#contenuto button', titolo:'La settimana tipo', testo:'Le attività che si ripetono ogni settimana: riunione di gruppo il <b>lunedì 9–11</b>, telefonate mar e gio 9–11, verifica di metà settimana il <b>mercoledì 16:30–18</b> con l’RC, piano di battaglia il <b>giovedì entro le 17</b> su gestionale, recap vocale alle 18.'},
-      {sel:'.st-obiettivi', titolo:'Gli obiettivi della settimana', testo:'Telefonate, appuntamenti, incontri, richieste, sopralluoghi, preventivi e venduto dal resoconto Albert. Si aggiornano ogni settimana.'},
-      {sel:'.st-cal', titolo:'Il calendario fisso', testo:'Clic su uno spazio vuoto per aggiungere un’attività ricorrente, clic su un blocco per cambiarla o chiuderla. Sono le stesse ricorrenze della Matrice e di Google Calendar.'},
-      {sel:'.st-eventi', titolo:'Eventi particolari', testo:'Gli impegni una tantum delle prossime 2 settimane: quelli urgenti in rosso con ⚠. Le regole e i parametri stanno nel file di istruzioni del piano settimanale (Tools/agenda).'}
-    ], dopo:() => { if(typeof Agenda !== 'undefined') Agenda.vista = 'matrice'; }},
-
-    vocali:{titolo:'Note vocali, codifica e recap', durata:'2 minuti', pagina:'vocali', passi:[
-      {vista:'vocali', testo_:'Nuova nota', dove:'#contenuto h3', titolo:'Registra', testo:'Scegli il tipo (anche <b>🌙 Recap della giornata</b> e <b>🛠 Miglioramento VinS</b>), il cliente se c’è, e registra o carica un audio.'},
-      {sel:'.nv-filtri', titolo:'Codifica in azioni', testo:'Appena trascritta, ogni nota viene <b>codificata</b> dall’LLM di Impostazioni in azioni: appuntamenti, cose da fare, scheda cliente, possibili clienti, segnalazioni VinS. Il timbro dice «codificata ✓», «in parte» o «da codificare». «✨ Codifica tutte» sistema le arretrate; «🛠 Coda VinS» raccoglie errori e miglioramenti.'},
-      {sel:'#nv-elenco', titolo:'La scheda della nota', testo:'Aprendo una nota vedi le azioni proposte: correggi data, cliente e testo, poi <b>Applica</b> o <b>Scarta</b>. Nulla parte da solo, e la trascrizione va nel diario di ogni cliente coinvolto.'},
-      {sel:'#piu-bolla', titolo:'Il recap delle 18', testo:'Da lunedì a venerdì alle 18 VinS ti ricorda la nota di chiusura della giornata: la confronta con l’agenda del giorno e con le note ancora da codificare.'}
-    ]},
-
-    fidelizzazione:{titolo:'Fidelizzazione dei clienti', durata:'2 minuti', pagina:'fidelizzazione', passi:[
-      {vista:'fidelizzazione', testo_:'Cruscotto contatti', dove:'#contenuto button', titolo:'Il cruscotto', testo:'Per ogni cliente con la spunta <b>⭐ Fidelizzato</b>: quante volte è stato contattato ogni mese (📣 eventi, ✉️ messaggi, 📞 telefonate, 🤝 incontri) e un semaforo sull’obiettivo del mansionario: sentito ogni settimana, visitato ogni mese.'},
-      {sel:'.fd-kpi', titolo:'Chi rischia di raffreddarsi', testo:'In alto: quanti non senti da più di 7 giorni e quanti non visiti da più di 30.'},
-      {testo_:'Occasioni e invii', dove:'#contenuto button', azione:'clic', titolo:'Le occasioni', testo:'<b>Clicca</b>: il calendario delle feste e delle stagioni, 1–2 al mese, con testi e biglietti da far approvare all’RA.'},
-      {sel:'.fd-occ', titolo:'Bozze in blocco', testo:'«Prepara le bozze» crea un messaggio per ogni fidelizzato sul suo canale, con il biglietto allegato. Le approvi tutte insieme (WhatsApp uno ogni ~75 secondi) o una per una in Agenda → Da inviare.'}
-    ], dopo:() => { if(typeof Fidelizzazione !== 'undefined') Fidelizzazione.scheda = 'cruscotto'; }},
-
-    v2:{titolo:'✨ La nuova VinS più semplice', durata:'2 minuti', pagina:'oggi', passi:[
-      {vista:'oggi', intro:true, titolo:'Si parte da «Oggi»', testo:'Tre colonne: <b>Da fare adesso</b>, <b>Fatto oggi</b>, <b>Da chiudere stasera</b> (gestionale, recap delle 18, Delta, piano di battaglia).'},
-      {sel:'.og-piu', facoltativo:true, titolo:'＋ Attività', testo:'Ogni chiamata, incontro o sopralluogo si registra <b>una volta sola</b>: scheda cliente, sottoprodotti, agenda e gestionale si aggiornano insieme.'},
-      {sel:'#menu .principale', facoltativo:true, titolo:'Il menu corto', testo:'Cinque voci: <b>Oggi, Clienti, Agenda, Messaggi, Sopralluoghi</b>. Tutto il resto è in <b>Altro</b>.'},
-      {sel:'#piu-bolla', facoltativo:true, titolo:'Un solo tasto', testo:'Il <b>＋</b> in basso raccoglie Attività, Registra, Calendario, Piramide, VgdV e Segnala.'},
-      {intro:true, titolo:'Salute e regole', testo:'In <b>Altro → Salute e regole</b> il semaforo dei servizi, «Ripara» e le regole di lavoro in un file solo.'}
-    ]},
-
-    gesti:{titolo:'🖐 I gesti sul telefono', durata:'3 minuti', pagina:'gesti', passi:[
-      {vista:'gesti', intro:true, titolo:'Perché i gesti', testo:'Fuori ufficio si usa una mano sola: con <b>1, 2 e 3 dita</b> navighi VinS senza cercare i pulsanti. Questa è la <b>configurazione standard</b>; ogni gesto si può cambiare in questa pagina.'},
-      {intro:true, titolo:'Le zone libere', testo:'I <b>bordi laterali</b> restano all’«Indietro» di Android, il <b>bordo in basso</b> alla Home. Parti sempre un po’ dentro lo schermo. Nel <b>calendario ruotato</b> valgono i suoi gesti; mappe e campi di testo non sono toccati.'},
-      {intro:true, titolo:'1 dito — navigare', testo:'<b>⬅️ ➡️ sul contenuto</b>: pagina successiva/precedente (Oggi → Chiama → Agenda → Messaggi → Clienti → Sopralluoghi). <b>⬇️ in cima</b>: aggiorna (Sync G). <b>Doppio tocco sul titolo</b>: torna in cima.'},
-      {intro:true, titolo:'1 dito — sugli elenchi', testo:'<b>➡️ su una riga</b>: fatto (Chiamato, Segna inviato, Caricata). <b>⬅️ su una riga</b>: rimanda o salta (Non serve). <b>Pressione lunga su una riga</b>: menu con Chiama, WhatsApp, ＋ Attività, Apri la scheda.'},
-      {intro:true, titolo:'2 dita — viste', testo:'<b>⬅️ ➡️</b>: cliente successivo/precedente nella scheda aperta, oppure area successiva nel sopralluogo. <b>⬆️ ⬇️</b>: cambia il raggruppamento (es. in gestionale: per giorno, cliente, tipo). <b>Stringi / allarga</b>: vista compatta o dettagliata. <b>Tocco con 2 dita</b>: Indietro (chiude la finestra).'},
-      {intro:true, titolo:'3 dita — scorciatoie', testo:'<b>⬆️</b> apre il ＋ · <b>⬇️</b> 🎙 registra · <b>⬅️ ➡️</b> pagine recenti · <b>tocco</b> 🔎 cerca. Se sul tuo Pixel hai attivato lo screenshot con 3 dita, cambia questi gesti qui.'},
-      {sel:'.g-tab', facoltativo:true, titolo:'Cambiare un gesto', testo:'Accanto a ogni gesto scegli l’<b>azione</b> dal menu: cambia subito e resta salvata su questo telefono. Le righe in giallo sono diverse dallo standard.'},
-      {intro:true, titolo:'La barra in basso', testo:'Quattro tasti attorno al ＋. Nel ＋ trovi tutte le funzioni: quelle già nella barra sono <b>trasparenti</b>. <b>Tieni premuta una tessera</b> e trascinala su un tasto della barra per sostituirlo; trascina un tasto su un altro per scambiarli.'},
-      {intro:true, titolo:'Riscontri e standard', testo:'Durante un gesto compare l’<b>etichetta</b> al centro e il telefono <b>vibra</b> quando l’azione parte. «<b>↺ Torna allo standard</b>» ripristina tutto; l’interruttore in alto spegne i gesti.'}
-    ]},
 
     toni:{titolo:'Il tono dei messaggi', durata:'1 minuto', pagina:'comunicazioni', passi:[
       {vista:'comunicazioni', sel:'.tono-barra', facoltativo:true, titolo:'Quattro registri', testo:'Sopra ogni messaggio: <b>🎩 Formale tecnico</b> (Lei, titolo e cognome) · <b>🤝 Cordiale</b> (Lei, caldo) · <b>👋 Tu, per nome</b> · <b>🍻 Amico stretto</b>. Un tocco riscrive il testo cambiando solo il registro.'},
       {intro:true, titolo:'Il tono di base del cliente', testo:'Nella scheda del cliente (✏️ Modifica) scegli il <b>«Tono di base dei messaggi»</b>: bozze WhatsApp, SMS, mail e promemoria di quel cliente si adattano da soli. Date, importi, indirizzi e firma non cambiano; invii sempre tu.'}
-    ]},
-
-    telefono:{titolo:'📱 VinS sul telefono (Pixel 9)', durata:'2 minuti', pagina:'', passi:[
-      {intro:true, titolo:'L’indirizzo giusto', testo:'Sul telefono apri <b>https://macbook-air-di-vincenzo.tail3c1ed9.ts.net</b> con Tailscale acceso. Con https funzionano il microfono e l’installazione: Chrome → ⋮ → <b>Installa app</b>.'},
-      {intro:true, titolo:'Ruota il telefono', testo:'In orizzontale si apre il <b>calendario a tutto schermo</b>, lo stesso del Mac; tornando in verticale torni dov’eri. Al primo tocco VinS chiede il tutto schermo di Android.'},
-      {intro:true, titolo:'I gesti', testo:'<b>Un dito ⬅️➡️</b> giorno avanti/indietro · <b>un dito ⬆️⬇️</b> scorre le ore · <b>due dita ⬆️⬇️</b> Giorno / 3 giorni / Settimana / Mese · <b>allarga o stringi</b> zoom delle ore (anche ＋ −) · <b>doppio tocco a due dita</b> oggi.'},
-      {intro:true, titolo:'Modificare il calendario', testo:'<b>Tocco</b> su un impegno o su uno spazio libero = modifica o nuovo. <b>Pressione lunga e trascina</b> = sposta giorno e ora (dal bordo in basso cambi la durata), con ↩ Annulla e avvisi per riunione del lunedì e verifica del mercoledì.'},
-      {intro:true, titolo:'Fasce e voce', testo:'<b>▦</b> mostra o nasconde fasce di lavoro e spazi liberi. <b>🎙</b> detta: «Sposta Rossi a giovedì alle 10», «Aggiungi sopralluogo Bianchi domani alle 15»: vedi l’anteprima e premi ✔ Applica.'}
     ]},
 
     vgdv:{titolo:'L’assistente VgdV', durata:'1 minuto', pagina:'', passi:[
@@ -186,20 +56,12 @@ const Tour = {
      Tutte le guide in sequenza, nell'ordine in cui si lavora, con una scheda di
      apertura per ogni capitolo e alla fine il piano di miglioramento sui dati veri. */
   CAPITOLI:[
-    ['primi', 'Orientarsi', 'Prima di tutto: dove sono gli strumenti e cosa ti dicono i pallini in alto. Ogni mattina uno sguardo lì ti dice se WhatsApp e mail sono collegati e se c’è qualcosa da recuperare.'],
-    ['dashboard', 'Misurare la settimana', 'Il mansionario (cap. 9) chiede di guardare i numeri ogni settimana: i sottoprodotti sono la strada che porta alla vendita. <b>Buona pratica:</b> il lunedì guarda la condizione operativa, il giovedì entro le 17 consegna il piano di battaglia su Albert.'],
-    ['clienti', 'Il portafoglio clienti', 'L’anagrafica è la base di tutto: recap, mappa, solleciti e comunicazioni funzionano solo se le schede sono complete. <b>Buona pratica:</b> completa ogni giorno una scheda con ⚠ da sistemare.'],
-    ['note', 'Dopo ogni incontro', 'La nota è la tua memoria: argomenti, recap e prossimo passo con una data. <b>Buona pratica:</b> scrivila entro 10 minuti dall’incontro, in macchina, prima del successivo.'],
-    ['mappa', 'Organizzare il giro', 'Mezze giornate per zona: meno strada, più incontri. <b>Buona pratica:</b> il giovedì, mentre fissi gli appuntamenti, guarda la mappa e raggruppa per quartiere.'],
-    ['prospetti', 'Trovare clienti nuovi', 'L’amministratore è il terminale giusto (cap. 4). Le liste di possibili clienti sono separate dai clienti e tue. <b>Buona pratica:</b> tieni sempre almeno 40 contatti in coda per la settimana.'],
-    ['piramide', 'Telefonare e vendere', 'La piramide rovesciata (cap. 3): prima vendi te stesso, poi l’azienda, il prodotto, il prezzo. <b>Buona pratica:</b> martedì e giovedì 9:00–12:30, timer acceso, massimo 5 minuti a telefonata, obiettivo l’appuntamento.'],
-    ['settimana', 'Il ritmo della settimana', 'La settimana tipo del mansionario adattata alle regole d’area: riunione del lunedì, verifica del mercoledì, piano di battaglia del giovedì. <b>Buona pratica:</b> ogni giovedì alle 14:30 apri gestionale e compila il piano; ogni sera alle 18 registra il recap.'],
-    ['vocali', 'Parlare invece di scrivere', 'Ogni nota vocale diventa azioni: appuntamenti, richiami, schede cliente aggiornate. <b>Buona pratica:</b> registra in macchina subito dopo l’incontro e applica le azioni la sera.'],
-    ['agenda', 'Pianificare e confermare', 'L’Agenda è il tuo segretario: impegni, recap ai clienti, pagamenti, arretrati. <b>Buona pratica:</b> collega sempre il cliente all’appuntamento, così i recap si preparano da soli; ogni mattina svuota «Da inviare».'],
-    ['comunicazioni', 'Tenere i contatti', 'WhatsApp e mail finiscono nella scheda e nella cartella del cliente. <b>Buona pratica:</b> censisci subito chi ti scrive la prima volta: da lì in poi viene riconosciuto da solo.'],
-    ['pagamenti', 'Incassare', 'Il compenso matura solo quando il cliente paga (contratto, All. 3). <b>Buona pratica:</b> registra la fattura il giorno dell’emissione: il primo messaggio con i termini parte già corretto.'],
-    ['fidelizzazione', 'Tenere vicini i clienti', 'Il cliente fidelizzato va sentito ogni settimana e visitato ogni mese (cap. 5). <b>Buona pratica:</b> ogni lunedì guarda il cruscotto e chiama chi è in giallo o rosso.'],
-    ['vgdv', 'Farsi aiutare', 'VgdV conosce il mansionario e i tuoi numeri: usalo per preparare un incontro, rispondere a un’obiezione o capire cosa migliorare.']
+    ['primi', 'Orientarsi', 'Dove sono gli strumenti e cosa dicono i pallini in alto.'],
+    ['comuni', 'I Comuni', 'La mappa e l’elenco sono la base: ogni giorno parti da lì per scegliere chi sentire e dove andare.'],
+    ['energia', 'Energia e gare', 'Bollette, confronto offerte e gare: il cuore del lavoro con i Comuni.'],
+    ['agenda', 'Pianificare', 'Appuntamenti, telefonate e prossimi passi in un solo calendario.'],
+    ['toni', 'Scrivere ai Comuni', 'Il registro giusto per sindaci, responsabili e uffici.'],
+    ['vgdv', 'Farsi aiutare', 'VgdV conosce il mansionario e i dati: usalo per preparare un incontro o una risposta.']
   ],
 
   percorso(){
@@ -224,43 +86,27 @@ const Tour = {
   },
 
   /* il piano di miglioramento: controlli sui dati veri, ognuno con un «Vai» */
-  async piano(){
+  async piano(){   // v2.49.2: solo i controlli che servono a Realized PA
     const voci = [];
     const add = (ok, testo, vai, guida) => voci.push({ok, testo, vai, guida});
     const prendi = async u => { try { return await API.get(u); } catch(e){ return null; } };
-    const [canali, bozze, agenda, pag, prosp] = await Promise.all([prendi('/canali'), prendi('/bozze'), prendi('/agenda'), prendi('/pagamenti'), prendi('/prospetti')]);
+    const [canali, bozze, agenda] = await Promise.all([prendi('/canali'), prendi('/bozze'), prendi('/agenda')]);
     if(canali){
       const wa = (canali.whatsapp || []).some(w => w.connesso);
-      add(wa, wa ? 'WhatsApp collegato' : 'WhatsApp non collegato: i messaggi dei clienti non arrivano', 'comunicazioni', 'comunicazioni');
+      add(wa, wa ? 'WhatsApp collegato' : 'WhatsApp non collegato: i messaggi dei Comuni non arrivano', 'comunicazioni', 'toni');
       const mail = ((canali.email || {}).caselle || []).filter(c => c.attivo);
       const mailOk = mail.length && mail.every(c => !c.errore);
-      add(mailOk, mailOk ? 'Posta collegata e letta' : 'Nessuna casella mail attiva o c’è un errore', 'comunicazioni', 'comunicazioni');
-      if(canali.daCensire) add(false, canali.daCensire + ' mittenti da censire: crea la loro posizione cliente', 'comunicazioni', 'comunicazioni');
+      add(mailOk, mailOk ? 'Posta collegata e letta' : 'Nessuna casella mail attiva o c’è un errore', 'comunicazioni', 'toni');
     }
-    const iban = pag && ((pag.impostazioni || {}).iban);
-    add(!!iban, iban ? 'IBAN impostato per le fatture' : 'IBAN non impostato: i messaggi delle fatture avrebbero «[IBAN da impostare]»', 'pagamenti', 'pagamenti');
-    const cl = STATO.clienti || [];
-    const daSistemare = cl.filter(c => (c.avvisi || []).length).length;
-    if(cl.length) add(!daSistemare, daSistemare ? daSistemare + ' schede clienti con ⚠ da sistemare (email, cellulare, nome)' : 'Schede clienti complete', 'clienti', 'clienti');
-    const luoghi = (typeof Clienti !== 'undefined' && Clienti.luoghi) || [];
-    const nonLoc = luoghi.filter(l => !l.lat).length;
-    if(luoghi.length) add(!nonLoc, nonLoc ? nonLoc + ' indirizzi non ancora sulla mappa: «📍 Localizza indirizzi»' : 'Tutti gli indirizzi sono sulla mappa', 'clienti', 'mappa');
-    const senzaNote = cl.filter(c => !(c.seguiti || []).length).length;
-    if(cl.length) add(senzaNote < cl.length, senzaNote === cl.length ? 'Nessuna nota ancora: dopo il primo incontro scrivine una' : (cl.length - senzaNote) + ' clienti con note', 'clienti', 'note');
     if(agenda){
       const oggi = U.oggi();
-      const futuri = (agenda.voci || []).filter(v => v.tipo === 'una' && (v.data || '') >= oggi && /incontr|sopralluog|appuntament|assemble/i.test(v.t || ''));
+      const futuri = (agenda.voci || []).filter(v => v.tipo === 'una' && (v.data || '') >= oggi && /incontr|appuntament|riunion/i.test(v.t || ''));
       const senza = futuri.filter(v => !v.clienteId).length;
-      if(futuri.length) add(!senza, senza ? senza + ' appuntamenti senza cliente collegato: niente recap automatici' : 'Appuntamenti collegati ai clienti: i recap si preparano da soli', 'agenda', 'agenda');
+      if(futuri.length) add(!senza, senza ? senza + ' appuntamenti senza referente collegato: niente promemoria automatici' : 'Appuntamenti collegati ai referenti', 'agenda', 'agenda');
     }
     if(bozze){
-      if(bozze.bozze.length) add(false, bozze.bozze.length + ' bozze da approvare in Agenda → Da inviare', 'agenda', 'agenda');
-      bozze.interni.forEach(x => add(false, x.testo, 'agenda', 'agenda'));
-    }
-    if(prosp) add((prosp.prospetti || []).length >= 40, (prosp.prospetti || []).length ? (prosp.prospetti || []).length + ' possibili clienti in lista (obiettivo: almeno 40 da chiamare a settimana)' : 'Nessuna lista di possibili clienti: importa gli studi da Google Maps', 'prospetti', 'prospetti');
-    if(typeof Piramide !== 'undefined'){
-      const a = Piramide.analisi(), rit = a.righe.filter(r => r.ritardo > 0 && Piramide.IMBUTO.includes(r.k));
-      add(!rit.length, rit.length ? 'Sottoprodotti in ritardo: ' + rit.map(r => r.o.nome.toLowerCase()).slice(0, 3).join(', ') : 'Sottoprodotti al passo', 'dashboard', 'piramide');
+      if((bozze.bozze || []).length) add(false, bozze.bozze.length + ' bozze da approvare in Messaggi → Da inviare', 'messaggi', 'agenda');
+      (bozze.interni || []).forEach(x => add(false, x.testo, 'messaggi', 'agenda'));
     }
     const da = voci.filter(v => !v.ok), ok = voci.filter(v => v.ok);
     return `<p>${da.length ? 'Ecco da dove partire, in ordine:' : 'Tutto in ordine: continua così.'}</p>

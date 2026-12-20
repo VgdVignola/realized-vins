@@ -68,7 +68,7 @@ def nome_file(data, ora, tipo, cliente, nid, ext):
 def prompt_trascrizione(tipo, cliente, luogo):
     ctx = ', '.join(x for x in [TIPI.get(tipo, ''), cliente, luogo] if x)
     return ("Trascrivi in italiano, parola per parola, questa registrazione di un tecnico commerciale "
-            "di un'impresa di lavori edili su corda (facciate, coperture, balconi, frontalini, cornicioni, "
+            "di Realized PA (energia elettrica per i Comuni, con consulenza tecnica e finanziaria) (facciate, coperture, balconi, frontalini, cornicioni, "
             "impermeabilizzazioni)" + (' — contesto: ' + ctx if ctx else '') + ".\n"
             "Regole:\n"
             "- testo fedele: non riassumere, non correggere il senso, non aggiungere nulla;\n"
@@ -95,7 +95,7 @@ def prompt_analisi(testo, tipo, data, ora, cliente, luogo):
         g = datetime.date.fromisoformat(data)
     except (TypeError, ValueError):
         g = datetime.date.today()
-    return ("Sei l'assistente di un tecnico commerciale di un'impresa di lavori edili su corda. "
+    return ("Sei l'assistente di un tecnico commerciale di Realized PA (energia elettrica per i Comuni, con consulenza tecnica e finanziaria). "
             "Qui sotto c'e' la trascrizione di una sua nota vocale.\n"
             "Tipo: %s. Registrata il %s alle %s.%s%s\n"
             "Calendario per risolvere le date relative («giovedi», «la settimana prossima», «domani»): %s.\n\n"
@@ -187,7 +187,7 @@ def prompt_codifica(testo, analisi, tipo, data, ora, cliente, candidati, giornat
     if tipo == 'vins':
         rec = ("\nE' una nota sul SOFTWARE VinS (la dashboard): crea azioni \"vins\", categoria "
                "\"errore\" (cosa succede, dove, come riprodurlo) o \"miglioramento\" (cosa si vuole e perche').\n")
-    return ("Sei l'assistente di un tecnico commerciale (lavori edili su corda, clienti amministratori di condominio). "
+    return ("Sei l'assistente di un tecnico commerciale (Realized PA: energia elettrica per i Comuni, con consulenza tecnica e finanziaria; interlocutori sindaci, assessori, ragioneria e ufficio tecnico dei Comuni). "
             "Trasforma la sua nota vocale in AZIONI concrete. Tipo nota: %s. Registrata il %s alle %s.%s\n"
             "Calendario: %s.\n"
             "Clienti in anagrafica che il testo potrebbe citare (id | nome | indirizzo):\n%s\n%s\n"
