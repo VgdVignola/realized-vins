@@ -51,17 +51,15 @@ const Piu = {
     return {
       agente:      ['🤖', 'Agente', 'ricerche, estrazioni, documenti', () => Agente.apri()],
       oggi:        ['☀', 'Oggi', 'la giornata', vai('oggi'), 'oggi'],
-      chiama:      ['📞', 'Chiama', 'da telefonare', vai('urgenti'), 'urgenti'],
+      chiama:      ['📞', 'Chiama', 'Comuni da chiamare', vai('dachiamare'), 'dachiamare'],
+      mappa:       ['🗺', 'Mappa', 'i Comuni sulla mappa', vai('mappacomuni'), 'mappacomuni'],
+      energia:     ['⚡', 'Energia', 'fatture, offerte e gare', vai('energia'), 'energia'],
       calendario:  ['🗓', 'Calendario', 'a tutto schermo con i gesti', () => (typeof CalMobile !== 'undefined' ? CalMobile.apri() : vaiA('agenda'))],
       messaggi:    ['✉', 'Messaggi', 'da inviare', vai('messaggi'), 'messaggi'],
-      attivita:    ['＋', 'Attività', 'chiamata, incontro, sopralluogo', () => Attivita.apri()],
-      cliente:     ['👤', 'Nuovo cliente', 'anche da foto o testo', vai('clienti', () => Clienti.modifica())],
-      bigliettino: ['📇', 'Bigliettino', 'foto del biglietto → rubrica', vai('bigliettini'), 'bigliettini'],
+      attivita:    ['＋', 'Attività', 'telefonata o incontro con un Comune', () => Attivita.apri()],
       registra:    ['🎙', 'Registra', 'nota vocale, recap delle 18', () => NoteVocali.vaiARegistrare()],
-      clienti:     ['◉', 'Clienti', 'anagrafica e schede', vai('clienti'), 'clienti'],
       agenda:      ['◫', 'Agenda', 'matrice e impegni', vai('agenda'), 'agenda'],
-      piramide:    ['🔺', 'Piramide', 'telefonata di 5 minuti', () => document.getElementById('pir-bolla')?.click()],
-      vgdv:        ['💬', 'VgdV', 'mansionario, numeri, clienti', () => document.getElementById('assist-bolla')?.click()],
+      vgdv:        ['💬', 'VgdV', 'mansionario, Comuni, energia', () => document.getElementById('assist-bolla')?.click()],
       segnala:     ['🐞', 'Segnala', 'bug o idea su VinS', () => NoteVocali.segnala()]
     };
   },

@@ -1787,8 +1787,7 @@ const Clienti = {
         ${del.length ? `<table class="tabdati"><tbody>${del.map(d => `<tr><td>${U.data(d.data)}</td><td>${U.esc(d.oggetto || '')}</td><td class="num">${U.euro(d.importo)}</td></tr>`).join('')}</tbody></table>`
           : '<p style="color:var(--tenue)">Nessuna delibera registrata: il cliente è <strong>potenziale</strong>.</p>'}
         <p><strong>Deliberato</strong> ${Number(c.deliberato) > 0 ? U.euro(c.deliberato) : '—'} · <strong>Ultimo commerciale</strong> ${U.esc(this.commercialeDi(c) || '—')}</p>
-        <div class="azioni"><button class="b" onclick="chiudiModale();Sopralluoghi.sp=null;vaiA('sopralluoghi').then(()=>Sopralluoghi.nuovo({clienteId:'${c.id}'}))">📷 Sopralluogo</button>
-          <button class="b primario" onclick="chiudiModale();Proposte.nuova('${c.id}')">Nuova proposta</button>
+        <div class="azioni"><button class="b primario" onclick="chiudiModale();Proposte.nuova('${c.id}')">Nuova proposta</button>
           <button class="b" onclick="Clienti.aggiungiDelibera('${c.id}')">+ Delibera</button></div>`, del.length > 0)}
       ${sez('🏘 Palazzi e collegamenti', `${this.relazioni(c)}${c.ruolo !== 'tecnico' ? '<div id="cl-fab" class="scheda"><strong>Fabbricati</strong> <small class="cl-origine">caricamento…</small></div>' : ''}`, false)}
       ${sez('✉ Comunicazioni e consensi', `${this.boxTelefonata(c)}${typeof Fidelizzazione !== 'undefined' ? Fidelizzazione.riquadro(c) : ''}${this.boxDiniego(c)}${this.boxListaLavoro(c)}

@@ -12,7 +12,6 @@ const VISTE = {
   settimane:        {titolo:'Settimane',              render:() => Settimane.render()},   // v3.63.0   // v3.16.0
   dachiamare:       {titolo:'Da chiamare',            render:() => DaChiamare.render()},   // v3.19.1: pagina unica delle telefonate
   agenda:           {titolo:'Agenda',                 render:() => Agenda.render()},
-  sopralluoghi:     {titolo:'Sopralluoghi',           render:() => Sopralluoghi.render()},
   vocali:           {titolo:'Note vocali',            render:() => NoteVocali.render()},
   fidelizzazione:   {titolo:'Fidelizzazione',         render:() => Fidelizzazione.render()},
   info:             {titolo:'Info di lavoro',         render:() => InfoLavoro.render()},
@@ -28,7 +27,6 @@ const VISTE = {
   comunicazioni:    {titolo:'Comunicazioni',           render:() => Comunicazioni.render()},
   proposte:         {titolo:'Proposte commerciali',   render:() => Proposte.render()},
   'proposta-editor':{titolo:'Proposta',               render:() => Proposte.editor()},
-  preventivi:       {titolo:'Preventivi e listini',   render:() => PrevListini.render()},
   locandine:        {titolo:'Materiale promozionale', render:() => Locandine.render()},
   libreria:         {titolo:'Libreria modelli',       render:() => Libreria.render()},
   stampabili:       {titolo:'Modelli stampabili',     render:() => Stampabili.render()},
@@ -59,15 +57,13 @@ const VISTE = {
   pipeline:         {titolo:'Pipeline Comuni',        render:() => Realized.pipeline()},
   formazione:       {titolo:'Formazione',             render:() => Realized.formazione()},
   affiancamento:    {titolo:'Affiancamento',          render:() => Realized.affiancamento()},
-  archivio:         {titolo:'Archivio',               render:() => Archivio.render()},
   manutenzione:     {titolo:'Manutenzione file',      render:() => Manutenzione.render()},
   pagamenti:        {titolo:'Pagamenti',              render:() => Pagamenti.render()},
   'com-giorno':     {titolo:'Comunicazioni del giorno', render:() => ComGiorno.render()},   // v3.65.0
   note:             {titolo:'Note di lavoro',         render:() => Note.render()},
   impostazioni:     {titolo:'Impostazioni',           render:() => Impostazioni.render()},
   salute:           {titolo:'Salute di VinS',         render:() => Salute.render()},
-  uso:              {titolo:'Uso delle funzioni',     render:() => Uso.render()},
-  richieste:        {titolo:'Richieste dal sito',     render:() => RichiesteSito.render()}
+  uso:              {titolo:'Uso delle funzioni',     render:() => Uso.render()}
 };
 
 /* v2.48.0 — «Energia e gare»: una pagina sola che porta agli strumenti delle altre porte */

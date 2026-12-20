@@ -1488,7 +1488,7 @@ def guidato_llm(d):
     imm = [x for x in (d.get('immagini') or []) if (x.get('tipo') or '').startswith('image/')][:6]
     def opz(q):
         return [o if isinstance(o, str) else o.get('t') for o in q.get('opzioni', [])]
-    sistema = ('Sei l\'assistente tecnico di un Tecnico Commerciale di Realized S.r.l. (lavori in doppia fune su condomini a Napoli). '
+    sistema = ('Sei l\'assistente tecnico di un Tecnico Commerciale di Realized S.r.l. (energia elettrica per i Comuni, con consulenza tecnica e finanziaria). '
                'Aiuti a impostare un preventivo durante il sopralluogo. Non inventi prezzi né voci: scegli solo tra le opzioni date. '
                'Se una cosa non si vede o non è detta, scrivi null e mettila nei dubbi. Crepe strutturali o pericolo di crollo: segnalali come «avvisare l\'RA». '
                'Rispondi SOLO con JSON valido, senza testo intorno.')
@@ -2021,7 +2021,7 @@ def guidato_scheda(d):
         return [o if isinstance(o, str) else o.get('t') for o in q.get('opzioni', [])]
     fab = {q['id']: {'domanda': q['testo'], 'opzioni': opz(q)} for q in g.get('fabbricato', [])}
     interventi = {k: {'nome': v['nome'], 'misure': v.get('misure', {})} for k, v in (g.get('interventi') or {}).items()}
-    sistema = ('Sei l\'assistente di un Tecnico Commerciale di Realized S.r.l. (lavori in doppia fune su condomini a Napoli). '
+    sistema = ('Sei l\'assistente di un Tecnico Commerciale di Realized S.r.l. (energia elettrica per i Comuni, con consulenza tecnica e finanziaria). '
                'Leggi un verbale di sopralluogo (M-COM-2 / M-COM-2,5) compilato e ne estrai i dati per un preventivo. '
                'NON inventi: se un dato non c\'è scrivi null. Per le scelte usa ESATTAMENTE una delle opzioni date. '
                'Rispondi SOLO con JSON valido, senza testo intorno.')
@@ -3351,8 +3351,8 @@ def _formatta_ricorrenze(giorni=14):
 
 
 ISTRUZIONI_ASSISTENTE = """Sei VgdV, il segretario e assistente operativo di Vincenzo \
-Arch. Vignola, Consulente Tecnico Commerciale di Realized S.r.l. per Napoli e provincia \
-(ripristino dei sistemi realized).
+Arch. Vignola, consulente di Realized PA: energia elettrica per i Comuni, con consulenza tecnica e finanziaria \
+(interlocutori: sindaci, assessori, ragioneria e ufficio tecnico dei Comuni).
 
 Il tuo mestiere e' togliergli il peso di ricordare e di scrivere. Non rispondi solo a \
 domande sul mansionario: sei l'interfaccia su TUTTA la dashboard e i suoi dati veri — Agenda, \
@@ -6116,7 +6116,7 @@ def leggi_foto_sopralluogo(sid, fids=None, forza=False):
     cat = {c['tipo']: c for c in SP.catalogo_aree()}
     aree = [{'id': a['id'], 'nome': a['nome'], 'voci': [{'id': v['id'], 'testo': v['testo']} for v in cat.get(a['tipo'], {}).get('voci', [])]}
             for a in sp['aree'] if a.get('tipo') not in SP.AREE_AEREE]
-    prompt = ("Sei il tecnico di un'impresa di lavori edili su corda. Guarda la foto di un sopralluogo e dimmi di cosa parla rispetto "
+    prompt = ("Sei il tecnico di Realized PA (energia elettrica per i Comuni, con consulenza tecnica e finanziaria). Guarda la foto di un sopralluogo e dimmi di cosa parla rispetto "
               "agli interventi. AREE E VOCI DEL SOPRALLUOGO (usa questi id):\n%s\n\nRestituisci SOLO JSON: "
               "{\"area\": \"id area oppure altro\", \"voce\": \"id voce oppure vuoto\", \"oggetto\": \"oggetto principale in 2-5 parole "
               "(es. frontalino balcone ammalorato, pluviale in PVC, fughe pavimento terrazzo)\", \"didascalia\": \"una frase: cosa si vede e "
@@ -6732,7 +6732,7 @@ def rielabora_note(sid):
     if len(materiale) < 80:
         return {'errore': 'Ancora poco materiale: scrivi qualche nota o registra una nota vocale'}
     aree = [{'id': a['id'], 'nome': a['nome']} for a in sp['aree']]
-    prompt = ("Sei l'assistente di un tecnico commerciale di un'impresa di lavori edili su corda. Leggi il materiale "
+    prompt = ("Sei l'assistente di un tecnico commerciale di Realized PA (energia elettrica per i Comuni, con consulenza tecnica e finanziaria). Leggi il materiale "
               "del sopralluogo (note scritte, trascrizioni di note vocali, dati delle aree, risposte a domande) e "
               "riordinalo. Restituisci SOLO JSON:\n"
               '{"sintesi": "5-8 frasi: com\'e\' il fabbricato, cosa serve, decisioni prese",\n'
@@ -7995,7 +7995,7 @@ def risposte_da_note(sid):
         return {'errore': 'Ancora poco materiale: registra una nota vocale o scrivi qualche nota'}
     elenco = '\n'.join('- %s [%s%s]: %s' % (q['id'], q['tipo'], (': ' + ' | '.join(q['opzioni'])) if q['opzioni'] else '', q['testo'])
                        for q in aperte)
-    prompt = ("Sei l'assistente di un tecnico commerciale di un'impresa di lavori edili su corda. Qui sotto ci sono le "
+    prompt = ("Sei l'assistente di un tecnico commerciale di Realized PA (energia elettrica per i Comuni, con consulenza tecnica e finanziaria). Qui sotto ci sono le "
               "DOMANDE ancora senza risposta della scheda di sopralluogo e il MATERIALE raccolto (note, trascrizioni "
               "di note vocali, aree, didascalie). Per ogni domanda a cui il materiale risponde davvero, restituisci la "
               "risposta. Restituisci SOLO JSON: {\"risposte\": [{\"id\": \"id della domanda\", \"valore\": \"per sino: "
@@ -8109,7 +8109,7 @@ def cicli_auto(sid):
     testo = _cicli_testo_sp(sp)
     if not testo.strip():
         return {'errore': 'Nel sopralluogo non ci sono ancora note, misure o criticità da leggere'}
-    sistema = ('Sei il tecnico commerciale di Realized S.r.l. (lavori in quota su fune). Dal sopralluogo ricavi i cicli operativi dell’offerta. '
+    sistema = ('Sei il tecnico commerciale di Realized PA (energia elettrica per i Comuni, con consulenza tecnica e finanziaria). Dal sopralluogo ricavi i cicli operativi dell’offerta. '
                'Rispondi SOLO con JSON valido, in italiano. Non inventare: usa solo ciò che è scritto. Quantità con unità (es. «98 mq», «2 cad», «a corpo»).')
     prompt = ('LIBRERIA DEI CICLI (usa ESATTAMENTE questi titoli):\n' + '\n'.join('- ' + t for t in titoli) +
               '\n\nSOPRALLUOGO ' + sp['id'] + ':\n' + testo +
@@ -8604,7 +8604,7 @@ def tono_riscrivi(d):
             scrivi_json(TONI_FILE, t)
     if not testo:
         return {'ok': True, 'testo': ''}
-    prompt = ("Riscrivi questo messaggio di un tecnico commerciale di Realized S.r.l. (lavori edili su corda) "
+    prompt = ("Riscrivi questo messaggio di un tecnico commerciale di Realized PA (energia elettrica per i Comuni, con consulenza tecnica e finanziaria) "
               "cambiando SOLO il registro. %s\n"
               "Regole: mantieni tutti i fatti (date, orari, indirizzi, importi, codici, link, numeri di telefono), "
               "le richieste e la firma; non aggiungere promesse, sconti o informazioni nuove; stessa lunghezza circa; "
@@ -8720,15 +8720,14 @@ def attivita_rivedi(d):
                          for x in _esempi_stile(canale))
         forma = ('WhatsApp: breve (massimo 5 righe), niente oggetto, firma su una riga'
                  if canale == 'whatsapp' else 'mail: prima riga «Oggetto: ...», poi il testo con saluto e firma completa')
-        prompt = ("Sei l'assistente di un tecnico commerciale di Realized S.r.l. (lavori edili su corda, Napoli). Rivedi questo "
+        prompt = ("Sei l'assistente di un tecnico commerciale di Realized PA (energia elettrica per i Comuni, con consulenza tecnica e finanziaria). Rivedi questo "
                   "messaggio che Vincenzo Vignola vuole mandare a un cliente (ruolo: %s). Canale: %s.\n"
                   "Registro richiesto: %s\n"
                   "Rendilo pulito e chiaro: ortografia, punteggiatura, frasi scorrevoli, niente ripetizioni. Non aggiungere fatti, "
-                  "promesse, servizi o allegati che non ci sono e non cambiare cosa si chiede (un incontro resta un incontro, "
-                  "non diventa un sopralluogo); cambia come si dice, non cosa si dice. Tieni i segnaposto tra graffe esattamente come sono; per nominare il destinatario usa solo {CLIENTE}, "
+                  "promesse, servizi o allegati che non ci sono e non cambiare cosa si chiede (un incontro resta un incontro); cambia come si dice, non cosa si dice. Tieni i segnaposto tra graffe esattamente come sono; per nominare il destinatario usa solo {CLIENTE}, "
                   "{CLIENTE_NOME} o {CLIENTE_COGNOME}.\n"
-                  "Controlla le regole del ruolo: il tecnico commerciale NON puo' promettere prezzi definitivi, sconti, date certe di "
-                  "cantiere ne' ricevere pagamenti; se il testo lo fa, correggilo e segnalalo.\n"
+                  "Controlla le regole del ruolo: il tecnico commerciale NON puo' promettere prezzi definitivi, sconti, cifre di risparmio "
+                  "ne' ricevere pagamenti; se il testo lo fa, correggilo e segnalalo.\n"
                   "Firma (se manca): %s\n"
                   "Note recenti del cliente (solo contesto):\n%s\n"
                   "%s\n"
@@ -8870,23 +8869,10 @@ QR_RX = re.compile(r'maggiori informazioni riguardo (?:edilizi\s*realized|realiz
 # Un vecchio QR con quei codici riceve comunque la presentazione predefinita (Realized PA).
 QR_SUPPORTI = {'B': 'Badge', 'V': 'Biglietto da visita'}
 QR_FILE = os.path.join(DATI, 'qr-whatsapp.json')       # registro: numeri già accolti, interruttore, statistiche
-QR_TESTI = [
-    "Buongiorno e grazie per averci scritto! 👋\n\n*Realized S.r.l.* è l’impresa leader in Europa nei lavori edili su doppia fune di sicurezza: "
-    "interveniamo *senza ponteggi*, in tempi rapidi e con meno disagi.\n\n- 🏢 facciate, balconi, cornicioni e frontalini\n- 🏠 coperture, terrazzi e infiltrazioni\n"
-    "- 🧹 grondaie, pulizie e installazioni in quota\n- 💶 lavori anche *a rate*, con finanziamenti dedicati\n- 🚨 interventi d’urgenza",
-    "Sono l’*Arch. Vincenzo Vignola*, il tecnico commerciale Realized S.r.l. per l’area **. Seguo personalmente sopralluoghi, "
-    "preventivi e lavori, dal primo contatto alla fine del cantiere.\n\nLe mando qui sotto la mia *scheda contatto*: tocchi «Aggiungi» e mi salvi in rubrica.",
-    "Vuole ricevere una delle nostre schede in PDF? Mi risponda scrivendo *solo* il nome della scheda, così:\n\n"
-    "👉 *scheda 1* · 🏢 I nostri servizi (facciate, balconi, coperture, infiltrazioni)\n"
-    "👉 *scheda 2* · 💶 Finanziamenti e lavori a rate\n"
-    "👉 *scheda 4* · 🏛 Restauri e beni culturali\n\n"
-    "⚠️ Funziona solo con queste parole esatte (per esempio «scheda 2»), una scheda per messaggio. Il numero da solo o altre frasi non vengono riconosciuti.\n\n"
-    "Per tutto il resto mi scriva pure liberamente: è un *amministratore*, un *tecnico* o un *privato*? Le rispondo io personalmente.\n\n"
-    "_Per non ricevere altri messaggi risponda NO._",
-]
+# v2.49.2: tolti i vecchi testi QR dell'edilizia (facciate, doppia fune, «amministratore, tecnico o privato?»): la base è QR_TESTI_PA
 QR_RICHIESTA = ('Così la registro subito tra i miei contatti: mi manderebbe anche la *sua scheda contatto*? 📇\n'
                 '📎 tocchi la *graffetta* (su iPhone il *+*) → *Contatto* → scelga *sé stesso* → *Invia*.\n'
-                'Se preferisce, mi scriva in un messaggio nome, cognome, studio e mail.')
+                'Se preferisce, mi scriva in un messaggio nome, cognome, Comune o ente, ruolo e mail.')
 QR_ALLEGATO_NOME = ('Tools', 'materiali-clienti', 'schede', 'uscite', '2026-10-11_vins_scheda_servizi-amministratore_verticale.png')
 
 # --- v2.45.0 (19/12/2026): PRESENTAZIONI modificabili in 9903 → Comunicazioni → 📲 QR WhatsApp.
@@ -12350,7 +12336,7 @@ def brain_proponi(p):
     cand = _candidati_clienti(testo + ' ' + os.path.basename(p))
     data0 = _data_documento(p, testo, prov)
     noti = brain_soggetti_noti()
-    sistema = ('Classifichi documenti per l’archivio (companybrain) di un tecnico commerciale di Realized S.r.l. (lavori su fune, Napoli). '
+    sistema = ('Classifichi documenti per l’archivio (companybrain) di un tecnico commerciale di Realized PA (energia elettrica per i Comuni, con consulenza tecnica e finanziaria). '
                'Rispondi SOLO con JSON: {"tipo":"CODICE","data":"AAAA-MM-GG","soggetto":"chi o dove (cliente, condominio con indirizzo, '
                'azienda, oppure argomento se è materiale generale)","descrizione":"poche parole","clienteId":"id dall\'elenco o vuoto",'
                '"confidenza":0-1,"perche":"una riga"}. Usa solo i codici dati. Non inventare: se non sai, confidenza bassa. '
@@ -19440,8 +19426,8 @@ def abbozza_wa_appunto(d):
     c = next((x for x in leggi_json(os.path.join(DATI, 'clienti.json'), []) if x.get('id') == d.get('clienteId')), None) or {}
     nota, per, quando = (d.get('nota') or '').strip(), (d.get('per') or '').strip(), (d.get('data') or '').strip()
     nome = (c.get('nome') or '').strip()
-    firma = 'Arch. Vincenzo Vignola · Realized S.r.l. '
-    sistema = ('Sei Vincenzo Vignola, tecnico commerciale di Realized S.r.l. a Napoli. Scrivi un messaggio WhatsApp al contatto, '
+    firma = 'Arch. Vincenzo Vignola · Realized PA '
+    sistema = ('Sei Vincenzo Vignola, consulente di Realized PA (energia elettrica per i Comuni, con consulenza tecnica e finanziaria). Scrivi un messaggio WhatsApp al contatto, '
                'in italiano, dando del Lei, cordiale e professionale, al massimo 500 caratteri, senza emoji eccessive. '
                'Parti dall\'appunto della telefonata: fai SOLO ciò che l\'appunto dice di fare o promettere (es. inviare il contatto, '
                'confermare un appuntamento, mandare materiale); non inventare date, prezzi, orari o impegni non scritti. '
@@ -21736,7 +21722,7 @@ def interpreta_nota_seguito(d):
     if not testo:
         return {'errore': 'Scrivi la nota'}
     oggi = datetime.date.today()
-    sistema = ('Sei l’assistente di un tecnico commerciale (Realized S.r.l., Napoli). Ricevi un’azione aperta su un cliente e la nota '
+    sistema = ('Sei l’assistente di un tecnico commerciale (Realized PA, energia elettrica per i Comuni, con consulenza tecnica e finanziaria). Ricevi un’azione aperta su un cliente e la nota '
                'scritta dal commerciale dopo averla gestita. Trasformala in esito e, se la nota lo indica, nella prossima azione. '
                'Date relative («giovedì», «tra una settimana», «lunedì pomeriggio») calcolale da oggi; il pomeriggio = 15:00, la mattina = 10:00 '
                'se non c’è un’ora. Non inventare nulla che la nota non dica. Rispondi SOLO con JSON: '
@@ -22182,7 +22168,8 @@ def _proponi_slot_calendario(giorni_avanti=6, durata_minuti=30, max_proposte=3):
     return proposte
 
 ISTRUZIONI_BOZZA_CLIENTE = """Sei l'assistente di un Consulente Tecnico Commerciale di \
-Realized (Realized S.r.l.), azienda di ripristino dei sistemi realized.
+Realized PA: energia elettrica per i Comuni, con consulenza tecnica e finanziaria. \
+I contatti sono Comuni ed enti pubblici (sindaci, assessori, ragioneria, ufficio tecnico).
 
 Devi preparare la BOZZA di una risposta a un messaggio ricevuto da un cliente o contatto \
 (via WhatsApp o email). La bozza NON viene mai inviata da sola: il consulente la rilegge, \
@@ -22192,7 +22179,7 @@ Regole:
 - Tono professionale, cortese, diretto: né freddo né eccessivamente informale.
 - Non inventare mai prezzi, sconti, scadenze o impegni specifici non presenti nella \
   conversazione: se mancano informazioni, proponi una risposta di cortesia che raccoglie \
-  i dati mancanti o propone una telefonata/un sopralluogo.
+  i dati mancanti o propone una telefonata/un incontro.
 - Se il messaggio è un sollecito di pagamento o un reclamo, resta rispettoso ma fermo, \
   in linea con le procedure del mansionario (gestione del credito, cap. 8).
 - Rispondi in italiano.
