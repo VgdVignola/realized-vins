@@ -12,7 +12,7 @@ const Aiuto = {
      passi = dove va il cursore, cosa fa (clic o scrivi) e la didascalia. */
   SEZ:{   // v2.49.2 (20/12/2026): guide riscritte per Realized PA (Comuni ed energia); tolte quelle dell'edilizia
     oggi:{titolo:'Oggi', scopo:'La pagina da cui parte la giornata: impegni di oggi, chiamate, messaggi da mandare e cose arretrate.',
-      passi:['In alto gli impegni di oggi: chiudili con l’esito quando li hai fatti.', 'Le chiamate di «Da chiamare» e i messaggi in attesa sono a un clic.', '«＋ Attività» registra una telefonata o un incontro con un Comune una volta sola: finisce nel diario e propone il prossimo passo.'],
+      passi:['In alto gli impegni di oggi: chiudili con l’esito quando li hai fatti.', 'I Comuni del mese da sentire e i messaggi in attesa sono a un clic.', '«＋ Attività» registra una telefonata o un incontro con un Comune una volta sola: finisce nel diario e propone il prossimo passo.'],
       consigli:['Sotto Oggi trovi Agenda, Comunicazioni del giorno, Diario e Note vocali.'], tour:'primi'},
     agenda:{titolo:'Agenda', scopo:'Il calendario degli impegni con i Comuni: incontri, telefonate, scadenze, con conferme e promemoria.',
       passi:['«+ Impegno»: data, ora, Comune o referente collegato.', '«Chiedi la conferma» manda il messaggio con il link al calendario; lo stato diventa in attesa, confermato, da spostare o disdetto.', 'I promemoria si preparano da soli come bozze in Messaggi → Da inviare.'],
@@ -30,7 +30,6 @@ const Aiuto = {
       passi:['Scegli la provincia e il Comune.', 'Apri organi (sindaco, giunta) e uffici (ragioneria, ufficio tecnico) per vedere referenti e recapiti.', 'Dal fascicolo: dati energia, pagamenti pubblicati, atti, diario.'],
       consigli:['I recapiti arrivano dalle fonti pubbliche: verificali prima di scrivere.'], tour:'comuni'},
     comunimese:{titolo:'Comuni del mese', scopo:'I Comuni assegnati questo mese, con la fase, la prossima azione e il referente.', passi:['Avanza la fase quando un passo è fatto.', 'Se ti fermi, scrivi il motivo dello stop.'], consigli:[]},
-    dachiamare:{titolo:'Da chiamare', scopo:'Le telefonate da fare ai Comuni, con l’esito da segnare dopo ogni chiamata.', passi:['Chiama dal numero in elenco.', 'Segna l’esito: parlato, non risponde, numero errato.', 'Il richiamo si mette in agenda da solo.'], consigli:[]},
     pipeline:{titolo:'Pipeline Comuni', scopo:'A che punto è ogni Comune nel percorso con Realized PA.', passi:['Ogni colonna è una fase.', 'Sposta il Comune quando cambia fase.'], consigli:[]},
     mancanti:{titolo:'Dati mancanti', scopo:'Per ogni Comune cosa non è stato trovato nelle fonti e come trovarlo.', passi:['Filtra per regione o provincia.', 'Apri il Comune per vedere le fonti da controllare.'], consigli:[]},
     monitoraggio:{titolo:'Monitoraggio dati', scopo:'Freschezza e copertura delle fonti (SIOPE, ANAC, albi, siti dei Comuni).', passi:['Ogni riga è una fonte con l’ultimo aggiornamento.', 'Il rosso indica una fonte ferma da troppo.'], consigli:[]},

@@ -11,7 +11,7 @@ const Dove = {
     {q:'scheda comune fascicolo sindaco giunta uffici ragioneria ufficio tecnico responsabile contatti pec', t:'Aprire la scheda di un Comune (organi, uffici, persone)', dove:'Comuni → Elenco Comuni → clic sul Comune', vista:'rubricacomuni'},
     {q:'vicini giro giornata percorso comuni da visitare', t:'Preparare il giro della giornata tra Comuni vicini', dove:'Comuni → Mappa → clic sul Comune → Vicini e Giro', vista:'mappacomuni'},
     {q:'comuni del mese assegnati fasi prossima azione stop', t:'I Comuni assegnati del mese e la prossima azione', dove:'Comuni → Comuni del mese', vista:'comunimese'},
-    {q:'telefonare chiamare richiamare elenco telefonate comune', t:'Chi chiamare oggi', dove:'Comuni → Da chiamare', vista:'dachiamare'},
+    {q:'telefonare chiamare richiamare elenco telefonate comune', t:'Chi chiamare oggi', dove:'Comuni → Comuni del mese', vista:'comunimese'},
     {q:'pipeline stato comune trattativa avanzamento', t:'A che punto è ogni Comune', dove:'Comuni → Pipeline Comuni', vista:'pipeline'},
     {q:'dati mancanti fonti cosa manca monitoraggio freschezza', t:'Cosa manca nei dati dei Comuni', dove:'Comuni → Dati mancanti · Monitoraggio dati', vista:'mancanti'},
     {q:'excel xlsx comuni regione scaricare file settimana', t:'Scaricare l’Excel dei Comuni per regione', dove:'Comuni → Excel dei Comuni (oppure /excel/)'},

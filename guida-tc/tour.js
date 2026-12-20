@@ -26,7 +26,7 @@ const Tour = {
       {vista:'mappacomuni', intro:true, titolo:'La mappa dei Comuni', testo:'Ogni pallino è un Comune: colore e dimensione dicono punteggio, come compra l’energia e a che punto sei. I filtri regione e provincia valgono anche per l’elenco.'},
       {intro:true, titolo:'Clic su un Comune', testo:'Si apre la scheda: dati, ultima azione, note, e i <b>Vicini</b> per costruire il <b>giro della giornata</b>.'},
       {vista:'rubricacomuni', intro:true, titolo:'L’elenco dei Comuni', testo:'Provincia → Comune → organi e uffici → persone: sindaco, giunta, ragioneria, ufficio tecnico, con i recapiti trovati nelle fonti.'},
-      {vista:'dachiamare', intro:true, titolo:'Da chiamare', testo:'Chi telefonare oggi, con l’esito da segnare dopo la chiamata.'}
+      {vista:'comunimese', intro:true, titolo:'Comuni del mese', testo:'I Comuni da sentire questo mese, con l’esito da segnare dopo la chiamata.'}
     ]},
 
     energia:{titolo:'Energia e gare', durata:'1 minuto', pagina:'energia', passi:[

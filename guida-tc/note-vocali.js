@@ -63,7 +63,7 @@ const NoteVocali = {
     if(this._tipoPreset){ ctx.tipo = this._tipoPreset; this._tipoPreset = null; }
     const mic = this.puoRegistrare();
     return `<h1>Note vocali</h1>
-      <p class="occhiello">Parla invece di scrivere: durante il sopralluogo, dopo l’incontro, in macchina dopo una telefonata.
+      <p class="occhiello">Parla invece di scrivere: dopo l’incontro in Comune, in macchina dopo una telefonata.
         La dashboard conserva l’audio, lo trascrive e ti prepara sintesi, cose da ricordare e impegni da mettere in agenda.</p>
       ${this.coda.length ? `<div class="box giallo nv-coda"><div class="tit">⏳ ${this.coda.length} registrazion${this.coda.length > 1 ? 'i' : 'e'} ancora nel telefono</div>
         <p>Non sono arrivate al server (rete assente o pagina chiusa durante la registrazione). Non cancellare i dati del browser prima di inviarle.</p>

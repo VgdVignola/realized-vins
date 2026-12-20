@@ -77,13 +77,13 @@ const Comunicazioni = {
     const x = ((this.libreria || {}).nonRiconosciuti || []).find(y => y.conversazioneId === id) || {};
     const nome = x.nomeContatto && x.nomeContatto !== x.contatto ? x.nomeContatto :
       (x.canale === 'email' ? (x.contatto || '').split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, m => m.toUpperCase()) : '');
-    modale(`<h3>Nuova posizione cliente</h3>
+    modale(`<h3>Nuovo contatto di un Comune</h3>
       <p class="cl-origine">${x.canale === 'email' ? '✉️' : '📱'} ${U.esc(x.contatto || '')} — il recapito entra nella scheda, così la prossima volta lo riconosce da solo.</p>
       <div class="griglia g2">
-        <div class="campo"><label>Nome e cognome / studio *</label><input type="text" id="cz-nome" value="${U.esc(nome)}"></div>
-        <div class="campo"><label>Ruolo</label><select id="cz-ruolo">${['amministratore','condominio','privato','azienda','tecnico','avvocato']
+        <div class="campo"><label>Nome e cognome *</label><input type="text" id="cz-nome" value="${U.esc(nome)}"></div>
+        <div class="campo"><label>Ruolo</label><select id="cz-ruolo">${['sindaco','assessore','segretario comunale','ragioneria','ufficio tecnico','RUP','altro']
           .map(r => `<option value="${r}">${r}</option>`).join('')}</select></div>
-        <div class="campo"><label>Studio</label><input type="text" id="cz-studio"></div>
+        <div class="campo"><label>Ente o ufficio</label><input type="text" id="cz-studio"></div>
         <div class="campo"><label>Indirizzo (per la mappa)</label><input type="text" id="cz-indirizzo" placeholder="Via…, CAP Comune"></div>
       </div>
       <div class="azioni"><button class="b primario" onclick="Comunicazioni.censisci('${id}','cliente',{dati:{nome:document.getElementById('cz-nome').value,

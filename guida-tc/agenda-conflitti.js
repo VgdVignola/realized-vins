@@ -251,7 +251,7 @@ const Conflitti = {
           <div class="campo"><label>Ora</label><input type="time" id="td-ora" value="${U.esc(s.ora || '')}" onchange="Conflitti._td.ora=this.value"></div>
           <div class="campo"><label>Dove</label><input id="td-dove" value="${U.esc(s.dove != null ? s.dove : (cl && cl.indirizzo) || '')}" oninput="Conflitti._td.dove=this.value"></div></div></div>
       <div class="campo"><label>📝 Note della telefonata <small class="cl-origine">(vanno nel diario del cliente e nella nota dell'appuntamento)</small></label>
-        <textarea id="td-note" rows="3" style="width:100%" oninput="Conflitti._td.note=this.value" placeholder="es. vuole un preventivo per la facciata, assemblea a dicembre, chiedere del portiere…">${U.esc(s.note || '')}</textarea></div>
+        <textarea id="td-note" rows="3" style="width:100%" oninput="Conflitti._td.note=this.value" placeholder="es. vuole il confronto delle bollette, giunta a gennaio, chiedere dell’ufficio tecnico…">${U.esc(s.note || '')}</textarea></div>
       <div class="azioni"><button class="b primario" onclick="Conflitti.prenota(-1)">✓ Fissa a questa data</button>
         <button class="b" onclick="Conflitti.tieni()">⏳ Tieni liberi questi orari per 15 minuti</button>
         <button class="b fantasma" onclick="chiudiModale()">Chiudi</button></div></div>`);

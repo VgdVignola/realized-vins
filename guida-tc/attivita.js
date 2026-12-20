@@ -64,7 +64,7 @@ const Attivita = {
           <div class="campo"><label>Durata (min)</label><input type="number" id="at-app-dur" value="60" min="15" step="15"></div>
         </div>
         <div class="campo"><label>Dove</label><input id="at-app-luogo" placeholder="indirizzo dello studio o del palazzo"></div>
-        <small class="cl-origine">Al «Salva»: telefonata + appuntamento (su gestionale con la data di oggi) + evento in agenda con recap e promemoria.</small>
+        <small class="cl-origine">Al «Salva»: telefonata + appuntamento evento in agenda con recap e promemoria.</small>
       </div>
 
       <div id="at-incontro" class="at-blocco">
@@ -87,7 +87,7 @@ const Attivita = {
           <div id="at-rev-msg"></div></div>
       </div>
 
-      <div class="campo"><label id="at-testo-et">Cosa è successo (va anche su gestionale)</label>
+      <div class="campo"><label id="at-testo-et">Cosa è successo</label>
         <textarea id="at-testo" rows="2" oninput="Attivita.anteprima()" placeholder="es. parlato con la segretaria, inviare presentazione, richiamare giovedì"></textarea>
         <div class="at-llm"><button type="button" class="b" onclick="Attivita.rivedi('nota')">✨ Rivedi la nota</button>
           <small id="at-conta" class="cl-origine"></small></div>
@@ -158,7 +158,7 @@ const Attivita = {
     vis('at-incontro', t === 'incontro'); vis('at-msg-c', this.isMsg()); vis('at-ogg-c', t === 'mail');
     vis('at-app', t === 'telefonata' && this.v('at-esito') === 'appuntamento');
     const et = document.getElementById('at-testo-et');
-    if(et) et.textContent = this.isMsg() ? 'Nota per il diario e gestionale (se resta vuota la scrivo io dal messaggio)' : 'Cosa è successo (va anche su gestionale)';
+    if(et) et.textContent = this.isMsg() ? 'Nota per il diario (se resta vuota la scrivo io dal messaggio)' : 'Cosa è successo';
     document.querySelectorAll('.at-sp').forEach(x => x.checked = (this.SP[t] || []).includes(x.value));
     this.cambiaCliente();
     this.anteprima();
@@ -190,8 +190,8 @@ const Attivita = {
     const el = document.getElementById('at-conta'); if(!el) return;
     const auto = this.isMsg() && !this.v('at-testo').trim();
     const n = this.notaAlbert(auto), max = this.notaMax();
-    el.textContent = 'Su gestionale: «' + n + '» — ' + n.length + ' / ' + max + (auto ? ' (accorciata dal messaggio)' : '');
-    el.classList.toggle('ab-conta', true); el.classList.toggle('oltre', n.length > max);
+    el.textContent = 'Nota nel diario: «' + n + '»' + (auto ? ' (presa dal messaggio)' : '');
+    el.classList.toggle('ab-conta', true); el.classList.remove('oltre');
   },
 
   /* ✨ revisione con l'LLM: campo 'msg' (messaggio) o 'nota' */
@@ -256,7 +256,6 @@ const Attivita = {
       if(!v('at-dest')) return avviso('Nessun recapito: aggiungilo nella scheda del cliente', 'err');
     } else if(!v('at-testo').trim() && !v('at-esito')) return avviso('Scrivi cosa è successo', 'err');
     const auto = this.isMsg() && !v('at-testo').trim();
-    if(!auto && this.notaAlbert().length > this.notaMax()) return avviso('Testo troppo lungo per gestionale: accorcialo (o «✨ Rivedi la nota»)', 'err');
     const isApp = this.tipo === 'telefonata' && v('at-esito') === 'appuntamento';
     if(isApp && (!v('at-app-data') || !v('at-app-ora'))) return avviso('Indica giorno e ora dell’appuntamento', 'err');
     const bt = document.getElementById('at-salva'); if(bt) bt.disabled = true;
@@ -309,7 +308,7 @@ const Attivita = {
     if(appVoce) setTimeout(() => WaEvento.proponi({clienteId:c.id, tipo:appVoce.appuntamento.tipo, data:appVoce.data, ora:appVoce.ora, durata:appVoce.durata, luogo:appVoce.indirizzo}), 600);
     const tipo = this.tipo;
     chiudiModale();
-    avviso('Registrata: ' + c.nome + (bozza ? ' · bozza in «Messaggi › Da inviare»: approvala per inviarla (poi va su gestionale)' : '') + (sp.length ? ' · sottoprodotti' : '') + (inAgenda ? ' · prossimo passo in agenda' : '') + (appVoce ? ' · 📅 appuntamento in agenda' : '') + ' · pronta per gestionale', 'ok');
+    avviso('Registrata: ' + c.nome + (bozza ? ' · bozza in «Messaggi › Da inviare»: approvala per inviarla' : '') + (sp.length ? ' · sottoprodotti' : '') + (inAgenda ? ' · prossimo passo in agenda' : '') + (appVoce ? ' · 📅 appuntamento in agenda' : ''), 'ok');
     if(typeof Albert !== 'undefined' && Albert.aggiornaBadge) Albert.aggiornaBadge();
     if(typeof vistaCorrente !== 'undefined' && vistaCorrente === 'oggi') vaiA('oggi');
     // 3) il passo successivo proposto (sempre bozza: niente parte da solo)

@@ -32,7 +32,7 @@ const Bozze = {
         ${U.esc((c.evento || {}).giorno || '')} ${U.esc((c.evento || {}).ora || '')}: ${c.stato === 'confermato' ? 'confermato' : 'chiede di spostare'}`).join(' · ')}</p>` : '';
     const gruppi = this.GRUPPI.map(([t, nome]) => {
       const el = d.bozze.filter(b => b.tipo === t);
-      return el.length ? `<h3>${nome} (${el.length})${t === 'fidelizzazione' ? ` <button class="b piccolo" onclick="vaiA('fidelizzazione')">Invia in blocco dalla sezione Fidelizzazione</button>` : ''}</h3>` + el.map(b => this.carta(b)).join('') : '';
+      return el.length ? `<h3>${nome} (${el.length})${t === 'fidelizzazione' && VISTE.fidelizzazione ? ` <button class="b piccolo" onclick="vaiA('fidelizzazione')">Invia in blocco dalla sezione Fidelizzazione</button>` : ''}</h3>` + el.map(b => this.carta(b)).join('') : '';
     }).join('');
     return `<div class="bz-testa"><p>Bozze preparate al momento giusto: le leggi, le correggi se serve e le invii con un clic.
         <b>Nessun messaggio parte da solo.</b> Le mail partono da vgdvignola@gmail.com; se vuoi scrivere dall’indirizzo
