@@ -38,7 +38,7 @@ const ComGiorno = {
   carta(x, i){
     const [ic, nome] = this.STATI[x.stato] || ['•', x.stato];
     const aperta = ['da_inviare', 'bozza', 'programmata'].includes(x.stato) && x.fonte !== 'pagamenti';
-    const tasti = x.fonte === 'pagamenti' ? `<button class="b piccolo" onclick="vaiA('pagamenti')">Apri Pagamenti</button>`
+    const tasti = x.fonte === 'pagamenti' && VISTE.pagamenti ? `<button class="b piccolo" onclick="vaiA('pagamenti')">Apri Pagamenti</button>`
       : x.fonte === 'bozza' ? (x.stato === 'bozza' ? `<button class="b piccolo primario" onclick="ComGiorno.invia(${i},this)">Approva e invia</button>
           <button class="b piccolo" onclick="ComGiorno.copia(${i},this)">📋 Copia</button>
           <button class="b piccolo fantasma" onclick="ComGiorno.scarta(${i},this)">Scarta</button>` : '')

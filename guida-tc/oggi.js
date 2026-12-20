@@ -1,15 +1,13 @@
 /* Oggi — v2 fase 2 (punto 1). La pagina da cui si lavora tutto il giorno, in tre colonne:
    DA FARE ADESSO (impegni di oggi ancora aperti, chiamate da fare, messaggi da inviare) ·
-   FATTO OGGI (quello che hai registrato) · DA CHIUDERE STASERA (gestionale, recap vocale, Delta, piano).
+   FATTO OGGI (quello che hai registrato) · DA CHIUDERE STASERA (recap vocale, report a Realized).
    Il tasto grande «＋ Attività» registra una volta sola quello che fai. */
 const Oggi = {
   async render(){
     const oggi = U.oggi(), d = new Date();
     try { await Agenda.carica(); } catch(e){}
-    try { await Urgenti.carica(); } catch(e){}
-    let pw = null, ab = null;
+    let pw = null;
     try { pw = await API.get('/promemoria-wa?solo=conta'); } catch(e){}
-    try { ab = await API.get('/albert/prepara?dal=' + oggi + '&al=' + oggi); } catch(e){}
     let bz = null, rs = null;                     // v3.19.4: bozze da approvare e riepilogo (clienti senza prossimo passo)
     try { bz = await API.get('/bozze'); } catch(e){}
     try { rs = await API.get('/riepilogo-serale'); } catch(e){}
@@ -24,21 +22,16 @@ const Oggi = {
         <b>${U.esc(o.v.ora || '—')}</b> <span>${U.esc(o.v.t || '')}</span>
         <span class="og-az"><button class="b piccolo" title="Chiudi con l’esito" onclick="Agenda.chiudi('${U.esc(o.chiave)}')">✓</button>
           <button class="b piccolo" title="Apri" onclick="Agenda.editor('${U.esc(o.v.id)}')">✏️</button></span></div>`;
-    const chiama = Urgenti.voci.slice(0, 8).map(x => `<div class="og-riga"><span>${U.esc(x.nome)}</span>
-        <span class="og-az"><button class="b piccolo" onclick="Attivita.apri('${x.tipo === 'cliente' ? U.esc(x.id) : ''}','telefonata')">＋ Esito</button>
-        <button class="b piccolo" onclick="Urgenti.apri('${x.tipo}','${U.esc(x.id)}')">Apri</button></span></div>`).join('');
     const daInviare = pw && (pw.daInviare || pw.conta || 0);
 
     // --- fatto oggi: le note registrate oggi
     const fatte = [];
     STATO.clienti.forEach(c => (c.seguiti || []).forEach(n => { if(n.data === oggi) fatte.push({c, n}); }));
     fatte.sort((a, b) => (b.n.ora || '').localeCompare(a.n.ora || ''));
-    const ic = {telefonata:'📞', incontro:'🤝', sopralluogo:'🏢', whatsapp:'💬', mail:'✉️', nota:'📝'};
+    const ic = {telefonata:'📞', incontro:'🤝', whatsapp:'💬', mail:'✉️', nota:'📝'};
 
     // --- da chiudere stasera
-    const nAlb = ab && ab.eventi ? ab.eventi.length : 0;
     const recap = (typeof NoteVocali !== 'undefined' && (NoteVocali.note || []).some(n => n.tipo === 'recap' && n.data === oggi));
-    let delta = false; try { delta = localStorage.getItem('vins-delta-' + oggi) === '1'; } catch(e){}
     const g = d.getDay(), pb = (window.REGOLE_VINS || {}).piano_battaglia || {giorno:5, entro:'15:00'};
 
     // v3.5 — percorso degli incontri di oggi su Google Maps, in ordine di orario, partendo dall'ufficio
@@ -55,9 +48,8 @@ const Oggi = {
           <div class="og-sotto">Richiami di oggi e arretrati (${richiami.length})</div>
           ${richiami.slice(0, 8).map(x => `<div class="og-riga"><b>${U.esc(x.a.ora || '')}</b><span>${U.esc(x.c.nome)}<br><small class="cl-origine">${U.esc(x.a.testo)}${x.a.riporti ? ' · ↪' + x.a.riporti : ''}</small></span>
             <span class="og-az"><button class="b piccolo" onclick="DaChiamare.nr('${x.c.id}','${x.a.id}')" title="Non risponde: richiamo automatico">NR</button><button class="b piccolo" onclick="DaChiamare.nota('${x.c.id}','${x.a.id}')">＋ Esito</button></span></div>`).join('') || '<p class="cl-origine">Nessun richiamo per oggi.</p>'}
-          <div class="og-sotto">Da telefonare subito (${Urgenti.voci.length})</div>
-          ${chiama || '<p class="cl-origine">Lista vuota.</p>'}
-          <a href="#" onclick="vaiA('dachiamare');return false">📞 Apri «Da chiamare» →</a>
+          <div class="og-sotto">Comuni da sentire</div>
+          <a href="#" onclick="vaiA('comunimese');return false">🗂 Apri «Comuni del mese» →</a>
           <div class="og-sotto">Messaggi</div>
           <div class="og-riga"><span>${daInviare ? '<b>' + daInviare + '</b> promemoria da inviare' : 'Nessun promemoria da inviare ora'}${bz && bz.bozze && bz.bozze.length ? ' · <b>' + bz.bozze.length + '</b> bozze da approvare' : ''}</span>
             <span class="og-az"><button class="b piccolo" onclick="vaiA('messaggi')">Apri</button></span></div>
@@ -69,12 +61,8 @@ const Oggi = {
             : '<p class="cl-origine">Ancora niente: ogni chiamata o incontro si registra con «＋ Attività».</p>'}
         </section>
         <section class="scheda og-col"><h3>Da chiudere stasera</h3>
-          <div class="og-check ${nAlb ? '' : 'ok'}"><span>${nAlb ? '⬜' : '✅'} gestionale: ${nAlb ? nAlb + ' attività di oggi da caricare' : 'tutto caricato'}</span>
-            ${nAlb ? `<button class="b piccolo primario" onclick="Albert.caricaTutte('${oggi}')">🚀 Carica tutte</button>` : ''}</div>
           <div class="og-check ${recap ? 'ok' : ''}"><span>${recap ? '✅' : '⬜'} Recap vocale delle 18</span>
             ${recap ? '' : `<button class="b piccolo" onclick="NoteVocali.vaiARegistrare('recap')">🎙 Registra</button>`}</div>
-          <div class="og-check ${delta ? 'ok' : ''}"><label class="interruttore"><input type="checkbox" ${delta ? 'checked' : ''}
-              onchange="try{localStorage.setItem('vins-delta-${oggi}', this.checked ? '1' : '0')}catch(e){};vaiA('oggi')"> Dati della sera caricati su Delta</label></div>
           ${rs && rs.senzaPasso && rs.senzaPasso.length ? `<div class="og-check"><span>⬜ ${rs.senzaPasso.length} clienti senza prossimo passo: ${rs.senzaPasso.slice(0, 4).map(U.esc).join(', ')}${rs.senzaPasso.length > 4 ? '…' : ''}</span></div>` : '<div class="og-check ok"><span>✅ Ogni cliente in lavorazione ha un prossimo passo</span></div>'}
           ${g === pb.giorno ? `<div class="og-check"><span>⬜ Report settimanale a Realized entro le ${U.esc(pb.entro)}</span>
             <button class="b piccolo" onclick="vaiA('dashboard')">Prepara</button></div>` : ''}

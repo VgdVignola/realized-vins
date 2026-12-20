@@ -10,10 +10,8 @@ const VISTE = {
   gesti:            {titolo:'Gesti sul telefono',     render:() => Gesti.render()},
   dashboard:        {titolo:'Dashboard',              render:() => Dashboard.render()},
   settimane:        {titolo:'Settimane',              render:() => Settimane.render()},   // v3.63.0   // v3.16.0
-  dachiamare:       {titolo:'Da chiamare',            render:() => DaChiamare.render()},   // v3.19.1: pagina unica delle telefonate
   agenda:           {titolo:'Agenda',                 render:() => Agenda.render()},
   vocali:           {titolo:'Note vocali',            render:() => NoteVocali.render()},
-  fidelizzazione:   {titolo:'Fidelizzazione',         render:() => Fidelizzazione.render()},
   info:             {titolo:'Info di lavoro',         render:() => InfoLavoro.render()},
   brain:            {titolo:'Brain',                  render:() => Brain.render()},
   voce:             {titolo:'Voce di VgdV',           render:() => Voce.render()},
@@ -22,8 +20,6 @@ const VISTE = {
   punti:            {titolo:'Punti aperti VinS',      render:() => PuntiAperti.render()},
   lavoro:           {titolo:'Sessione di lavoro',     render:() => Lavoro.render()},
   clienti:          {titolo:'Clienti',                render:() => Clienti.render()},
-  prospetti:        {titolo:'Possibili clienti',      render:() => Prospetti.render()},
-  urgenti:          {titolo:'Da telefonare',             render:() => Urgenti.render()},
   comunicazioni:    {titolo:'Comunicazioni',           render:() => Comunicazioni.render()},
   proposte:         {titolo:'Proposte commerciali',   render:() => Proposte.render()},
   'proposta-editor':{titolo:'Proposta',               render:() => Proposte.editor()},
@@ -58,7 +54,6 @@ const VISTE = {
   formazione:       {titolo:'Formazione',             render:() => Realized.formazione()},
   affiancamento:    {titolo:'Affiancamento',          render:() => Realized.affiancamento()},
   manutenzione:     {titolo:'Manutenzione file',      render:() => Manutenzione.render()},
-  pagamenti:        {titolo:'Pagamenti',              render:() => Pagamenti.render()},
   'com-giorno':     {titolo:'Comunicazioni del giorno', render:() => ComGiorno.render()},   // v3.65.0
   note:             {titolo:'Note di lavoro',         render:() => Note.render()},
   impostazioni:     {titolo:'Impostazioni',           render:() => Impostazioni.render()},
@@ -156,7 +151,7 @@ async function vaiA(vista, ancora){
       Proposte.anteprima();
   } else {
     const i = CAPITOLI.findIndex(c => c.id === vista);
-    if(i < 0) return vaiA('dashboard');
+    if(i < 0) return vaiA('oggi');
     indiceCapitolo = i;
     renderCapitolo(i, ancora);
   }

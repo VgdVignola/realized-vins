@@ -336,7 +336,6 @@ const Agenda = {
     const nPag = this.pagDel(new Date()).length;
     const nRic = this.ricDel(new Date()).filter(e => !e.fatto).length;
     const schede = [['matrice','Matrice'],['giornata','📋 Giornata'],['calendario','Calendario'],['settimana','Settimana'],['settimanaTipo','🗓 Settimana tipo'],
-                    ['pagamenti','€ Pagamenti' + (nPag ? ' (' + nPag + ')' : '')],
                     ['inviare','✉️ Da inviare' + (typeof Bozze !== 'undefined' && Bozze.n ? ' (' + Bozze.n + ')' : '')],
                     ['ricorrenze','🎂 Ricorrenze' + (nRic ? ' (' + nRic + ')' : '')],
                     ['arretrati','Arretrati' + (nArr ? ' (' + nArr + ')' : '')],

@@ -51,7 +51,7 @@ const Piu = {
     return {
       agente:      ['🤖', 'Agente', 'ricerche, estrazioni, documenti', () => Agente.apri()],
       oggi:        ['☀', 'Oggi', 'la giornata', vai('oggi'), 'oggi'],
-      chiama:      ['📞', 'Chiama', 'Comuni da chiamare', vai('dachiamare'), 'dachiamare'],
+      chiama:      ['📞', 'Chiama', 'Comuni del mese da sentire', vai('comunimese'), 'comunimese'],
       mappa:       ['🗺', 'Mappa', 'i Comuni sulla mappa', vai('mappacomuni'), 'mappacomuni'],
       energia:     ['⚡', 'Energia', 'fatture, offerte e gare', vai('energia'), 'energia'],
       calendario:  ['🗓', 'Calendario', 'a tutto schermo con i gesti', () => (typeof CalMobile !== 'undefined' ? CalMobile.apri() : vaiA('agenda'))],

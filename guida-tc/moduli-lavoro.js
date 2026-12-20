@@ -47,7 +47,7 @@ const Dashboard = {
         <div class="k"><div class="v">${U.euro(guadagnoStimato)}</div><div class="l">Compenso stimato (MLC 60% · ${(provv*100)}%)</div></div>
       </div>
 
-      <h2>Sottoprodotti della settimana <button class="b piccolo giallo" style="vertical-align:middle;margin-left:10px" onclick="RevisioneSp.apri()">🔎 Rivedi le schede</button></h2>
+      <h2>Sottoprodotti della settimana <button class="b piccolo giallo" style="vertical-align:middle;margin-left:10px" onclick="typeof RevisioneSp !== 'undefined' && RevisioneSp.apri()">🔎 Rivedi le schede</button></h2>
       <p>Registra qui i numeri man mano che la settimana avanza. Le barre confrontano
         il tuo dato con l’obiettivo del mansionario.</p>
       <div class="sp" id="sp-barre">${this.barre(s)}</div>
@@ -57,13 +57,13 @@ const Dashboard = {
         <div class="griglia g3" id="sp-campi">
           ${Object.keys(REGOLE.obiettivi).map(k => `
             <div class="campo">
-              <label>${REGOLE.obiettivi[k].nome} <small style="text-transform:none">— numero di ${RevisioneSp.UNITA[k] || 'attività'}</small></label>
+              <label>${REGOLE.obiettivi[k].nome} <small style="text-transform:none">— numero di ${(((typeof RevisioneSp !== 'undefined') && RevisioneSp.UNITA) || {})[k] || 'attività'}</small></label>
               <input type="number" min="0" data-sp="${k}" value="${s[k] || 0}">
-              <span class="aiuto">obiettivo ${REGOLE.obiettivi[k].meta} ${RevisioneSp.UNITA[k] || ''} a settimana (non ore) · ${REGOLE.obiettivi[k].fonte}</span>
+              <span class="aiuto">obiettivo ${REGOLE.obiettivi[k].meta} ${(((typeof RevisioneSp !== 'undefined') && RevisioneSp.UNITA) || {})[k] || ''} a settimana (non ore) · ${REGOLE.obiettivi[k].fonte}</span>
             </div>`).join('')}
         </div>
         <div class="azioni">
-          <button class="b giallo" onclick="RevisioneSp.apri()" title="Una scheda per sottoprodotto, da scorrere a destra e a sinistra: correggi contatori e note">🔎 Rivedi le schede una per una</button>
+          <button class="b giallo" onclick="typeof RevisioneSp !== 'undefined' && RevisioneSp.apri()" title="Una scheda per sottoprodotto, da scorrere a destra e a sinistra: correggi contatori e note">🔎 Rivedi le schede una per una</button>
           <button class="b primario" onclick="Dashboard.salvaSottoprodotti()">Salva la settimana</button>
           <button class="b" onclick="Dashboard.pianoBattaglia()">Genera il piano di battaglia del venerdì</button>
         </div>

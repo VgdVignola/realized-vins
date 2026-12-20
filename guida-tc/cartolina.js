@@ -1,8 +1,7 @@
 /* 🕯 Cartolina del giorno — v3.60.0 (21/10/2026, decisioni di Vincenzo: tutte sì).
    Alla prima apertura del giorno (per dispositivo) una cartolina a tutta pagina: santo del giorno, onomastici e compleanni
-   dei contatti, occasioni per chiamare (meteo di ieri, festività, un anno fa, assemblee, piano della settimana).
-   In alto, accanto al meteo, il badge «🕯 santo · 🎉 onomastici» apre la sezione Santi (v2.34.0: settimana in corso e prossima). Niente parte da solo: ogni chiamata o messaggio è un clic.
-   Il lunedì gli amministratori ricevono gli auguri su WhatsApp e la telefonata va al martedì (mansionario). */
+   dei contatti, occasioni per sentire i Comuni (festività, un anno fa, piano della settimana).
+   In alto, accanto al meteo, il badge «🕯 santo · 🎉 onomastici» apre la sezione Santi (v2.34.0: settimana in corso e prossima). Niente parte da solo: ogni chiamata o messaggio è un clic. */
 const Cartolina = {
   d: null, foto: [],
   FESTE_FOTO: {'11-01':'ognissanti', '12-08':'immacolata', '12-25':'natale', '12-26':'natale', '01-01':'capodanno', '01-06':'epifania',

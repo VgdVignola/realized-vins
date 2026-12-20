@@ -132,7 +132,7 @@ const Raccolta = {
     await this.recap(true);
     chiudiModale();
     avviso(`${n} attività create da ${toccati.size} clienti${schede ? ' · ' + schede + ' schede aggiornate' : ''} · quelle con data sono in Agenda`, 'ok');
-    vaiA('urgenti', true);
+    vaiA('oggi', true);
   },
 
   /* ------------------------------------------------ recap: file .md con tutte le note, cosa è successo e cosa c'è da fare */
@@ -225,7 +225,7 @@ const Raccolta = {
     const inAgenda = await Clienti.sincronizzaAgenda(c);
     if(document.getElementById('rq-togli').checked) await Urgenti.invia({azione:'togli', tipo:'cliente', id:c.id});
     chiudiModale();
-    avviso('Telefonata registrata' + (n.azioni.length ? ' · ' + n.azioni.length + ' attività' + (inAgenda ? ', in agenda' : '') : '') + ' · ricordati di caricarla su gestionale', 'ok');
-    vaiA('urgenti', true);
+    avviso('Telefonata registrata' + (n.azioni.length ? ' · ' + n.azioni.length + ' attività' + (inAgenda ? ', in agenda' : '') : ''), 'ok');
+    vaiA('oggi', true);
   }
 };
