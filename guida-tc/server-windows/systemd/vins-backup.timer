@@ -1,0 +1,9 @@
+[Unit]
+Description=VinS Realized · backup dei dati ogni giorno alle 6:30 (dopo il giro notturno delle 2:30)
+
+[Timer]
+OnCalendar=*-*-* 06:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
