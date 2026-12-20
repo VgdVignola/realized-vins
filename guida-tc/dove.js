@@ -18,7 +18,7 @@ const Dove = {
     {q:'fatture bollette pod caricare estrarre modulo ee confronto offerte report', t:'Caricare le bollette e fare il confronto offerte', dove:'Energia e gare → Fatture e confronto offerte (oppure /fatture/)', vista:'energia'},
     {q:'gare bandi avvisi consip adesione convenzione scadenza contratto radar', t:'Gare, adesioni Consip e scadenze dei contratti', dove:'Energia e gare → Radar gare (oppure /radar/)', vista:'energia'},
     {q:'moduli fornitori compilare cambio fornitore', t:'Compilare i moduli dei fornitori per un Comune', dove:'Energia e gare → Moduli fornitori', vista:'modulifornitori'},
-    {q:'domanda energia pa luce gas illuminazione pubblica norme risposta fonti', t:'Fare una domanda sull’energia nella PA', dove:'Sapere → Chiedi · energia PA', vista:'chiedienergia'},
+    {q:'domanda energia pa luce gas illuminazione pubblica norme risposta fonti', t:'Fare una domanda sull’energia nella PA', dove:'Sapere → Chiedi', vista:'chiedi'},
     {q:'normativa leggi delibere arera sentenze codice appalti cercare testo', t:'Cercare nelle leggi e nelle delibere', dove:'Sapere → Normativa', vista:'normativa'},
     {q:'mansionario procedure come si fa glossario termini', t:'Mansionario e glossario', dove:'Sapere → Mansionario · Glossario', vista:'mansionario'},
     {q:'materiale realized presentazione pdf schede formazione affiancamento', t:'Materiale Realized, formazione e affiancamento', dove:'Sapere → Materiale Realized', vista:'materiale'},

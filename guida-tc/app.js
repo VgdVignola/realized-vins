@@ -30,8 +30,9 @@ const VISTE = {
   materiale:        {titolo:'Materiale Realized',     render:() => Realized.materiale()},
   mappacomuni:      {titolo:'Mappa dei Comuni',       render:() => MappaComuni.render()},
   diariorealized:   {titolo:'Diario Realized',       render:() => DiarioR.render()},
+  chiedi:           {titolo:'Chiedi',                 render:() => Chiedi.render()},   // v2.50.0: un solo posto per le domande
   chiedienergia:    {titolo:'Chiedi · energia PA',    render:() => ChiediEnergia.render()},
-  mansionario:      {titolo:'Mansionario · Mappa',            render:() => Mansionario.render()},
+  mansionario:      {titolo:'Mansionario',            render:() => Mansionario.render()},
   mansionariosez:   {titolo:'Mansionario · Sezione',          render:() => Mansionario.renderSezione()},
   mansionariobacheca:{titolo:'Mansionario · Bacheca',          render:() => Mansionario.renderBacheca()},
   mansionarioversioni:{titolo:'Mansionario · Versioni',        render:() => Mansionario.renderVersioni()},
@@ -54,7 +55,6 @@ const VISTE = {
   affiancamento:    {titolo:'Affiancamento',          render:() => Realized.affiancamento()},
   manutenzione:     {titolo:'Manutenzione file',      render:() => Manutenzione.render()},
   'com-giorno':     {titolo:'Comunicazioni del giorno', render:() => ComGiorno.render()},   // v3.65.0
-  note:             {titolo:'Note di lavoro',         render:() => Note.render()},
   impostazioni:     {titolo:'Impostazioni',           render:() => Impostazioni.render()},
   salute:           {titolo:'Salute di VinS',         render:() => Salute.render()},
   uso:              {titolo:'Uso delle funzioni',     render:() => Uso.render()}
@@ -114,6 +114,8 @@ async function riavviaServer(bt){
 async function vaiA(vista, ancora){
   // Realized: niente Contatti di EdiliziAcrobatica (condomini, amministratori, Capasso…): solo i Comuni
   if(vista === 'clienti') vista = (typeof Clienti !== 'undefined' && Clienti.modo === 'mappa') ? 'mappacomuni' : 'rubricacomuni';
+  // v2.50.0: un solo «Chiedi» — i vecchi ingressi aprono la pagina unica sulla fonte giusta
+  if((vista === 'chiedienergia' || vista === 'normativachiedi') && typeof Chiedi !== 'undefined'){ Chiedi.fonte = vista === 'normativachiedi' ? 'norme' : 'energia'; vista = 'chiedi'; }
   // v1.164.0: entrando in Agenda da un'altra sezione si apre sempre il calendario della settimana
   if(vista === 'agenda' && vistaCorrente !== 'agenda' && !ancora && typeof Agenda !== 'undefined'){ Agenda.vista = 'calendario'; Agenda.calScala = 'settimana'; }
   vistaCorrente = vista;
