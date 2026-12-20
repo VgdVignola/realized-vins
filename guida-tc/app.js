@@ -24,7 +24,6 @@ const VISTE = {
   proposte:         {titolo:'Proposte commerciali',   render:() => Proposte.render()},
   'proposta-editor':{titolo:'Proposta',               render:() => Proposte.editor()},
   locandine:        {titolo:'Materiale promozionale', render:() => Locandine.render()},
-  libreria:         {titolo:'Libreria modelli',       render:() => Libreria.render()},
   stampabili:       {titolo:'Modelli stampabili',     render:() => Stampabili.render()},
   documenti:        {titolo:'Documenti',              render:() => Documenti.render()},
   collegamenti:     {titolo:'Collegamenti',            render:() => Collegamenti.render()},

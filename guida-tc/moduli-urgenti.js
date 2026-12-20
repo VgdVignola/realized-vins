@@ -73,6 +73,7 @@ const Urgenti = {
   },
   async apri(tipo, id){
     if(tipo === 'cliente') return Clienti.apri(id);
+    if(typeof Prospetti === 'undefined') return;
     if(!Prospetti.d) await Prospetti.carica();
     Prospetti.apri(id);
   },

@@ -1467,7 +1467,6 @@ const Clienti = {
       ['🔎 Trova uffici ed enti per zona', 'ricerca sul web per comune o quartiere', 'Clienti.pannelloRicerca()'],
       ['🌐 Estrai contatti da un sito', 'legge un sito e propone i contatti', 'Clienti.pannelloSito()'],
       ['🧹 Pulisci doppioni', 'schede doppie, unione senza perdere dati', 'Clienti._dopLista=undefined;Clienti.pulisciDoppioni()'],
-      ['🗑 Pulizia liste', 'numeri inesistenti, deceduti, non più amministratori', 'Pulizia.apri()'],
       ['📍 Localizza indirizzi' + (daLoc ? ' (' + daLoc + ')' : ''), 'mette sulla mappa gli indirizzi mancanti', 'Clienti.localizza(this)'],
       ['🅰 Automazioni gestionale', 'controlli e compilazioni su gestionale', 'Clienti.pannelloAutomazioniAlbert()'],
       ['📱 Rubrica sul telefono', 'file .vcf per la rubrica', 'Clienti.rubricaTelefono()'],
