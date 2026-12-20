@@ -1,0 +1,14 @@
+[Unit]
+OnFailure=vins-avviso@%n.service
+Description=VinS Realized · backup giornaliero cifrato dei dati fuori dal PC (restic; non cancella niente)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=__UTENTE__
+WorkingDirectory=__G__
+EnvironmentFile=/home/__UTENTE__/vins.env
+ExecStart=/bin/bash "__G__/server-windows/backup_dati.sh" fai
+TimeoutStartSec=20h
+Nice=15
+IOSchedulingClass=idle
