@@ -621,7 +621,7 @@ const Agenda = {
     this._ns = s;
     modale(`<h3>📝 Com'è andata? · ${U.esc(s.c.nome)}</h3>
       <p class="cl-origine">${U.esc(s.testo)}${s.scad ? ' · scadenza ' + U.data(s.scad) : ''}</p>
-      <textarea id="ns-nota" style="width:100%;min-height:90px" placeholder="es. Ha risposto la segretaria: l'amministratore è in ferie, richiamare giovedì dopo le 11"></textarea>
+      <textarea id="ns-nota" style="width:100%;min-height:90px" placeholder="es. Ha risposto la segreteria: il responsabile è in ferie, richiamare giovedì dopo le 11"></textarea>
       <div class="azioni"><button class="b primario" onclick="Agenda.interpretaNota()">Interpreta →</button>
         <button class="b fantasma" onclick="chiudiModale()">Annulla</button></div>
       <div id="ns-prop"></div>`);
@@ -2217,7 +2217,7 @@ const Agenda = {
     if(!this.inModifica && tipo === 'una' && v.clienteId && !v.partecipanti.length && !this._chiestoPart){
       this._chiestoPart = true;
       const sop = /sopralluog/i.test(t);
-      if(confirm('Vuoi aggiungere altre persone all’evento?' + (sop ? '\n\nMansionario: al sopralluogo conviene invitare l’amministratore o un consigliere di peso. È il caso?' : ''))){
+      if(confirm('Vuoi aggiungere altre persone all’evento?' + '')){
         const q = document.getElementById('ag-part-q'); if(q) q.focus(); return;
       }
     }

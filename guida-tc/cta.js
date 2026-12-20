@@ -1,6 +1,6 @@
 /* v1.133.0 — Recap dopo l'incontro con call to action (CTA).
    Ogni incontro, sopralluogo o appuntamento passato deve chiudersi con un prossimo passo:
-   1 sopralluogo · 2 preventivo · 3 nuovo incontro · 4 nominativi · 5 offerte del mese (minimo).
+   v2.49.1 (Comuni): 1 raccolta bollette · 2 confronto offerte · 3 nuovo incontro · 4 contatti di altri Comuni · 5 restare in contatto (minimo).
    L'AI propone dal riassunto della nota vocale, Vincenzo conferma: si creano l'impegno in agenda,
    l'azione sulla scheda del cliente e il messaggio di recap (con fatture aperte), da inviare appena possibile.
    Il riquadro compare in Dashboard, Agenda, Comunicazioni e nella scheda del cliente. */
@@ -113,9 +113,9 @@ const CTA = {
   async conferma(){
     const p = this.prop, v = id => document.getElementById(id).value.trim();
     const g = Number(v('cta-g')), azione = v('cta-a'), data = v('cta-d'), ora = v('cta-o'), msg = v('cta-m');
-    const titoli = {1:'sopralluogo', 2:'consegna preventivo', 3:'incontro', 4:'richiamare per nominativi', 5:'risentire'};
+    const titoli = {1:'raccolta bollette', 2:'confronto offerte', 3:'incontro', 4:'richiamare per contatti di altri Comuni', 5:'risentire'};   // v2.49.1
     let impegnoId = '';
-    // 1) impegno in agenda (sopralluogo, preventivo, incontro: con data; gli altri come promemoria se c'è una data)
+    // 1) impegno in agenda (bollette, confronto, incontro: con data; gli altri come promemoria se c'è una data)
     if(data){
       if(!Agenda.dati) await Agenda.carica();
       impegnoId = 'cta-' + U.id();
