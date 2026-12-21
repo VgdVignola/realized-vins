@@ -11,10 +11,10 @@ const Tour = {
   CHIAVE:'guida-tc-tour-fatti',
 
   /* ------------------------------------------------------------ le guide */
-  GUIDE:{   // v2.49.2 (20/12/2026): guide riscritte per Realized PA (Comuni ed energia); tolte quelle dell'edilizia
+  GUIDE:{   // v2.49.2 (20/12/2026): guide riscritte per Realized PA; v2.52.0: testi allineati al menu attuale
     primi:{titolo:'Primi passi', durata:'1 minuto', pagina:'', passi:[
       {sel:'.brand', titolo:'VinS Realized', testo:'Questo è <b>VinS</b>, lo strumento di lavoro di Realized PA: i Comuni, l’energia elettrica delle loro utenze, le gare, l’agenda e i messaggi in un posto solo.'},
-      {sel:'#menu', titolo:'Sei voci', testo:'<b>Oggi</b> (la giornata e l’agenda), <b>Comuni</b> (mappa, elenco, da chiamare), <b>Energia e gare</b> (fatture, confronto offerte, radar), <b>Messaggi</b>, <b>Sapere</b> (mansionario, normativa, chiedi) e <b>Impostazioni</b>. Sotto ogni voce compaiono le sue pagine.'},
+      {sel:'#menu', titolo:'Sei voci', testo:'<b>Oggi</b> (la giornata e l’agenda), <b>Comuni</b> (mappa, elenco, Comuni del mese), <b>Energia e gare</b> (fatture, confronto offerte, radar), <b>Messaggi</b>, <b>Sapere</b> (mansionario, normativa, Chiedi, materiale) e <b>Impostazioni</b>. Sotto ogni voce compaiono le sue pagine.'},
       {sel:'#q', titolo:'Cerca uno strumento', testo:'Scrivi cosa vuoi fare («confronto offerte», «scadenze Consip», «giro dei Comuni») e VinS ti dice dove andare. Trova anche le pagine che non sono nel menu.'},
       {sel:'#versione', titolo:'La versione e le novità', testo:'Un clic sul numero apre lo <b>storico</b> con cosa è cambiato.'},
       {sel:'#wa-switch', titolo:'WhatsApp e mail', testo:'Pallino <b>verde</b>: collegato. <b>Giallo</b>: da collegare. Si aprono con un clic.'},
@@ -42,12 +42,12 @@ const Tour = {
 
     toni:{titolo:'Il tono dei messaggi', durata:'1 minuto', pagina:'comunicazioni', passi:[
       {vista:'comunicazioni', sel:'.tono-barra', facoltativo:true, titolo:'Quattro registri', testo:'Sopra ogni messaggio: <b>🎩 Formale tecnico</b> (Lei, titolo e cognome) · <b>🤝 Cordiale</b> (Lei, caldo) · <b>👋 Tu, per nome</b> · <b>🍻 Amico stretto</b>. Un tocco riscrive il testo cambiando solo il registro.'},
-      {intro:true, titolo:'Il tono di base del cliente', testo:'Nella scheda del cliente (✏️ Modifica) scegli il <b>«Tono di base dei messaggi»</b>: bozze WhatsApp, SMS, mail e promemoria di quel cliente si adattano da soli. Date, importi, indirizzi e firma non cambiano; invii sempre tu.'}
+      {intro:true, titolo:'Il tono giusto per ogni referente', testo:'Con un sindaco o un responsabile di servizio usa di solito <b>🎩 Formale tecnico</b>; con un tecnico che conosci bene puoi passare a <b>🤝 Cordiale</b>. Date, importi, indirizzi e firma non cambiano; ai Comuni nulla parte senza il tuo ok.'}
     ]},
 
     vgdv:{titolo:'L’assistente VgdV', durata:'1 minuto', pagina:'', passi:[
       {prima:() => { if(typeof Assistente !== 'undefined' && !Assistente.aperto) Assistente.commuta(true); },
-       sel:'#assist-dom', azione:'scrivi', esempio:'Come sto andando con i sottoprodotti?', min:5, titolo:'Fai una domanda', testo:'VgdV si apre dal tasto <b>＋ → 💬 VgdV</b> (o con ⌘K). <b>Scrivi</b> una domanda: sul mansionario, sui numeri, su come rispondere a un’obiezione. Puoi anche trascinare un file.'},
+       sel:'#assist-dom', azione:'scrivi', esempio:'Come compra l’energia un Comune sotto i 5.000 abitanti?', min:5, titolo:'Fai una domanda', testo:'VgdV si apre dal tasto <b>＋ → 💬 VgdV</b> (o con ⌘K). <b>Scrivi</b> una domanda: sul mansionario, sui numeri, su come rispondere a un’obiezione. Puoi anche trascinare un file.'},
       {sel:'#assist-mic', facoltativo:true, titolo:'Parlare invece di scrivere', testo:'Il microfono detta la domanda; la spunta «voce» fa leggere la risposta.'},
       {sel:'#assist-corpo', titolo:'Le risposte', testo:'Risponde come un supervisore e dice sempre con quale motore lavora. Per chiudere: la × in alto o di nuovo ⌘K. La domanda di prova non è stata inviata.'}
     ], dopo:() => { if(typeof Assistente !== 'undefined' && Assistente.aperto) Assistente.commuta(); }}
@@ -82,7 +82,7 @@ const Tour = {
         const p = this.guida.passi[this.guida.passi.length - 1];
         p.testo = await this.piano();
       }});
-    return {titolo:'Percorso completo', durata:'circa 25 minuti', passi};
+    return {titolo:'Percorso completo', durata:'circa 8 minuti', passi};
   },
 
   /* il piano di miglioramento: controlli sui dati veri, ognuno con un «Vai» */
@@ -121,7 +121,7 @@ const Tour = {
     try { da = Number(localStorage.getItem('guida-tc-percorso-passo') || 0); } catch(e){}
     const fatto = this.fatti().includes('percorso'), tot = this.percorso().passi.length;
     return `<div class="tour-percorso"><div><b>🧭 Percorso completo</b>
-        <small>Tutti gli strumenti in sequenza, nell’ordine in cui si lavora, con consigli per usarli al meglio e alla fine il tuo piano di miglioramento · ${this.CAPITOLI.length} capitoli · circa 25 minuti</small></div>
+        <small>Tutti gli strumenti in sequenza, nell’ordine in cui si lavora, con consigli per usarli al meglio e alla fine il tuo piano di miglioramento · ${this.CAPITOLI.length} capitoli · circa 8 minuti</small></div>
       <div class="tour-percorso-az">${da > 0 && !fatto ? `<button class="b primario piccolo" onclick="chiudiModale();Tour.avvia('percorso', ${da})">Riprendi (passo ${da + 1}/${tot})</button>
           <button class="b piccolo" onclick="chiudiModale();Tour.avvia('percorso')">Da capo</button>`
         : `<button class="b primario piccolo" onclick="chiudiModale();Tour.avvia('percorso')">${fatto ? '✓ Rifai' : 'Inizia'}</button>`}
@@ -185,7 +185,7 @@ const Tour = {
       <button class="b ${f.includes(id) ? '' : 'primario'} piccolo" onclick="chiudiModale();Tour.avvia('${id}')">${f.includes(id) ? 'Rivedi' : 'Avvia'}</button></div>`;
     modale(`<h3>Guide passo passo</h3>
       ${typeof Dove !== 'undefined' ? `<div class="dove-box"><label for="dove-q"><b>Dove lo trovo?</b> Scrivi cosa vuoi fare</label>
-        <input id="dove-q" type="search" autocomplete="off" placeholder="Es. cambiare lo stato di un cliente, foto del sopralluogo…"
+        <input id="dove-q" type="search" autocomplete="off" placeholder="Es. confronto offerte, scadenze Consip, giro dei Comuni…"
           oninput="Dove.cerca(this.value)"><div id="dove-ris"></div></div>` : ''}
       <p class="cl-origine">Ogni guida illumina gli strumenti uno alla volta e ti chiede di cliccare o scrivere. Non salva nulla: nei moduli si chiude sempre senza salvare. Esc per uscire.</p>
       ${this.cartaPercorso()}

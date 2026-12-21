@@ -1,6 +1,6 @@
 # Guida alla porta 9905 · Radar gare e scadenze
 
-Indirizzo: il nome del server in Tailscale seguito da `:9905` (dal telefono o dal Mac, con Tailscale acceso).
+Indirizzo: dalla v2.49 si apre dal 9903, cioè il nome del server in Tailscale seguito da `:9903/radar` (dal telefono o dal Mac, con Tailscale acceso). Il vecchio indirizzo con `:9905` funziona ancora.
 Questa guida si apre anche dalla pagina stessa: link **📘 Guida** in alto.
 
 ## In breve: cosa è
