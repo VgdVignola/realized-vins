@@ -1,6 +1,6 @@
 # Guida alla porta 9904 · Libreria atti
 
-Indirizzo: il nome del server in Tailscale seguito da `:9904` (dal telefono o dal Mac, con Tailscale acceso).
+Indirizzo: dalla v2.49 si apre dal 9903, cioè il nome del server in Tailscale seguito da `:9903/libreria` (dal telefono o dal Mac, con Tailscale acceso). Il vecchio indirizzo con `:9904` funziona ancora.
 Questa guida si apre anche dalla pagina stessa: link **📘 Guida** in alto.
 
 ## In breve: cosa è e cosa non è
