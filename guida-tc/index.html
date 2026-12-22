@@ -19,6 +19,13 @@ body[data-area="sapere"] #menu a.cap.sotto[data-area="sapere"],body[data-area="i
 .en-griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin-top:14px}
 .en-card{display:block;background:#fff;color:#14213d;border:1px solid #d8dee9;border-radius:10px;padding:16px;text-decoration:none}
 .en-card:hover{border-color:#0b1fd6}.en-card b{display:block;font-size:17px;margin:6px 0 4px}.en-card small{color:#4a5568}
+/* v2.53.0 — pagine unite: le schede stanno sopra la pagina, una sola voce nel menu */
+.schede-pagina{display:flex;flex-wrap:wrap;gap:6px;margin:0;border-bottom:1px solid #d8dee9;padding:12px 34px 10px}
+@media(max-width:700px){.schede-pagina{padding:10px 18px}}
+.schede-pagina[hidden]{display:none}
+.schede-pagina a{padding:8px 16px;border-radius:8px;background:#fff;border:1px solid #d8dee9;color:#14213d;text-decoration:none;font-weight:600}
+.schede-pagina a:hover{border-color:#0b1fd6}.schede-pagina a.attiva{background:#e8ecff;border-color:#0b1fd6;color:#0b1fd6}
+.schede-pagina a.fuori{border-style:dashed}
 </style>
 <div class="wrap">
   <aside id="sidebar">
@@ -36,18 +43,10 @@ body[data-area="sapere"] #menu a.cap.sotto[data-area="sapere"],body[data-area="i
       <div class="gruppo-voci principale">
         <a class="cap evid area" data-vista="oggi" data-area="oggi"><span class="num">☀</span><span>Oggi</span></a>
         <a class="cap sotto" data-vista="agenda" data-area="oggi"><span class="num">📅</span><span>Agenda</span></a>
-        <a class="cap sotto" data-vista="com-giorno" data-area="oggi"><span class="num">📨</span><span>Comunicazioni del giorno</span></a>
-        <a class="cap sotto" data-vista="diariorealized" data-area="oggi"><span class="num">📒</span><span>Diario Realized</span></a>
-        <a class="cap sotto" data-vista="vocali" data-area="oggi"><span class="num">🎙</span><span>Note vocali</span></a>
+        <a class="cap sotto" data-vista="diariorealized" data-area="oggi"><span class="num">📒</span><span>Diario</span></a>
         <a class="cap evid area" data-vista="mappacomuni" data-area="comuni"><span class="num">🏛</span><span>Comuni</span></a>
-        <a class="cap sotto" data-vista="mappacomuni" data-area="comuni"><span class="num">🗺</span><span>Mappa dei Comuni</span></a>
-        <a class="cap sotto" data-vista="rubricacomuni" data-area="comuni"><span class="num">📋</span><span>Elenco Comuni</span></a>
-        <a class="cap sotto" data-vista="comunimese" data-area="comuni"><span class="num">🗂</span><span>Comuni del mese</span></a>
-        <a class="cap sotto" data-vista="pipeline" data-area="comuni"><span class="num">📈</span><span>Pipeline Comuni</span></a>
-        <a class="cap sotto" data-vista="mancanti" data-area="comuni"><span class="num">❓</span><span>Dati mancanti</span></a>
-        <a class="cap sotto" data-vista="monitoraggio" data-area="comuni"><span class="num">📡</span><span>Monitoraggio dati</span></a>
-        <a class="cap sotto" id="vai-excel" href="#" target="_blank" data-area="comuni" title="File xlsx dei Comuni per regione (porta 9906)"><span class="num">📊</span><span>Excel dei Comuni</span></a>
-        <a class="cap sotto" href="/scheda-config.html" target="_blank" data-area="comuni"><span class="num">⚙</span><span>Impostazioni scheda</span></a>
+        <a class="cap sotto" data-vista="mappacomuni" data-area="comuni"><span class="num">🗺</span><span>Mappa ed elenco</span></a>
+        <a class="cap sotto" data-vista="comunimese" data-area="comuni"><span class="num">🧭</span><span>Percorso</span></a>
         <a class="cap evid area" data-vista="energia" data-area="energia"><span class="num">⚡</span><span>Energia e gare</span></a>
         <a class="cap sotto" id="vai-fatture" href="#" target="_blank" data-area="energia" title="Fatture energia elettrica: estrazione, modulo EE, migliorie e confronto offerte (porta 9003)"><span class="num">🧾</span><span>Fatture e confronto offerte</span></a>
         <a class="cap sotto" id="vai-radar" href="#" target="_blank" data-area="energia" title="Avvisi e scadenze dei contratti (porta 9905)"><span class="num">📡</span><span>Radar gare</span></a>
@@ -72,13 +71,14 @@ body[data-area="sapere"] #menu a.cap.sotto[data-area="sapere"],body[data-area="i
         <a class="cap evid area" data-vista="impostazioni" data-area="impostazioni"><span class="num">⚙</span><span>Impostazioni</span></a>
         <a class="cap sotto" data-vista="impostazioni" data-area="impostazioni"><span class="num">🔑</span><span>Chiavi e motori</span></a>
         <a class="cap sotto" data-vista="collegamenti" data-area="impostazioni"><span class="num">🔗</span><span>Collegamenti (bot, WhatsApp, mail)</span></a>
-        <a class="cap sotto" data-vista="salute" data-area="impostazioni"><span class="num">🩺</span><span>Salute e regole</span></a>
+        <a class="cap sotto" data-vista="salute" data-area="impostazioni"><span class="num">🩺</span><span>Stato</span></a>
+        <a class="cap sotto" href="/scheda-config.html" target="_blank" data-area="impostazioni"><span class="num">⚙</span><span>Scheda dei Comuni</span></a>
         <a class="cap sotto" data-vista="manutenzione" data-area="impostazioni"><span class="num">🗜</span><span>Manutenzione file</span></a>
         <a class="cap sotto" data-vista="uso" data-area="impostazioni"><span class="num">📊</span><span>Uso delle funzioni</span></a>
         <a class="cap sotto" id="vai-libreria" href="#" target="_blank" data-area="impostazioni" title="Avanzamento dello scarico degli atti (porta 9904)"><span class="num">📚</span><span>Libreria atti (avanzamento)</span></a>
         <a class="cap sotto" href="#" data-area="impostazioni" onclick="riavviaServer();return false" title="Serve dopo una modifica al codice"><span class="num">⟳</span><span>Riavvia server</span></a>
         <script>/* v2.49.0: un indirizzo solo, il 9903 passa la richiesta allo strumento giusto */
-          [['vai-fatture','/fatture/'],['vai-libreria','/libreria/'],['vai-radar','/radar/'],['vai-excel','/excel/']].forEach(([i,p]) => document.getElementById(i).href = p);</script>
+          [['vai-fatture','/fatture/'],['vai-libreria','/libreria/'],['vai-radar','/radar/']].forEach(([i,p]) => document.getElementById(i).href = p);</script>
       </div>
       <div id="menu-capitoli" hidden></div>
     </nav>
@@ -120,6 +120,7 @@ body[data-area="sapere"] #menu a.cap.sotto[data-area="sapere"],body[data-area="i
         <button class="bt" id="succ">Successivo →</button>
       </div>
     </div>
+    <div class="schede-pagina" id="schede-pagina" hidden></div>
     <div class="contenuto" id="contenuto"></div>
   </main>
 </div>

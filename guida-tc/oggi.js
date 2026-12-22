@@ -38,6 +38,7 @@ const Oggi = {
     const tappe = aperti.filter(o => o.v.ora && Agenda.luogoDi(o.v)).map(o => Agenda.luogoDi(o.v)).map(l => l.lat ? l.lat + ',' + l.lng : l.indirizzo);
     const giro = tappe.length ? 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent('Via Santa Lucia 93, Napoli') + '&destination=' + encodeURIComponent(tappe[tappe.length - 1])
       + (tappe.length > 1 ? '&waypoints=' + encodeURIComponent(tappe.slice(0, -1).join('|')) : '') + '&travelmode=driving' : '';
+    setTimeout(() => this.comuni(), 0);           // v2.53.0: arriva dopo, così la pagina non aspetta
     return `<div class="og-testa"><h1>Oggi · ${U.esc(Agenda.breve ? Agenda.breve(d) : oggi)}</h1>
         ${giro ? `<a class="b giallo" href="${giro}" target="_blank" rel="noopener" title="Gli incontri di oggi con un indirizzo, in ordine di orario">🗺 Percorso di oggi (${tappe.length})</a>` : ''}
         <button class="b primario og-piu" onclick="Attivita.apri()">＋ Attività</button></div>
@@ -49,7 +50,7 @@ const Oggi = {
           ${richiami.slice(0, 8).map(x => `<div class="og-riga"><b>${U.esc(x.a.ora || '')}</b><span>${U.esc(x.c.nome)}<br><small class="cl-origine">${U.esc(x.a.testo)}${x.a.riporti ? ' · ↪' + x.a.riporti : ''}</small></span>
             <span class="og-az"><button class="b piccolo" onclick="DaChiamare.nr('${x.c.id}','${x.a.id}')" title="Non risponde: richiamo automatico">NR</button><button class="b piccolo" onclick="DaChiamare.nota('${x.c.id}','${x.a.id}')">＋ Esito</button></span></div>`).join('') || '<p class="cl-origine">Nessun richiamo per oggi.</p>'}
           <div class="og-sotto">Comuni da sentire</div>
-          <a href="#" onclick="vaiA('comunimese');return false">🗂 Apri «Comuni del mese» →</a>
+          <div id="og-comuni"><p class="cl-origine">Carico…</p></div>
           <div class="og-sotto">Messaggi</div>
           <div class="og-riga"><span>${daInviare ? '<b>' + daInviare + '</b> promemoria da inviare' : 'Nessun promemoria da inviare ora'}${bz && bz.bozze && bz.bozze.length ? ' · <b>' + bz.bozze.length + '</b> bozze da approvare' : ''}</span>
             <span class="og-az"><button class="b piccolo" onclick="vaiA('messaggi')">Apri</button></span></div>
@@ -67,7 +68,42 @@ const Oggi = {
           ${g === pb.giorno ? `<div class="og-check"><span>⬜ Report settimanale a Realized entro le ${U.esc(pb.entro)}</span>
             <button class="b piccolo" onclick="vaiA('dashboard')">Prepara</button></div>` : ''}
         </section>
+        <section class="scheda og-col" id="og-scadenze"><h3 style="margin:0">Contratti in scadenza</h3><p class="cl-origine">Carico…</p></section>
       </div>`;
+  },
+
+  /* v2.53.0 — Comuni del mese con un'azione per oggi (o arretrata) e contratti luce/gas che stanno per scadere */
+  async comuni(){
+    const gg = s => (s || '').slice(0, 10).split('-').reverse().join('/');
+    let d = null;
+    try {
+      const sp = typeof FiltroRegioni !== 'undefined' && FiltroRegioni.spente().length;   // nessuna provincia spenta = tutta Italia
+      d = await API.get('/oggi-comuni' + (sp ? '?prov=' + encodeURIComponent(FiltroRegioni.attive().join(',')) : ''));
+    } catch(e){}
+    const a = document.getElementById('og-comuni'), s = document.getElementById('og-scadenze');
+    if(!a || !s) return;                          // nel frattempo hai cambiato pagina
+    const vai = `<a href="#comunimese" onclick="vaiA('comunimese');return false">🧭 Apri il Percorso →</a>`;
+    if(!d || d.errore){
+      a.innerHTML = '<p class="cl-origine">Dati dei Comuni non disponibili adesso.</p>' + vai;
+      s.innerHTML = '<h3 style="margin:0">Contratti in scadenza</h3><p class="cl-origine">Dati non disponibili adesso: ricarica la pagina tra poco.</p>'; return;
+    }
+    const diario = ipa => `<a class="b piccolo" href="/diario-comune/${encodeURIComponent(ipa)}" target="_blank" rel="noopener" title="Diario del Comune">📒</a>`;
+    a.innerHTML = (d.azioni.length ? d.azioni.map(x => `<div class="og-riga"><b>${U.esc(gg(x.scadenza).slice(0, 5))}</b>
+        <span>${U.esc(x.comune)}<br><small class="cl-origine">${U.esc(x.testo)}${x.soggetto && x.soggetto.telefono ? ' · <a href="tel:' + U.esc(x.soggetto.telefono) + '">☎ ' + U.esc(x.soggetto.telefono) + '</a>' : ''}</small></span>
+        <span class="og-az">${diario(x.ipa)}</span></div>`).join('') : '<p class="cl-origine">Nessuna azione dei Comuni del mese per oggi.</p>')
+      + (d.azioniTotale > d.azioni.length ? `<p class="cl-origine">… e altre ${d.azioniTotale - d.azioni.length}.</p>` : '') + vai;
+    const SOL = {alta:'data solida', media:'data da verificare', bassa:'data stimata'};
+    s.innerHTML = `<div class="og-scad-t"><h3 style="margin:0">Contratti in scadenza nei prossimi ${d.giorni} giorni (${d.scadenzeTotale})</h3>
+        <a href="/priorita-comuni" target="_blank" rel="noopener">Tutti, anche i già scaduti →</a></div>`
+      + (d.avvisi || []).map(x => `<p class="cl-avv">${U.esc(x)}</p>`).join('')
+      + (d.scadenze.length ? `<div class="og-scad">${d.scadenze.map(x => `<div class="og-riga">
+          <b>${x.giorni === 0 ? 'oggi' : x.giorni === 1 ? 'domani' : x.giorni + ' gg'}</b>
+          <span>${U.esc(x.comune)} (${U.esc(x.prov)}) · ${x.commodity === 'gas' ? '🔥 gas' : '⚡ luce'} · ${U.esc(gg(x.fine))}
+            <small class="og-sol ${U.esc(x.solidita)}" title="${U.esc(x.comeFine || '')}">${SOL[x.solidita] || U.esc(x.solidita)}</small>
+            <br><small class="cl-origine">${U.esc(x.fornitore)} · ${x.chiama ? U.esc(x.chiama.ruolo + (x.chiama.nome ? ' ' + x.chiama.nome : '')) + ' <a href="tel:' + U.esc(x.chiama.tel) + '">☎ ' + U.esc(x.chiama.tel.replace('+39', '')) + '</a>' + (x.chiama.daVerificare ? ' (numero da verificare)' : '') : 'telefono: dato mancante'}
+            ${x.ultima ? '<br>Ultima attività ' + U.esc(gg(x.ultima.data)) + ': ' + U.esc(x.ultima.testo.slice(0, 90)) : ''}</small></span>
+          <span class="og-az">${diario(x.ipa)}</span></div>`).join('')}</div>`
+        : `<p class="cl-origine">${d.dati ? 'Nessun contratto con data nota in scadenza nelle province accese.' : 'L’elenco delle scadenze non è ancora stato calcolato sul server.'}</p>`);
   }
 };
 
@@ -77,14 +113,19 @@ const Oggi = {
   .og-testa{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
   .og-testa h1{flex:1;margin:0;text-transform:capitalize}
   .og-piu{font-size:17px;padding:12px 22px}
-  .og-col3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:14px}
-  @media(max-width:1000px){.og-col3{grid-template-columns:1fr}}
+  .og-col3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto 1fr;gap:14px;margin-top:14px}
+  .og-col3 > .og-col{margin:0}.og-col3 > .og-col:first-child{grid-row:1 / 3}#og-scadenze{grid-column:2 / 4}
+  @media(max-width:1000px){.og-col3{grid-template-columns:minmax(0,1fr);grid-template-rows:none}.og-col3 > .og-col:first-child{grid-row:auto}#og-scadenze{grid-column:auto}}
   .og-col h3{margin:0 0 6px}
   .og-sotto{font-size:12px;font-weight:700;color:var(--tenue);text-transform:uppercase;letter-spacing:.5px;margin:12px 0 4px}
   .og-riga{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--bordo)}
   .og-riga > span:not(.og-az){flex:1;min-width:0}
   .og-riga.passato{opacity:.6}
   .og-az{display:flex;gap:4px;flex:none}
+  .og-scad-t{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline}
+  .og-scad{margin-top:6px}
+  .og-scad .og-riga > b{min-width:52px}
+  .og-sol{border-radius:6px;padding:1px 6px;background:#fff3cd;color:#5c4400;white-space:nowrap}.og-sol.alta{background:#dcfce7;color:#14532d}
   .og-check{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 10px;border:1px solid var(--bordo);border-radius:10px;margin:6px 0}
   .og-check.ok{background:color-mix(in srgb, #16a34a 9%, transparent);border-color:#16a34a55}`;
   document.head.appendChild(st);

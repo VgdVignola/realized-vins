@@ -261,6 +261,7 @@ const MappaComuni = {
       ${c.mancanti ? `<br><span class="cl-avv">❓ ${c.mancanti} dati mancanti</span>` : ''}
       <div class="azioni" style="margin-top:6px"><a class="b piccolo primario" href="${nav}" target="_blank">🧭 Naviga</a>
         <button class="b piccolo" onclick="MappaComuni.aggiungiGiro('${c.id}')">+ Giro</button><a class="b piccolo" target="_blank" href="/scheda/${c.ipa}" data-aiuto="Apre la scheda del Comune: sempre aggiornata, da leggere o stampare su A4 a colori">🗂 Scheda</a><button class="b piccolo" onclick="MappaComuni.viciniAuto('${c.ipa}')">🧭 10 vicini in auto</button><button class="b piccolo" onclick="MappaComuni.inviaPercorsoScheda('${c.ipa}')">📲 Percorso + scheda PDF</button><a class="b piccolo fantasma" target="_blank" href="/api/realized/scheda-pdf?ipa=${c.ipa}">📄 PDF</a>
+        <a class="b piccolo" target="_blank" href="/diario-comune/${c.ipa}">📒 Diario</a>
         <button class="b piccolo fantasma" onclick="vaiA('rubricacomuni');setTimeout(()=>RubricaComuni.apri('${c.ipa}'),1500)">Fascicolo</button></div></div>`;
   },
   async assegna(id, nome){
