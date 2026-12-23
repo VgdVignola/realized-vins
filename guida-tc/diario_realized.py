@@ -242,12 +242,23 @@ def conferma(idn, azioni=None, eventi=None, dati=None, tutto=False):
 
 def _pipeline(r):
     """la nota confermata entra nel diario del Comune (cronostoria della scheda)"""
-    p = os.path.join(DATI, 'realized-pipeline.json'); P = _j(p, {}); mod = False
+    p = os.path.join(DATI, 'realized-pipeline.json')
+    with LUCCHETTO_PRATICHE: _pipeline_scrivi(p, r)
+
+LUCCHETTO_PRATICHE = globals().get('LUCCHETTO_PRATICHE') or threading.RLock()      # il 9903 ci mette il suo (server._PRATICHE)
+def _pipeline_scrivi(p, r):
+    try: P = json.load(open(p, encoding='utf-8'))
+    except FileNotFoundError: P = {}
+    except ValueError: raise RuntimeError('l’archivio delle pratiche è rovinato: la nota è salva nel Diario, ma recupera il file dal backup')
+    mod = False
     for i in r.get('comuni', []):
         idc = 'pr-ipa-' + i; ent = P.setdefault(idc, {'fase': 'da_contattare', 'persone': [], 'note': '', 'prossima': '', 'attivita': []})
         if any(a.get('idNota') == r['id'] for a in ent.get('attivita', [])): continue
         ent.setdefault('attivita', []).append({'data': r['data'], 'ora': r['ora'], 'tipo': TIPI.get(r['tipo'], r['tipo']), 'esito': r['riassunto'][:160], 'chi': 'Vincenzo', 'fatto': True, 'idNota': r['id']}); mod = True
-    if mod: json.dump(P, open(p, 'w'), ensure_ascii=False, indent=1)
+    if mod:                                  # v2.62.0: file temporaneo e scambio, mai un archivio a metà
+        tmp = p + '.diario.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f: json.dump(P, f, ensure_ascii=False, indent=1); f.flush(); os.fsync(f.fileno())
+        os.replace(tmp, p)
 
 def scarta(idn):
     L, r = trova(idn)
