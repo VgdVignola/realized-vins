@@ -19,5 +19,5 @@ jobs:
         run: cd guida-tc && for f in *.sh server-windows/*.sh; do bash -n "$f" || exit 1; done
       - name: Prove
         run: |
-          pip install --quiet --break-system-packages openpyxl pillow
+          pip install --quiet --break-system-packages openpyxl pillow python-docx
           python3 -m unittest discover -s guida-tc/prove -p 'prova_*.py'

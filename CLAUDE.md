@@ -32,4 +32,4 @@ Regole per Claude che lavora su questo repository **dal cloud** (claude.ai/code)
 - `python -m py_compile` su ogni .py toccato.
 - Nessuna chiave: `grep -rE "sk-|AIza|ghp_|nvapi-|BEGIN" .` non deve trovare niente di nuovo.
 - Descrizione della PR: cosa cambia, come provarlo sul server (indirizzo della pagina, comando), rischi.
-- Prove automatiche: `python3 -m unittest discover -s guida-tc/prove -p 'prova_*.py'` (dati inventati, bot spento; servono openpyxl e pillow). Girano anche su GitHub a ogni PR (`.github/workflows/prove.yml`): si unisce solo se sono verdi.
+- Prove automatiche: `python3 -m unittest discover -s guida-tc/prove -p 'prova_*.py'` (dati inventati, bot spento; servono openpyxl, pillow e python-docx). Girano anche su GitHub a ogni PR (`.github/workflows/prove.yml`): si unisce solo se sono verdi.
