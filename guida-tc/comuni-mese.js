@@ -19,10 +19,11 @@ const ComuniMese = {
         ${p ? `<div class="cm-az${x.scaduta ? ' cm-scad' : ''}">${{telefonata:'📞',appuntamento:'🤝',call_to_action:'📣',recall:'🔁',indagine:'🔎'}[p.tipo] || '📌'} ${E(p.testo)}<br><small>entro ${p.scadenza.slice(8)}/${p.scadenza.slice(5,7)}${p.ora ? ' ore ' + p.ora : ''}${p.tentativi ? ' · tentativi ' + p.tentativi : ''}</small>
           <div class="cm-bt"><button onclick="ComuniMese.azione('${x.ipa}','${p.id}','fatta')">✔️</button><button onclick="ComuniMese.azione('${x.ipa}','${p.id}','non risponde')" title="non risponde: +2 giorni">📵</button><button onclick="ComuniMese.azione('${x.ipa}','${p.id}','rinviata',1)" title="domani">+1g</button></div></div>` : ''}
         ${(x.attivita || []).map(a => `<div class="cm-att"><small>${E((a.data || '').split('-').reverse().slice(0, 2).join('/'))} ${E(a.testo.slice(0, 140))}</small></div>`).join('')}
-        <div class="cm-bt"><a href="/diario-comune/${encodeURIComponent(x.ipa)}" target="_blank" rel="noopener" title="Tutto quello che è successo con questo Comune">📒 Diario</a></div>
+        <div class="cm-bt"><a href="/diario-comune/${encodeURIComponent(x.ipa)}" target="_blank" rel="noopener" title="Tutto quello che è successo con questo Comune">📒 Diario</a> <a href="/dossier/${encodeURIComponent(x.ipa)}" target="_blank" rel="noopener" title="Tutto per l’incontro">🗂 Dossier</a></div>
         <div class="cm-bt"><button class="cm-av" onclick="ComuniMese.avanza('${x.ipa}',${x.fase})">Chiudi fase ${x.fase} ➜</button><button onclick="ComuniMese.soggetto('${x.ipa}')">👤</button><button onclick="ComuniMese.stop('${x.ipa}')">⛔</button></div>
       </div>`;
     };
+    setTimeout(() => this.numeri(), 0);
     const chiusi = d.comuni.filter(x => x.stato !== 'attivo');
     return `<style>
       .cm-cont{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.cm-cont span{background:#eef2ff;border-radius:8px;padding:4px 10px;font-size:13px}
@@ -37,12 +38,25 @@ const ComuniMese = {
     <p>Mese <select onchange="ComuniMese.mese=this.value;vaiA('comunimese')">${(d.mesi.includes(d.mese) ? d.mesi : d.mesi.concat([d.mese])).map(m => `<option${m === d.mese ? ' selected' : ''}>${m}</option>`).join('')}</select>
       · 4 fasi: Indagine → Contatto (telefonata, soggetto, appuntamento) → Incontro (consulenza) → Contratto e avvio, oppure stop con motivo.</p>
     <div class="cm-cont"><span>Assegnati <b>${c.assegnati}</b></span><span>🔎 ${c.indagine}</span><span>📞 ${c.contatto}</span><span>🤝 ${c.incontro}</span><span>📝 ${c.chiusura}</span><span>✅ Contratti <b>${c.contratti}</b></span><span>⛔ Stop ${c.stop}</span>${c.fermi ? `<span style="background:#fff3cd">⚠️ Fermi ${c.fermi}</span>` : ''}</div>
+    <div id="cm-numeri"></div>
     <details${c.assegnati ? '' : ' open'}><summary><b>＋ Assegna Comuni a questo mese</b></summary>
       <textarea class="cm-in" id="cm-nomi" placeholder="Incolla i nomi dei Comuni (uno per riga o separati da virgola), anche dalla colonna di un Excel"></textarea>
       <button onclick="ComuniMese.assegna()">Assegna</button> <button onclick="ComuniMese.riporta()">↩ Riporta i Comuni aperti del mese precedente</button>
       <small> Da Telegram: /assegna Villaricca, Marano · /mese</small></details>
     <div class="cm-col" style="margin-top:12px">${[1,2,3,4].map(f => `<div><h4>${f} · ${E(d.fasi[f])} (${col(f).length})</h4>${col(f).map(card).join('') || '<small>—</small>'}</div>`).join('')}</div>
     ${chiusi.length ? `<h3 style="margin-top:16px">Chiusi</h3><table class="tab"><tr><th>Comune</th><th>Esito</th><th>Dettaglio</th></tr>${chiusi.map(x => `<tr><td>${E(x.nome)}</td><td>${x.stato === 'contratto' ? '✅ contratto' : x.stato === 'stop' ? '⛔ stop' : '↪ ' + E(x.stato)}</td><td>${x.stato === 'stop' ? E(x.stop.motivo) + (x.stop.nota ? ' — ' + E(x.stop.nota) : '') + ' · rientro ' + E(x.stop.rientro) : E(x.esito)}</td></tr>`).join('')}</table>` : ''}`;
+  },
+  /* v2.61.0: quanti Comuni arrivano a ogni passo e dove si fermano */
+  async numeri(){
+    let n; try { n = await (await fetch('/api/numeri-mese')).json(); } catch(e){ return; }
+    const el = document.getElementById('cm-numeri'), E = this.esc; if(!el || !n.mesi) return;
+    const MM = ['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'], q = n.mesi[0], P = n.passi;
+    let perso = ''; if(q.chiamati >= 10){ let min = 2; for(let i = 1; i < P.length; i++){ const a = q[P[i-1][0]], b = q[P[i][0]]; if(a >= 5 && b / a < min){ min = b / a; perso = `Il passaggio più debole è da «${P[i-1][1].toLowerCase()}» a «${P[i][1].toLowerCase()}»: ${b} su ${a}.`; } } }
+    else perso = `Comuni chiamati questo mese: ${q.chiamati}. È presto per dire dove si perdono: ne servono almeno 10.`;
+    const st = Object.entries(q.stop).sort((a, b) => b[1] - a[1]).map(([t, k]) => `${E(t)} (${k})`).join(', ');
+    el.innerHTML = `<h3 style="margin:14px 0 4px">Numeri del mese</h3><div style="overflow-x:auto"><table class="tab"><tr><th>Mese</th>${P.map(p => `<th>${E(p[1])}</th>`).join('')}</tr>
+      ${n.mesi.map((m, i) => `<tr><td>${i ? '' : '<b>'}${MM[+m.mese.slice(5) - 1]} ${m.mese.slice(0, 4)}${i ? '' : '</b>'}</td>${P.map(p => `<td>${i ? m[p[0]] : '<b>' + m[p[0]] + '</b>'}</td>`).join('')}</tr>`).join('')}</table></div>
+      <p>${perso}${st ? ' Stop di questo mese: ' + st + '.' : ''}<br><small>Si contano i Comuni, non le telefonate. Valgono solo le cose registrate: dalla scheda, da «＋ Attività» o dal Diario.</small></p>`;
   },
   ricarica(){ vaiA('comunimese'); },
   async assegna(){ const t = document.getElementById('cm-nomi').value; if(!t.trim()) return; const r = await this.post('assegna', {nomi: t}); if(r.nonTrovati && r.nonTrovati.length) alert('Non trovati: ' + r.nonTrovati.join(', ')); this.ricarica(); },
