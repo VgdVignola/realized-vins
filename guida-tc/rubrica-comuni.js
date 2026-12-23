@@ -87,7 +87,7 @@ const RubricaComuni = {
     c._pr = await API.get('/realized/pratica?ipa=' + encodeURIComponent(ipa));
     this._colleghi = ((await API.get('/realized/dati?f=colleghi')) || {}).elenco || [];
     const man = await API.get('/realized/dati?f=manuali'); c._man = (man || {})[ipa] || {};
-    modale(`<div id="rc-fasc" style="max-width:1100px">${this.fascicolo(c)}</div>`);
+    modale(`<div id="rc-fasc" style="max-width:1100px">${this.fascicolo(c)}</div>`); this.storia();
   },
   persona(etichetta, o){
     if(!o) return `<tr><td>${etichetta}</td><td colspan="3" class="cl-origine">non indicato nelle fonti</td></tr>`;
@@ -110,6 +110,7 @@ const RubricaComuni = {
         <label style="flex:1">Prossima azione <input id="rc-pross" value="${this.esc(s.prossima)}" style="width:100%"></label><button class="b primario" onclick="RubricaComuni.salvaStato()">Salva</button></div>
       ${c.note.length ? `<div class="box giallo">${c.note.filter(n => !(S.centralino && S.centralino.length && n.startsWith('ℹ Centralino'))).map(n => `<div>${this.esc(n).replace(/\*\*(.*?)\*\*/g, '<b>$1</b>')}</div>`).join('')}</div>` : ''}
 
+      <h3>🕰 Storia: attività, note e variazioni</h3><div id="rc-storia"></div>
       <h3>Chi decide</h3><table style="width:100%;font-size:13px">
         ${k.commissari.length ? k.commissari.map(o => this.persona('⚖ ' + o.carica, o)).join('') : this.persona(this.ICONE.sindaco, k.sindaco)}
         ${k.commissari.length ? '' : this.persona(this.ICONE.vicesindaco, k.vicesindaco)}
@@ -137,7 +138,7 @@ const RubricaComuni = {
 ${this.energia(c)}
 ${this.manuali(c)}
 ${this.pratica(c)}
-      <h3>Diario e cose da fare</h3>
+      <h3>Cose da fare (anche in calendario)</h3>
       <div class="azioni"><input id="rc-d" type="date" value="${new Date().toISOString().slice(0, 10)}"><input id="rc-o" type="time" value="10:00">
         <select id="rc-t">${this.TIPI.map(t => `<option>${t}</option>`).join('')}</select><input id="rc-chi" placeholder="Con chi (es. Resp. tecnico)">
         <input id="rc-es" placeholder="Esito o cosa fare" style="flex:1"><label><input type="checkbox" id="rc-fatto" checked> già fatta</label>
@@ -192,7 +193,9 @@ ${this.pratica(c)}
       if(p.errore) return avviso(p.errore, 'err'); this.c._pr = p; this.ridisegna(); avviso(p.utenze.length + ' utenze importate', 'ok'); };
     r.readAsDataURL(f);
   },
-  ridisegna(){ const el = document.getElementById('rc-fasc'); if(el) el.innerHTML = this.fascicolo(this.c); },
+  /* v2.55.0: attività, note e variazioni in un elenco solo (storia-comune.js), subito sotto l'intestazione del fascicolo */
+  storia(){ const el = document.getElementById('rc-storia'); if(el) StoriaComune.monta(el, this.c.ipa); },
+  ridisegna(){ const el = document.getElementById('rc-fasc'); if(!el) return; const t = el.querySelector('.stc textarea'), bozza = t ? t.value : ''; el.innerHTML = this.fascicolo(this.c); this.storia(); if(bozza) el.querySelector('.stc textarea').value = bozza; },
   async salvaStato(){
     const id = this.c.id, s = Object.assign({persone:[], note:''}, Realized.stato(id)), prima = s.fase;
     s.fase = document.getElementById('rc-fase').value; s.prossima = document.getElementById('rc-pross').value.trim(); s.assegnato = (document.getElementById('rc-ass') || {}).value || '';

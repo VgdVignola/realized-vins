@@ -455,6 +455,9 @@ def html(ipa, stampa=False):
     carte.append(f'<div class="carta"><small>Stato finanziario</small><b class="g" style="font-size:16px;color:{fc_}">{fs_}</b><small>{e(fd_)}</small></div>')
     carte += QCARTE_
     corpo = ['<div class="carte">' + ''.join(carte) + '</div>']
+    if not stampa:       # v2.55.0: attività, note e variazioni. MAI in stampa o nel PDF, che si mandano fuori
+        corpo.insert(0, sez('🕰 Storia: attività, note e variazioni', f'<div id="storia-corpo" data-ipa="{e(ipa)}">Carico la storia…</div><script src="/storia-comune.js?v=2550"></script>'
+                               '<script>(function(){const x=document.getElementById("storia-corpo");StoriaComune.monta(x,x.dataset.ipa)})()</script>', None, 'storia'))
     # ---- avvisi
     avvisi = ''.join(f'<div class="avviso">{e(n.replace("**", ""))}</div>' for n in c.get('note', []) if n.startswith(('⚠', '💡')))
     if any(u['nome'].startswith('ORGANISMO STRAORDINARIO DI LIQUIDAZIONE') for u in c['uffici']):
@@ -658,7 +661,7 @@ def html(ipa, stampa=False):
     barra = ''
     if not stampa:
         _ids = ''.join(t) + ''.join(corpo)   # v2.23.0: nell'indice solo le sezioni presenti (prima #opere, #opencup e #spesenatura portavano a vuoto)
-        idx = ' '.join(f'<a href="#{i}">{n}</a>' for i, n in (('energia', 'Energia'), ('contrattoattuale', 'Scadenze'), ('aggregatore', 'Aggregatore'), ('perabitante', '€/abitante'), ('rischi', 'Rischi'), ('referente', 'RUP'), ('consipwhy', 'Consip?'), ('pun', 'PUN'), ('podpdr', 'POD/PDR'), ('ganci', 'Ganci'), ('contatti', 'Contatti'), ('cronostoria', 'Cronostoria'), ('opere', 'Opere'), ('spesenatura', 'Spesa per natura'), ('vertice', 'Chi decide'), ('referenti', 'Referenti'), ('contratti', 'Contratti'), ('pagamenti', 'Pagamenti'), ('opencup', 'OpenCUP'), ('lavoro', 'Lavoro'), ('fonti', 'Fonti')) if f'id="{i}"' in _ids)
+        idx = ' '.join(f'<a href="#{i}">{n}</a>' for i, n in (('storia', '🕰 Storia'), ('energia', 'Energia'), ('contrattoattuale', 'Scadenze'), ('aggregatore', 'Aggregatore'), ('perabitante', '€/abitante'), ('rischi', 'Rischi'), ('referente', 'RUP'), ('consipwhy', 'Consip?'), ('pun', 'PUN'), ('podpdr', 'POD/PDR'), ('ganci', 'Ganci'), ('contatti', 'Contatti'), ('cronostoria', 'Cronostoria'), ('opere', 'Opere'), ('spesenatura', 'Spesa per natura'), ('vertice', 'Chi decide'), ('referenti', 'Referenti'), ('contratti', 'Contratti'), ('pagamenti', 'Pagamenti'), ('opencup', 'OpenCUP'), ('lavoro', 'Lavoro'), ('fonti', 'Fonti')) if f'id="{i}"' in _ids)
         f_ = M_tel(c, G, cen, bc, d)
         invio = ('<div id="velo" style="display:none;position:fixed;inset:0;background:rgba(17,24,39,.55);z-index:20;align-items:center;justify-content:center" class="noprint"><div style="background:#fff;border-radius:12px;max-width:560px;width:92%;padding:16px 18px;box-shadow:0 10px 40px rgba(0,0,0,.35)">'
                  '<h3 style="margin:0 0 6px">📲 Invia percorso + scheda PDF su WhatsApp</h3><p class="nota" style="margin:0 0 6px">Da: WhatsApp collegato a VinS · allegato: scheda A4 a colori. Parte solo quando premi «Invia».</p>'

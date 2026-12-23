@@ -65,7 +65,7 @@ const Realized = {
   async salvaScheda(id){
     const persone = [...document.querySelectorAll('#rz-pers .rz-p')].map(r => Object.fromEntries([...r.querySelectorAll('[data-k]')].map(x => [x.dataset.k, x.value.trim()]))).filter(p => p.nome || p.tel || p.mail);
     const prima = this.stato(id).fase, fase = document.getElementById('rz-f').value;
-    this.P[id] = {fase, prossima:document.getElementById('rz-pa').value.trim(), note:document.getElementById('rz-no').value, persone,
+    this.P[id] = {...this.stato(id), fase, prossima:document.getElementById('rz-pa').value.trim(), note:document.getElementById('rz-no').value, persone,
       storia:[...(this.stato(id).storia || []), ...(prima !== fase ? [{data:new Date().toISOString().slice(0, 10), da:prima, a:fase}] : [])]};
     await this.salva('pipeline', this.P); chiudiModale(); avviso('Comune aggiornato', 'ok'); this.disegnaPipe();
   },
