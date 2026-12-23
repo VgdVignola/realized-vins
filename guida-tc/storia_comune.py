@@ -41,11 +41,11 @@ def _riga(**campi):
     return dict({'id': uuid.uuid4().hex[:12], 'scritta': ora.isoformat(timespec='seconds'), 'data': ora.date().isoformat(), 'ora': ora.strftime('%H:%M')}, **campi)
 
 
-def aggiungi(ipa, tipo, testo, data='', chi='', origine='scheda'):
+def aggiungi(ipa, tipo, testo, data='', chi='', origine='scheda', esito=''):
     testo = str(testo or '').strip()[:4000]
     if tipo not in TIPI: raise ValueError('tipo non ammesso')
     if not testo: raise ValueError('scrivi il testo')
-    r = _riga(tipo=tipo, testo=testo, chi=str(chi or '').strip()[:120], origine=origine)
+    r = _riga(tipo=tipo, testo=testo, chi=str(chi or '').strip()[:120], origine=origine, **({'esito': esito} if esito else {}))
     if data and data != r['data']:
         datetime.date.fromisoformat(data); r['data'], r['ora'] = data, ''
     _scrivi(ipa, [r]); return r
@@ -108,13 +108,13 @@ def unisci_pratica(prima, dopo):
     return out
 
 
-def registra_pratica(prima, dopo):
+def registra_pratica(prima, dopo, salta=()):
     """scrive nella storia di ogni Comune i cambi tra i due archivi; un errore qui non deve bloccare il salvataggio"""
     n = 0
     for cid, v in dopo.items():
         p = (prima or {}).get(cid)
         if p == v or not str(cid).startswith('pr-ipa-') or not isinstance(v, dict): continue
-        L = [_riga(tipo='variazione', testo=t, campo=k, da=a, a=b, origine='pratica') for k, t, a, b in variazioni(p, v)]
+        L = [_riga(tipo='variazione', testo=t, campo=k, da=a, a=b, origine='pratica') for k, t, a, b in variazioni(p, v) if k not in salta]
         if not L: continue
         try: _scrivi(str(cid)[7:], L); n += len(L)
         except (OSError, ValueError) as ex: print('[storia-comune]', cid, repr(ex)[:120])
@@ -145,7 +145,7 @@ def eventi(ipa, pratica=None):
         t = r.get('tipo'); canale = {'nota': 'appunto', 'variazione': 'variazione'}.get(t, 'attivita')
         testo = (r.get('chi') + ': ' if r.get('chi') else '') + r.get('testo', '')
         ev.append({'data': r.get('data', ''), 'ora': r.get('ora', ''), 'canale': canale, 'tipo': t, 'testo': (TIPI[t] + ': ' if canale == 'attivita' and t in TIPI else '') + testo,
-                   'id': r['id'] if r.get('origine') == 'scheda' else ''})
+                   'esito': r.get('esito', ''), 'id': r['id'] if r.get('origine') == 'scheda' else ''})
     for s in (pratica or {}).get('storia') or []:                       # passaggi di fase di prima della v2.55.0
         if (s.get('data'), s.get('a')) not in gia:
             ev.append({'data': s.get('data', ''), 'ora': '', 'canale': 'variazione', 'tipo': 'fase', 'testo': 'Fase: %s → %s' % tuple(str(s.get(k) or '—').replace('_', ' ') for k in ('da', 'a'))})

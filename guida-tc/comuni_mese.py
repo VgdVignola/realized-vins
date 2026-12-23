@@ -3,7 +3,8 @@ Ogni mese un elenco di Comuni; ogni Comune percorre 4 fasi:
   1 Indagine · 2 Contatto (telefonata, soggetto, appuntamento) · 3 Incontro (illustrazione consulenza) · 4 Chiusura (contratto/avvio oppure stop con motivo).
 Al passaggio di fase si crea la prossima azione (call to action / recall) con scadenza. I Comuni non chiusi passano al mese dopo.
 File: dati/comuni-mese.json"""
-import json, os, datetime, re
+import json, os, datetime, re, shutil, threading
+_LUCCHETTO = globals().get('_LUCCHETTO') or threading.RLock()      # il 9903 ricarica il modulo a ogni richiesta: il lucchetto resta lo stesso
 QUI = os.path.dirname(os.path.abspath(__file__)); FILE = os.path.join(QUI, 'dati', 'comuni-mese.json')
 FASI = {1: 'Indagine', 2: 'Contatto · telefonata, soggetto, appuntamento', 3: 'Incontro · illustrazione consulenza', 4: 'Chiusura · contratto e avvio'}
 ESITI_INDAGINE = ['interessante', 'da approfondire', 'non interessante']
@@ -19,7 +20,10 @@ def _oggi(): return datetime.date.today()
 def mese_corrente(): return _oggi().strftime('%Y-%m')
 def _carica():
     try: return json.load(open(FILE))
-    except Exception: return {'mesi': {}}
+    except FileNotFoundError: return {'mesi': {}}
+    except ValueError:                               # v2.57.0: file rovinato = copia da parte e stop, mai ripartire da vuoto
+        shutil.copy2(FILE, FILE + '.rovinato-' + _oggi().isoformat())
+        raise RuntimeError('comuni-mese.json è rovinato: non lo riscrivo, recuperalo dal backup')
 def _salva(d):
     tmp = FILE + '.tmp'; json.dump(d, open(tmp, 'w'), ensure_ascii=False, indent=1); os.replace(tmp, FILE)
 
@@ -99,6 +103,82 @@ def stop(ipa, motivo, nota='', mese=None, rientro='', _d=None):
     r['storia'].append({'data': _oggi().isoformat(), 'evento': 'stop attività', 'esito': motivo, 'nota': nota})
     _azione(r, 'recall', 'Ricontattare il Comune (stop: %s)' % motivo, (datetime.date.fromisoformat(rientro) - _oggi()).days)
     _salva(d); return {'ok': True, 'comune': r}
+
+
+ESITI_TEL = {'non_risponde': 'non risponde', 'segreteria': 'segreteria / collaboratore', 'numero_errato': 'numero errato',
+             'parlato': 'parlato, da richiamare', 'appuntamento': 'appuntamento preso', 'non_interessato': 'non interessati'}
+RICHIAMO = {'non_risponde': 2, 'segreteria': 2, 'numero_errato': 1, 'parlato': 7}          # giorni al prossimo richiamo, se non lo scegli tu
+
+
+FESTE = {(1, 1), (1, 6), (4, 25), (5, 1), (6, 2), (8, 15), (10, 4), (11, 1), (12, 8), (12, 24), (12, 25), (12, 26), (12, 31)}      # nazionali (4/10 dal 2026), più le due vigilie
+
+
+def _pasquetta(a):
+    """lunedì dell'Angelo (calcolo gregoriano di Gauss-Meeus)"""
+    g, c = a % 19, a // 100; h = (c - c // 4 - (8 * c + 13) // 25 + 19 * g + 15) % 30; i = h - (h // 28) * (1 - (h // 28) * (29 // (h + 1)) * ((21 - g) // 11))
+    l = i - (a + a // 4 + i + 2 - c + c // 4) % 7; m = 3 + (l + 40) // 44
+    return datetime.date(a, m, l + 28 - 31 * (m // 4)) + datetime.timedelta(days=1)
+
+
+def feriale(d):
+    """il primo giorno in cui un Comune risponde: niente sabati, domeniche e feste"""
+    while d.weekday() > 4 or (d.month, d.day) in FESTE or d == _pasquetta(d.year): d += datetime.timedelta(days=1)
+    return d
+
+
+def telefonata(ipa, nome, esito, nota='', soggetto=None, quando='', ora='', luogo=''):
+    """v2.57.0: la telefonata fa avanzare il Comune e crea sempre la prossima azione. Una sola scrittura.
+    1 Indagine → 2 Contatto (hai chiamato) · appuntamento → 3 Incontro · non interessati → stop con rientro. Dalla fase 3 in poi la fase non cambia."""
+    if esito not in ESITI_TEL: raise ValueError('scegli l’esito della telefonata')
+    if quando:
+        try: g = datetime.date.fromisoformat(quando)
+        except ValueError: raise ValueError('data non valida')
+        if g < _oggi(): raise ValueError('la prossima data è già passata')
+    elif esito == 'appuntamento': raise ValueError('scrivi il giorno dell’appuntamento')
+    else: g = feriale(_oggi() + datetime.timedelta(days=RICHIAMO.get(esito, 182)))
+    if ora and not re.fullmatch(r'([01]\d|2[0-3]):[0-5]\d', ora): raise ValueError('ora non valida')
+    with _LUCCHETTO:
+        d = _carica(); mese = mese_corrente(); M = d['mesi'].setdefault(mese, {'comuni': {}, 'creato': _oggi().isoformat()})
+        r = M['comuni'].get(ipa)
+        if not r:                                    # ancora aperto in un mese passato: si riporta, altrimenti entra ora
+            da = next((m for m in sorted(d['mesi'], reverse=True) if m < mese and (d['mesi'][m]['comuni'].get(ipa) or {}).get('stato') == 'attivo'), None)
+            if da:
+                v = d['mesi'][da]['comuni'][ipa]; r = json.loads(json.dumps(v)); r['riportatoDa'] = da; v['stato'] = 'riportato'
+                r['storia'].append({'data': _oggi().isoformat(), 'evento': 'riportato da ' + da})
+            else: r = _nuovo(ipa, nome, 'telefonata')
+            M['comuni'][ipa] = r
+        if soggetto: r['soggetto'].update({k: v for k, v in soggetto.items() if v})
+        prima = r['fase']; oggi = _oggi().isoformat()
+        if r['stato'] == 'stop' and esito in ('parlato', 'appuntamento', 'segreteria'):
+            r['stato'] = 'attivo'; r['faseDal'] = oggi; r['storia'].append({'data': oggi, 'evento': 'riaperto dopo lo stop'})
+        if esito == 'non_interessato' and r['stato'] != 'contratto':
+            if r['stato'] == 'stop':
+                for a in r['azioni']:
+                    if a['stato'] == 'da fare': a['stato'] = 'annullata'
+            x = stop(ipa, 'non interessati', nota or 'telefonata', mese, g.isoformat(), _d=d)
+            return {'comune': x['comune'], 'azione': x['comune']['azioni'][-1], 'fasePrima': prima}
+        def fase(n):
+            for a in r['azioni']:
+                if a['fase'] < n and a['stato'] == 'da fare': a['stato'] = 'fatta'; a['chiusa'] = oggi
+            r['storia'].append({'data': oggi, 'evento': 'fase %d chiusa · %s' % (r['fase'], FASI[r['fase']]), 'esito': 'telefonata: ' + ESITI_TEL[esito]}); r['fase'] = n; r['faseDal'] = oggi
+        chiamate = [a for a in r['azioni'] if a['stato'] == 'da fare' and a['tipo'] in ('telefonata', 'recall')]
+        a = None
+        if esito in ('non_risponde', 'segreteria', 'numero_errato'):
+            if chiamate:
+                a = chiamate[0]; a.update(scadenza=g.isoformat(), ora=ora, tentativi=a.get('tentativi', 0) + 1)
+                if esito == 'numero_errato': a['testo'] = 'Cercare il numero giusto e telefonare'
+        else:
+            for x in chiamate: x['stato'] = 'fatta'; x['chiusa'] = oggi
+        if r['stato'] == 'attivo' and r['fase'] == 1: fase(2)
+        if a: a['stato'] = 'da fare'; a.pop('chiusa', None); a['fase'] = r['fase']
+        if esito == 'appuntamento':
+            if r['stato'] == 'attivo' and r['fase'] < 3: fase(3)
+            a = _azione(r, 'appuntamento', 'Incontro in Comune: illustrazione della consulenza' + ((' con ' + r['soggetto']['nome']) if r['soggetto'].get('nome') else ''), 0, ora); a.update(scadenza=g.isoformat(), luogo=luogo)
+        elif not a:
+            testo = {'numero_errato': 'Cercare il numero giusto e telefonare', 'parlato': 'Richiamare' + (': ' + nota[:80] if nota else ' il Comune')}.get(esito, 'Richiamare il Comune: ' + ESITI_TEL[esito])
+            a = _azione(r, 'telefonata', testo, 0, ora); a['scadenza'] = g.isoformat()
+            if esito != 'parlato': a['tentativi'] = 1
+        _salva(d); return {'comune': r, 'azione': a, 'fasePrima': prima}
 
 
 def azione_stato(ipa, aid, stato, mese=None, rinvio_giorni=0, nota=''):

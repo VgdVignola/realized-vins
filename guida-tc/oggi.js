@@ -42,6 +42,7 @@ const Oggi = {
     return `<div class="og-testa"><h1>Oggi · ${U.esc(Agenda.breve ? Agenda.breve(d) : oggi)}</h1>
         ${giro ? `<a class="b giallo" href="${giro}" target="_blank" rel="noopener" title="Gli incontri di oggi con un indirizzo, in ordine di orario">🗺 Percorso di oggi (${tappe.length})</a>` : ''}
         <button class="b primario og-piu" onclick="Attivita.apri()">＋ Attività</button></div>
+      <section class="scheda og-col" style="margin-top:14px"><h3>Chi chiamo oggi</h3><div id="og-comuni"><p class="cl-origine">Carico…</p></div></section>
       <div class="og-col3">
         <section class="scheda og-col"><h3>Da fare adesso</h3>
           <div class="og-sotto">Impegni di oggi (${aperti.length})</div>
@@ -49,8 +50,6 @@ const Oggi = {
           <div class="og-sotto">Richiami di oggi e arretrati (${richiami.length})</div>
           ${richiami.slice(0, 8).map(x => `<div class="og-riga"><b>${U.esc(x.a.ora || '')}</b><span>${U.esc(x.c.nome)}<br><small class="cl-origine">${U.esc(x.a.testo)}${x.a.riporti ? ' · ↪' + x.a.riporti : ''}</small></span>
             <span class="og-az"><button class="b piccolo" onclick="DaChiamare.nr('${x.c.id}','${x.a.id}')" title="Non risponde: richiamo automatico">NR</button><button class="b piccolo" onclick="DaChiamare.nota('${x.c.id}','${x.a.id}')">＋ Esito</button></span></div>`).join('') || '<p class="cl-origine">Nessun richiamo per oggi.</p>'}
-          <div class="og-sotto">Comuni da sentire</div>
-          <div id="og-comuni"><p class="cl-origine">Carico…</p></div>
           <div class="og-sotto">Messaggi</div>
           <div class="og-riga"><span>${daInviare ? '<b>' + daInviare + '</b> promemoria da inviare' : 'Nessun promemoria da inviare ora'}${bz && bz.bozze && bz.bozze.length ? ' · <b>' + bz.bozze.length + '</b> bozze da approvare' : ''}</span>
             <span class="og-az"><button class="b piccolo" onclick="vaiA('messaggi')">Apri</button></span></div>
@@ -72,6 +71,11 @@ const Oggi = {
       </div>`;
   },
 
+  esito(ipa){
+    modale(`<h2>📞 ${U.esc((this.nomi || {})[ipa] || '')}</h2><div id="og-storia"></div><div class="azioni"><button class="b" onclick="chiudiModale();Oggi.comuni()">Chiudi</button></div>`);
+    StoriaComune.monta(document.getElementById('og-storia'), ipa, 'telefonata');
+  },
+
   /* v2.53.0 — Comuni del mese con un'azione per oggi (o arretrata) e contratti luce/gas che stanno per scadere */
   async comuni(){
     const gg = s => (s || '').slice(0, 10).split('-').reverse().join('/');
@@ -88,7 +92,14 @@ const Oggi = {
       s.innerHTML = '<h3 style="margin:0">Contratti in scadenza</h3><p class="cl-origine">Dati non disponibili adesso: ricarica la pagina tra poco.</p>'; return;
     }
     const diario = ipa => `<a class="b piccolo" href="/diario-comune/${encodeURIComponent(ipa)}" target="_blank" rel="noopener" title="Diario del Comune">📒</a>`;
-    a.innerHTML = (d.azioni.length ? d.azioni.map(x => `<div class="og-riga"><b>${U.esc(gg(x.scadenza).slice(0, 5))}</b>
+    // v2.58.0: 5 Comuni con il motivo; «Esito» apre la storia del Comune con la telefonata già scelta
+    this.nomi = Object.fromEntries((d.chiama || []).map(x => [x.ipa, x.comune]));
+    const chiama = (d.chiama || []).map(x => `<div class="og-riga"><b>${x.tipo === 'richiamo' ? '🔁' : '📞'}</b>
+        <span><a href="/scheda/${encodeURIComponent(x.ipa)}" target="_blank" rel="noopener"><b>${U.esc(x.comune)}</b></a><br><small>${U.esc(x.motivo)}</small>
+        <br><small>${x.chiama ? U.esc(x.chiama.ruolo + (x.chiama.nome ? ' ' + x.chiama.nome : '')) + ' <a href="tel:' + U.esc(x.chiama.tel) + '">☎ ' + U.esc(x.chiama.tel.replace('+39', '')) + '</a>' + (x.chiama.daVerificare ? ' (da verificare)' : '') : 'Numero da cercare: apri la scheda'}</small></span>
+        <span class="og-az"><button class="b piccolo primario" onclick="Oggi.esito('${U.esc(x.ipa)}')">Esito</button></span></div>`).join('') || '<p class="cl-origine">Nessun Comune da proporre: servono contratti con la data nota nelle province accese.</p>';
+    a.innerHTML = chiama + (d.richiami > (d.chiama || []).length ? `<p class="cl-avv">Hai ${d.richiami} richiami arrivati a scadenza: qui ci sono i ${d.chiama.length} più vecchi.</p>` : '')
+      + '<div class="og-sotto">Altre azioni sui Comuni</div>' + (d.azioni.length ? d.azioni.map(x => `<div class="og-riga"><b>${U.esc(gg(x.scadenza).slice(0, 5))}</b>
         <span>${U.esc(x.comune)}<br><small class="cl-origine">${U.esc(x.testo)}${x.soggetto && x.soggetto.telefono ? ' · <a href="tel:' + U.esc(x.soggetto.telefono) + '">☎ ' + U.esc(x.soggetto.telefono) + '</a>' : ''}</small></span>
         <span class="og-az">${diario(x.ipa)}</span></div>`).join('') : '<p class="cl-origine">Nessuna azione dei Comuni del mese per oggi.</p>')
       + (d.azioniTotale > d.azioni.length ? `<p class="cl-origine">… e altre ${d.azioniTotale - d.azioni.length}.</p>` : '') + vai;

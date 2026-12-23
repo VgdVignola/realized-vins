@@ -10068,6 +10068,11 @@ def salute():
     def v(nome, stato, dettaglio, rimedio=''):
         voci.append({'nome': nome, 'stato': stato, 'dettaglio': dettaglio, 'rimedio': rimedio})
     v('Server', 'verde', 'acceso' + (' · COPIA DI SVILUPPO (processi automatici spenti)' if os.environ.get('VINS_COPIA') else ''))
+    import battito as BT
+    b = BT.stato()
+    if not b['attivo']: v('Avviso se il server si ferma', 'rosso', 'spento: se il PC si ferma non lo sai', 'Incolla l’indirizzo qui sotto')
+    elif not b['ultimo']: v('Avviso se il server si ferma', 'giallo', 'attivo su ' + b['dove'] + ', primo segnale non ancora mandato', 'Ricontrolla fra un minuto')
+    else: v('Avviso se il server si ferma', 'rosso' if b['esito'] != 'ok' or b['ferme'] else 'verde', '%s · ultimo segnale %s: %s%s' % (b['dove'], b['ultimo'][11:16], b['esito'], (' · porte ferme ' + ', '.join(map(str, b['ferme']))) if b['ferme'] else ''), 'Controlla l’indirizzo e la rete del PC')
     v('Gemini', 'verde' if (c.get('gemini') or {}).get('chiave') else 'rosso',
       'chiave presente' if (c.get('gemini') or {}).get('chiave') else 'chiave mancante', 'Impostazioni → Chiavi')
     try:
@@ -14311,6 +14316,36 @@ def cm_calendario(r, a):
                               'durata_min': 60 if a['tipo'] == 'appuntamento' else 15, 'luogo': a.get('luogo') or ('Comune di ' + r['nome'].split(' (')[0]),
                               'descrizione': 'Fase %d · %s' % (a['fase'], ('Soggetto: %s %s %s' % (s_.get('nome', ''), s_.get('ruolo', ''), s_.get('telefono', ''))).strip() if s_ else '')})
 
+def telefonata_comune(ipa, d, solo_percorso=False):
+    """v2.57.0: registra la telefonata, fa avanzare il Comune nel Percorso e nella pratica, crea il prossimo richiamo.
+    solo_percorso: la nota e l'evento in agenda li ha già creati «＋ Attività»."""
+    import comuni_mese as CM, diario_realized as DR, storia_comune as ST
+    k = next(c for c in DR._comuni() if c['ipa'] == ipa); esito, nota = d.get('esito') or '', str(d.get('testo') or '').strip()
+    if d.get('data') and str(d['data']) > datetime.date.today().isoformat(): raise ValueError('la telefonata non può essere nel futuro')
+    r = CM.telefonata(ipa, '%s (%s)' % (k['nome'], k.get('prov', '')), esito, nota, {'nome': str(d.get('chi') or '').strip()} if esito in ('parlato', 'appuntamento') else None,
+                      d.get('quando') or '', d.get('ora') or '', str(d.get('luogo') or '')[:200])
+    a, c = r['azione'], r['comune']
+    if not solo_percorso: ST.aggiungi(ipa, 'telefonata', CM.ESITI_TEL[esito] + (' · ' + nota if nota else ''), d.get('data') or '', d.get('chi') or '', esito=esito)
+    gg = '/'.join(reversed(a['scadenza'].split('-')))
+    f_ = os.path.join(DATI, 'realized-pipeline.json')
+    with _PRATICHE:
+        try: P_ = json.load(open(f_, encoding='utf-8')) if os.path.exists(f_) else {}
+        except ValueError: raise RuntimeError('telefonata registrata, ma l’archivio delle pratiche è rovinato: recuperalo dal backup')
+        prima_ = P_.get('pr-ipa-' + ipa) or {}; v_ = dict({'persone': [], 'note': ''}, **prima_); fase_ = v_.get('fase') or 'da_contattare'
+        if esito in ('parlato', 'segreteria') and fase_ in ('da_contattare', 'scartato'): fase_ = 'contattato'
+        if esito == 'appuntamento' and fase_ in ('da_contattare', 'contattato', 'scartato'): fase_ = 'incontro'
+        if esito == 'non_interessato' and fase_ != 'attivo': fase_ = 'scartato'
+        v_.update(fase=fase_, prossima='%s%s %s' % (gg, ' ' + a['ora'] if a.get('ora') else '', a['testo'])); dopo_ = dict(P_, **{'pr-ipa-' + ipa: v_})
+        scrivi_json(f_, dopo_); ST.registra_pratica(P_, dopo_, salta=('prossima',))
+    cal = None
+    if not solo_percorso:
+        try: cal = cm_calendario(c, a)
+        except Exception as ex: cal = {'errore': repr(ex)[:120]}
+    fatto = 'fase %d · %s' % (c['fase'], CM.FASI[c['fase']].split(' · ')[0]) if c['stato'] == 'attivo' else c['stato']
+    return {'ok': True, 'comune': c['nome'], 'fase': fatto, 'prossima': a['testo'], 'quando': gg, 'calendario': (cal or {}).get('errore') or '',
+            'riassunto': '%s: %s. Prossimo passo il %s: %s' % (c['nome'], fatto, gg, a['testo'])}
+
+
 _MF = {}     # chat → stato della «schermata» di compilazione (un solo messaggio che si aggiorna)
 # v1.19.0 (27/11/2026) — schermata unica su Telegram: Comune (elenco o nome) → fornitore (tutti) → modello (tutti, con data versione) → dati → PDF
 def _mf_schermo(chat, testo, tastiera):
@@ -17013,8 +17048,16 @@ class Gestore(SimpleHTTPRequestHandler):
             if not any(c_['ipa'] == ipa_ for c_ in DR._comuni()): return self.invia({'errore': 'Comune non trovato'}, 404)
             try:
                 if d.get('annulla'): ST.annulla(ipa_, str(d['annulla'])); return self.invia({'ok': True})
+                if d.get('tipo') == 'telefonata' and d.get('esito'): return self.invia(telefonata_comune(ipa_, d))
                 return self.invia({'ok': True, 'voce': ST.aggiungi(ipa_, d.get('tipo') or 'nota', d.get('testo'), d.get('data') or '', d.get('chi') or '')})
-            except ValueError as ex: return self.invia({'errore': str(ex)[:200]}, 400)
+            except (ValueError, RuntimeError) as ex: return self.invia({'errore': str(ex)[:200]}, 400)
+        if p.path == '/api/telefonata':                       # v2.57.0: chiamata già registrata con «＋ Attività»: qui avanza solo il Comune
+            import diario_comune as DCO, diario_realized as DR
+            c_ = next((x for x in leggi_json(os.path.join(DATI, 'clienti.json'), []) if x.get('id') == d.get('clienteId')), None)
+            ipa_ = DCO.comune_del_cliente(c_, DR._comuni()) if c_ else ''
+            if not ipa_: return self.invia({'ok': True, 'comune': ''})        # non è un Comune: niente da fare
+            try: return self.invia(telefonata_comune(ipa_, d, solo_percorso=True))
+            except (ValueError, RuntimeError) as ex: return self.invia({'errore': str(ex)[:200]}, 400)
         if p.path == '/api/realized/materiale/apri':          # apre il file (bozza .eml in Mail, PDF, PNG) o mostra la cartella
             n = os.path.basename(d.get('n') or ''); f = os.path.join(MATERIALE_REALIZED, n) if n else MATERIALE_REALIZED
             if not os.path.exists(f):
@@ -17641,6 +17684,10 @@ class Gestore(SimpleHTTPRequestHandler):
         if p.path == '/api/card/salva':
             return self.invia(card_salva(d))
 
+        if p.path == '/api/battito':                          # v2.56.0: indirizzo del servizio esterno che avvisa se il server si ferma
+            import battito as BT
+            try: return self.invia(BT.imposta(d.get('indirizzo')))
+            except ValueError as ex: return self.invia({'errore': str(ex)}, 400)
         if p.path == '/api/salute/ripara':
             return self.invia(pulizia_backup())
 
@@ -24735,6 +24782,7 @@ def main():
         threading.Thread(target=_auto_invii_poller, daemon=True).start()          # v1.167.0: solo rubrica VgdV (casella)
         threading.Thread(target=_whatsapp_poller, daemon=True).start()            # v3.57.1: la v3 ha il suo ponte: messaggi letti subito (QR, NO, conferme)
     else:
+        threading.Thread(target=__import__('battito').giro, daemon=True).start()   # v2.56.0: «sono vivo» a un servizio esterno, che avvisa se il PC si ferma
         threading.Thread(target=_email_poller, daemon=True).start()
         threading.Thread(target=_sync_poller, daemon=True).start()
         threading.Thread(target=_promemoria_poller, daemon=True).start()

@@ -3,7 +3,7 @@
 - contratti luce e gas che scadono entro GIORNI giorni, con quanto è solida la data e il numero da chiamare;
 - le ultime «＋ Attività» accanto a ogni Comune del mese.
 API: /api/oggi-comuni?prov=NA,SA · /api/comuni-mese"""
-import datetime
+import datetime, math
 
 GIORNI = 120      # quanto avanti guardare
 QUANTI = 8        # righe mostrate in Oggi
@@ -23,11 +23,11 @@ def in_scadenza(righe, prov, oggi, giorni=GIORNI):
     return out
 
 
-def chi_chiamare(ipa):
+def chi_chiamare(ipa, voce=None):
     """primo contatto con un telefono (tecnico, ragioneria, segreteria, centralino), None se le fonti non lo danno"""
     try:
         import scheda_comune as SC
-        c = SC.comune(ipa)                          # solo rubrica e sito: SC.dati() aprirebbe anche opere, spese e pagamenti
+        c = voce or SC.comune(ipa)                          # solo rubrica e sito: SC.dati() aprirebbe anche opere, spese e pagamenti
         if not c: return None
         for x in SC.contatti_suggeriti({'c': c, 'S': SC._j(f'rubrica-siti/{ipa}.json', {}) or {}}, 1):
             tel = x.get('tel') or x.get('diretto')
@@ -35,6 +35,70 @@ def chi_chiamare(ipa):
     except Exception as ex:
         print('[oggi-comuni] contatto', ipa, repr(ex)[:120])
     return None
+
+
+CHIAMATE = 5; AVANTI = 180; PAUSA = 14      # quanti Comuni al giorno · contratti fino a 6 mesi · giorni di pausa dopo un contatto
+
+
+def candidati(righe, prov, oggi, fermi=()):
+    """funzione pura: Comuni con un contratto che scade entro AVANTI giorni, dal più conveniente da chiamare.
+    Punti: vicinanza della scadenza (fino a 40), data solida (fino a 20), spesa dell'anno scorso (fino a 40). fermi = codici da non proporre."""
+    spesa = {(r.get('ipa'), r.get('commodity')): r.get('spesaPrec') for r in righe}; best = {}
+    for r in in_scadenza(righe, prov, oggi, AVANTI):
+        if r['ipa'] in fermi: continue
+        s = spesa.get((r['ipa'], r['commodity'])) or 0
+        r['spesa'] = s if s > 0 else None
+        r['punti'] = round(40 * (1 - r['giorni'] / AVANTI) + {'alta': 20, 'media': 10}.get(r['solidita'], 0) + (min(40, 8 * max(0, math.log10(s) - 2)) if s > 0 else 0), 1)
+        if r['ipa'] not in best or r['punti'] > best[r['ipa']]['punti']: best[r['ipa']] = r
+    return sorted(best.values(), key=lambda r: (-r['punti'], r['comune'] or ''))
+
+
+def _it(d): return '/'.join(reversed(str(d)[:10].split('-')))
+
+
+def motivo(r):
+    """funzione pura: perché chiamarlo oggi, in una riga"""
+    g = r['giorni']; p = ['contratto %s in scadenza %s (%s%s)' % (r['commodity'], 'oggi' if g == 0 else 'domani' if g == 1 else 'fra %d giorni' % g, _it(r['fine']), '' if r['solidita'] == 'alta' else ', data da verificare' if r['solidita'] == 'media' else ', data stimata')]
+    if r.get('spesa'): p.append('spesa %s %d: %s €' % (r['commodity'], r['anno'], format(int(round(r['spesa'], -2)), ',').replace(',', '.')))
+    p.append('ultimo contatto ' + _it(r['ultimo']) if r.get('ultimo') else 'mai contattato')
+    return ' · '.join(p)
+
+
+def da_chiamare(righe, prov, oggi, A):
+    """prima i richiami promessi e arrivati a scadenza, poi i Comuni nuovi scelti sui contratti"""
+    import comuni_mese as CM, diario_realized as DR, storia_comune as ST, scheda_comune as SC
+    P = ST._j('realized-pipeline.json', {}) or {}; note = DR.carica(); d = CM._carica(); mese = CM.mese_corrente(); stato = {}
+    for m in sorted(d['mesi']):
+        if m <= mese: stato.update(d['mesi'][m].get('comuni') or {})
+    def contatto(ipa):
+        D = [e['data'] for e in (A.get(ipa) or {}).get('eventi') or []]
+        D += [r['data'] for r in ST.righe(ipa) if r.get('tipo') in ('telefonata', 'incontro')]
+        D += [a.get('data', '') for a in (P.get('pr-ipa-' + ipa) or {}).get('attivita') or [] if a.get('fatto') is not False]
+        D += [n.get('data', '') for n in note if ipa in (n.get('comuni') or [])]
+        return max([x for x in D if x and x <= oggi.isoformat()] or [''])
+    PR = {x.strip() for x in (prov or '').split(',') if x.strip()}; richiami, fermi = [], set()
+    V = {c['ipa']: c for c in (SC._j('rubrica-comuni.json', {'comuni': []}) or {}).get('comuni', [])}      # la rubrica si apre una volta sola
+    for ipa, r in stato.items():
+        fermi.add(ipa)                                  # già nel Percorso: si propone solo quando arriva il suo richiamo
+        ap = sorted([a for a in r['azioni'] if a['stato'] == 'da fare' and a['tipo'] in ('telefonata', 'recall') and a['scadenza'] <= oggi.isoformat()], key=lambda a: a['scadenza'])
+        if not ap or r['stato'] == 'contratto' or (PR and V.get(ipa) and V[ipa].get('provincia') not in PR): continue
+        a, s = ap[0], r.get('soggetto') or {}; u = contatto(ipa)
+        richiami.append({'ipa': ipa, 'comune': r['nome'], 'tipo': 'richiamo', 'scadenza': a['scadenza'], 'ora': a.get('ora', ''),
+                         'motivo': ' · '.join(x for x in ('richiamo del ' + _it(a['scadenza']) + (' alle ' + a['ora'] if a.get('ora') else ''), a['testo'], '%d tentativi senza risposta' % a['tentativi'] if a.get('tentativi', 0) > 1 else '', 'ultimo contatto ' + _it(u) if u else '') if x),
+                         'chiama': {'ruolo': s.get('ruolo') or 'Referente', 'nome': s.get('nome') or '', 'tel': s['telefono'], 'daVerificare': False} if s.get('telefono') else None})
+    richiami.sort(key=lambda r: (r['scadenza'], r['ora'] or '99'))
+    fermi |= {k[7:] for k, v in P.items() if k.startswith('pr-ipa-') and isinstance(v, dict) and v.get('fase') in ('attivo', 'scartato')}
+    out = richiami[:CHIAMATE]
+    for r in out: r['chiama'] = r['chiama'] or chi_chiamare(r['ipa'], V.get(r['ipa']))
+    limite = (oggi - datetime.timedelta(days=PAUSA)).isoformat(); senza = []
+    for r in candidati(righe, prov, oggi, fermi)[:40]:
+        if len(out) >= CHIAMATE: break
+        r['ultimo'] = contatto(r['ipa'])
+        if r['ultimo'] > limite: continue
+        r['anno'] = oggi.year - 1; tel = chi_chiamare(r['ipa'], V.get(r['ipa']))
+        x = {'ipa': r['ipa'], 'comune': '%s (%s)' % (r['comune'], r['prov']), 'tipo': 'nuovo', 'motivo': motivo(r), 'chiama': tel}
+        (out if tel else senza).append(x)               # senza un numero si propone solo se mancano gli altri
+    return (out + senza)[:CHIAMATE], len(richiami)
 
 
 def _attivita(clienti):
@@ -56,13 +120,16 @@ def oggi(prov, clienti):
     adesso = datetime.date.today(); avvisi = []
     try: azioni = [{k: a.get(k) for k in ('ipa', 'comune', 'testo', 'scadenza', 'ora', 'tipo', 'soggetto')} for a in CM.agenda(0)]
     except Exception as ex: azioni = []; avvisi.append('Comuni del mese non letti: ' + repr(ex)[:120])
-    try: tutte = in_scadenza(QC.righe_priorita(), prov, adesso)
-    except Exception as ex: tutte = []; avvisi.append('Scadenze non lette: ' + repr(ex)[:120])
+    try: righe_ = QC.righe_priorita(); tutte = in_scadenza(righe_, prov, adesso)
+    except Exception as ex: righe_, tutte = [], []; avvisi.append('Scadenze non lette: ' + repr(ex)[:120])
     try: A = _attivita(clienti)
     except Exception as ex: A = {}; avvisi.append('Attività non lette: ' + repr(ex)[:120])
+    try: chiama, richiami = da_chiamare(righe_, prov, adesso, A)
+    except Exception as ex: chiama, richiami = [], 0; avvisi.append('Elenco delle chiamate non preparato: ' + repr(ex)[:120])
+    azioni = [a for a in azioni if a['tipo'] not in ('telefonata', 'recall')]      # le telefonate stanno in «Chi chiamo oggi»
     righe = tutte[:QUANTI]
     for r in righe:
         r['chiama'] = chi_chiamare(r['ipa']); ev = A.get(r['ipa'], {}).get('eventi') or []
         r['ultima'] = {k: ev[0][k] for k in ('data', 'testo')} if ev else None
-    return {'azioni': azioni[:QUANTI], 'azioniTotale': len(azioni), 'scadenze': righe, 'scadenzeTotale': len(tutte), 'giorni': GIORNI,
+    return {'chiama': chiama, 'richiami': richiami, 'azioni': azioni[:QUANTI], 'azioniTotale': len(azioni), 'scadenze': righe, 'scadenzeTotale': len(tutte), 'giorni': GIORNI,
             'dati': bool(QC.quadro().get('comuni')), 'creato': QC.quadro().get('creato'), 'avvisi': avvisi}
