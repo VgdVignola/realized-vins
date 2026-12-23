@@ -14,7 +14,7 @@ const Tour = {
   GUIDE:{   // v2.49.2 (20/12/2026): guide riscritte per Realized PA; v2.52.0: testi allineati al menu attuale
     primi:{titolo:'Primi passi', durata:'1 minuto', pagina:'', passi:[
       {sel:'.brand', titolo:'VinS Realized', testo:'Questo è <b>VinS</b>, lo strumento di lavoro di Realized PA: i Comuni, l’energia elettrica delle loro utenze, le gare, l’agenda e i messaggi in un posto solo.'},
-      {sel:'#menu', titolo:'Sette voci', testo:'<b>Oggi</b> (la giornata e l’agenda), <b>Comuni</b> (mappa ed elenco, Percorso), <b>Energia e gare</b> (fatture, confronto offerte, radar), <b>Messaggi</b>, <b>Altri progetti</b>, <b>Sapere</b> (mansionario, normativa, Chiedi, materiale) e <b>Impostazioni</b>. Sotto ogni voce compaiono le sue pagine.'},
+      {sel:'#menu', titolo:'Sette voci', testo:'<b>Oggi</b> (la giornata e l’agenda), <b>Comuni</b> (mappa ed elenco, Percorso), <b>Energia e gare</b> (fatture, confronto offerte, radar), <b>Messaggi</b>, <b>Altri server</b> (Libreria atti, Radar gare, Excel), <b>Sapere</b> (mansionario, normativa, Chiedi, materiale) e <b>Impostazioni</b>. Sotto ogni voce compaiono le sue pagine.'},
       {sel:'#q', titolo:'Cerca uno strumento', testo:'Scrivi cosa vuoi fare («confronto offerte», «scadenze Consip», «giro dei Comuni») e VinS ti dice dove andare. Trova anche le pagine che non sono nel menu.'},
       {sel:'#versione', titolo:'La versione e le novità', testo:'Un clic sul numero apre lo <b>storico</b> con cosa è cambiato.'},
       {sel:'#wa-switch', titolo:'WhatsApp e mail', testo:'Pallino <b>verde</b>: collegato. <b>Giallo</b>: da collegare. Si aprono con un clic.'},
