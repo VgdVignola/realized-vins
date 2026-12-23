@@ -10,6 +10,7 @@ LOC = os.path.join(os.path.dirname(QUI), 'fonti-locali', 'anac')
 ANAC = os.path.join(C, 'fonti', 'anac')   # dopo lo spostamento è un collegamento alla cartella sul Mac
 def j(n, d=None):
     try: return json.load(open(os.path.join(D, n)))
+    except ValueError: return __import__('archivio_sicuro').rovinato(os.path.join(D, n), d)
     except Exception: return d
 oggi = datetime.date.today(); MESE = oggi.strftime('%Y-%m')
 def meno(m, n):

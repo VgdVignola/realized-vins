@@ -191,7 +191,7 @@ ESITI_VISITA = {'interessato': 'interessati', 'da_richiamare': 'da richiamare', 
 
 
 def visita(ipa, nome, esito, passo='', soggetto=None, quando='', ora='', incontro=False):
-    """v2.62.0: la visita fatta fa avanzare il Comune e crea sempre la prossima azione. Una sola scrittura.
+    """v2.66.0: la visita fatta fa avanzare il Comune e crea sempre la prossima azione. Una sola scrittura.
     interessati → 4 Chiusura · da richiamare → resta in 3 Incontro · non interessati → stop con rientro. incontro: il prossimo passo è un altro incontro."""
     if esito not in ESITI_VISITA: raise ValueError('scegli com’è andata la visita')
     if quando:

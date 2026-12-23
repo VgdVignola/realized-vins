@@ -4,6 +4,7 @@ import json, os, sys, datetime
 QUI = os.path.dirname(os.path.abspath(__file__)); DATI = os.path.join(QUI, 'dati'); OGGI = datetime.date.today().isoformat()
 def j(p, d):
     try: return json.load(open(p))
+    except ValueError: return __import__('archivio_sicuro').rovinato(p, d)
     except Exception: return d
 Rv = {c['ipa']: c for c in j(sys.argv[1], {'comuni': []})['comuni']}; Rn = {c['ipa']: c for c in j(os.path.join(DATI, 'rubrica-comuni.json'), {'comuni': []})['comuni']}
 Ev = j(sys.argv[2], {}).get('comuni', {}); En = j(os.path.join(DATI, 'energia-comuni.json'), {}).get('comuni', {})

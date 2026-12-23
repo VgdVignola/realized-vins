@@ -29,6 +29,7 @@ FONTE = {'albo': 'albo', 'durate': 'durate', 'pagamenti': 'pagamenti', 'gare': '
 
 def j(n, d=None):
     try: return json.load(open(os.path.join(D, n)))
+    except ValueError: return __import__('archivio_sicuro').rovinato(os.path.join(D, n), d)
     except Exception: return d
 
 

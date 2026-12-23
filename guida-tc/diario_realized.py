@@ -255,7 +255,7 @@ def _pipeline_scrivi(p, r):
         idc = 'pr-ipa-' + i; ent = P.setdefault(idc, {'fase': 'da_contattare', 'persone': [], 'note': '', 'prossima': '', 'attivita': []})
         if any(a.get('idNota') == r['id'] for a in ent.get('attivita', [])): continue
         ent.setdefault('attivita', []).append({'data': r['data'], 'ora': r['ora'], 'tipo': TIPI.get(r['tipo'], r['tipo']), 'esito': r['riassunto'][:160], 'chi': 'Vincenzo', 'fatto': True, 'idNota': r['id']}); mod = True
-    if mod:                                  # v2.62.0: file temporaneo e scambio, mai un archivio a metà
+    if mod:                                  # v2.66.0: file temporaneo e scambio, mai un archivio a metà
         tmp = p + '.diario.tmp'
         with open(tmp, 'w', encoding='utf-8') as f: json.dump(P, f, ensure_ascii=False, indent=1); f.flush(); os.fsync(f.fileno())
         os.replace(tmp, p)

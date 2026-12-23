@@ -35,6 +35,7 @@ if __name__ == '__main__':
     print(len(L), 'Comuni Urbi', flush=True)
     with ThreadPoolExecutor(6) as ex: R = list(ex.map(uno, L))
     try: S = json.load(open(LOG))
+    except ValueError: S = __import__('archivio_sicuro').rovinato(LOG, [])
     except Exception: S = []
     S.append({'quando': datetime.datetime.now().isoformat(timespec='minutes'), 'comuni': [{'nome': n, 'in_corso': a, 'nuovi_energia': b, 'note': c} for n, a, b, c in R]})
     json.dump(S, open(LOG, 'w'), ensure_ascii=False, indent=1)

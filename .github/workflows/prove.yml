@@ -1,0 +1,23 @@
+# Prove automatiche a ogni pull request: solo codice e dati inventati, nessuna chiave, bot spento.
+name: prove
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  prove:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sintassi Python
+        run: cd guida-tc && python3 -m py_compile *.py
+      - name: Sintassi JavaScript
+        run: cd guida-tc && for f in *.js; do node --check "$f" || exit 1; done
+      - name: Sintassi degli script del server
+        run: cd guida-tc && for f in *.sh server-windows/*.sh; do bash -n "$f" || exit 1; done
+      - name: Prove
+        run: |
+          pip install --quiet --break-system-packages openpyxl pillow python-docx
+          python3 -m unittest discover -s guida-tc/prove -p 'prova_*.py'

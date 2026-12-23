@@ -1,4 +1,4 @@
-"""VinS Realized · BOT DI LAVORO (v2.62.0, 23/12/2026): quello che nel bot Telegram serve a lavorare, non solo a consultare.
+"""VinS Realized · BOT DI LAVORO (v2.66.0, 23/12/2026): quello che nel bot Telegram serve a lavorare, non solo a consultare.
 1 esito di telefonata o visita in due tocchi (anche per i collaboratori, sui Comuni affidati a loro)
 2 vocale dopo la visita: il bot propone Comune, appunti e prossimo impegno; si salva solo toccando l'esito
 3 un solo messaggio al mattino, con i Comuni da chiamare e i pulsanti

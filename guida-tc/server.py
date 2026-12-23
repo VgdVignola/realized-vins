@@ -20,6 +20,8 @@ import vgdv_voce
 import report_giornaliero
 import incrocio_lead
 import mail_ra
+import archivio_sicuro
+import piattaforma as PIA
 import porta_unica as PU   # v2.49.0 — un indirizzo solo per tutti gli strumenti
 import uso as USO   # v3.0.0 — contatore d'uso (pagine, pulsanti, funzioni del server)
 try:
@@ -1227,8 +1229,32 @@ def leggi_json(percorso, default):
     try:
         with open(percorso, 'r', encoding='utf-8') as f:
             return json.load(f)
+    except ValueError:                       # v2.62.0: file rovinato, se ne tiene una copia prima che il salvataggio lo cancelli
+        return archivio_sicuro.rovinato(percorso, default)
     except Exception:
         return default
+
+def voci_protezione():
+    """v2.62.0 — righe di Impostazioni › Stato: backup, aggiornamento del codice, file rovinati"""
+    v = []; adesso = datetime.datetime.now()
+    try:
+        with open(os.path.join(DATI, 'backup-stato.json'), encoding='utf-8') as f: b = json.load(f)
+        q = datetime.datetime.fromisoformat(b['quando']); ore = (adesso - q).total_seconds() / 3600; bene = str(b.get('esito', '')).startswith('ok')
+        v.append(('Backup fuori dal PC', 'rosso' if not bene or ore > 72 else 'giallo' if ore > 30 else 'verde',
+                  'ultima copia %s · %s · %s file' % (q.strftime('%d/%m/%Y %H:%M'), b.get('esito', '?'), format(b.get('file_totali') or 0, ',').replace(',', '.')),
+                  'Guarda dati/backup.log; parte ogni giorno alle 6:30'))
+    except Exception:
+        v.append(('Backup fuori dal PC', 'rosso', 'nessuna copia registrata', 'In Ubuntu lancia attiva_backup.sh'))
+    try:
+        with open(os.path.join(BASE, '.versione-scartata'), encoding='utf-8') as f: s = f.read().strip()
+        try:
+            with open(os.path.join(BASE, '.versione-github'), encoding='utf-8') as f: su = f.read().strip()
+        except OSError: su = ''
+        if s and s != su: v.append(('Aggiornamento del codice', 'giallo', 'la versione %s non partiva: è in uso quella di prima' % s[:7], 'Si riprova ogni 6 ore; registro in dati/aggiornamenti-github.log'))
+    except OSError: pass
+    r = [os.path.basename(x) for x in archivio_sicuro.da_recuperare()]
+    if r: v.append(('File rovinati', 'giallo', '%d messi da parte: %s' % (len(r), ', '.join(r[-3:])), 'Recuperali dal backup, poi sposta le copie in _backup'))
+    return v
 
 _SCRITTURA = threading.Lock()
 
@@ -10073,6 +10099,7 @@ def salute():
     if not b['attivo']: v('Avviso se il server si ferma', 'rosso', 'spento: se il PC si ferma non lo sai', 'Incolla l’indirizzo qui sotto')
     elif not b['ultimo']: v('Avviso se il server si ferma', 'giallo', 'attivo su ' + b['dove'] + ', primo segnale non ancora mandato', 'Ricontrolla fra un minuto')
     else: v('Avviso se il server si ferma', 'rosso' if b['esito'] != 'ok' or b['ferme'] else 'verde', '%s · ultimo segnale %s: %s%s' % (b['dove'], b['ultimo'][11:16], b['esito'], (' · porte ferme ' + ', '.join(map(str, b['ferme']))) if b['ferme'] else ''), 'Controlla l’indirizzo e la rete del PC')
+    for x in voci_protezione(): v(*x)
     v('Gemini', 'verde' if (c.get('gemini') or {}).get('chiave') else 'rosso',
       'chiave presente' if (c.get('gemini') or {}).get('chiave') else 'chiave mancante', 'Impostazioni → Chiavi')
     try:
@@ -14012,7 +14039,7 @@ def realized_crea_evento(ev):
     if r.get('errore'): return {'errore': r['errore']}
     return {'ok': True, 'eventId': _id_da(r.get('dati') or {}, 'event', 'response_data')}
 
-DR_GUIDA = ('👋 Benvenuto nel bot di lavoro Realized (v2.62.0).\n'
+DR_GUIDA = ('👋 Benvenuto nel bot di lavoro Realized (v2.66.0).\n'
             'Qui parli con il tuo assistente: domande sui Comuni, note e vocali, agenda, moduli PDF.\n\n'
             '👇 I PULSANTI (se spariscono: /menu)\n'
             '☀️ Oggi → impegni, 5 Comuni da chiamare, cose da fare. Arriva anche da solo alle 7:30.\n'
@@ -14079,7 +14106,7 @@ def _ag_telegram(chat, q):
 
 def _dr_imposta_comandi():
     try:
-        BL.comandi()                                    # v2.62.0: ognuno vede solo i comandi del suo ruolo
+        BL.comandi()                                    # v2.66.0: ognuno vede solo i comandi del suo ruolo
         _tg('setMyDescription', {'description': DR_DESCRIZIONE}); _tg('setMyShortDescription', {'short_description': 'Domande sui Comuni, note vocali, agenda Realized'})
     except Exception as e:
         print('[bot-comandi]', e)
@@ -14181,7 +14208,7 @@ def _dr_extra(chat, r):
     ch = DR.possibili_chiusure(r)
     if ch: _tg('sendMessage', {'chat_id': chat, 'text': '🔎 Sembra che tu abbia fatto qualcosa che avevi in sospeso. Lo segno come fatto?', 'reply_markup': {'inline_keyboard': [[{'text': '✔️ ' + a['testo'][:48], 'callback_data': 'dr:fatta:%s:%s' % (a['nota'], a['id'])}] for a in ch]}})
 
-import bot_lavoro as BL      # v2.62.0: esiti, vocali dopo la visita, messaggio del mattino, menu a pulsanti, ingressi con approvazione
+import bot_lavoro as BL      # v2.66.0: esiti, vocali dopo la visita, messaggio del mattino, menu a pulsanti, ingressi con approvazione
 BL.S = sys.modules[__name__]
 
 def _dr_oggi(chat): return BL.oggi_tg(chat)
@@ -14367,7 +14394,7 @@ def telefonata_comune(ipa, d, solo_percorso=False):
 
 
 def visita_comune(ipa, d, solo_percorso=False):
-    """v2.62.0: lo stesso per una visita (esiti in comuni_mese.ESITI_VISITA)"""
+    """v2.66.0: lo stesso per una visita (esiti in comuni_mese.ESITI_VISITA)"""
     return _contatto_comune(ipa, d, True, solo_percorso)
 
 
@@ -14765,7 +14792,7 @@ def _diario_giorno_tick(b, st, f, now):
             t_ = DCO.testo_tg(DCO.carica(e_['comune'], leggi_json(os.path.join(DATI, 'clienti.json'), [])), n=6)
             for ch in b['chatVgdV']: _tg_testo(ch, '🧭 Tra un\u2019ora (%s): %s\n\n%s\n\nScheda: «scheda di %s».' % (e_['ora'], e_['titolo'], t_, DR.nome_comune(e_['comune']).split(' (')[0]))
         ap_ = DR.azioni_aperte(oggi)                     # v2.39.0: avviso all'ora di ogni azione/call to action di oggi
-        for a_ in [x for x in DX.avvisi_ora(ap_, now, st) if x.get('ora') or BL.acceso('ora')]:      # v2.62.0: le ore «di comodo» (9:30, 14:30) avvisano solo se lo scegli
+        for a_ in [x for x in DX.avvisi_ora(ap_, now, st) if x.get('ora') or BL.acceso('ora')]:      # v2.66.0: le ore «di comodo» (9:30, 14:30) avvisano solo se lo scegli
             st['ora-%s-%s-%s' % (a_['nota'], a_['id'], oggi)] = 1; scrivi_json(f, st)
             for ch in b['chatVgdV']:
                 _tg('sendMessage', {'chat_id': ch, 'text': '⏰ %s: %s%s%s' % (DX.ora_azione(a_), '📣 ' if a_.get('tipo') == 'call_to_action' else '', a_['testo'], (' · ' + DR.nome_comune(a_['comune'])) if a_.get('comune') else ''),
@@ -14815,7 +14842,7 @@ def _dr_scheduler():
                 for e_ in DR.eventi_giorno(oggi):                          # promemoria 30 minuti prima degli impegni con orario
                     if not e_['ora'] or e_['stato'] == 'scartato': continue
                     k_ = 'rem-' + e_['id']
-                    if st.get(k_) or st.get('brief-' + str(e_['id'])): continue      # v2.62.0: se è già arrivato il briefing di un'ora prima, basta quello
+                    if st.get(k_) or st.get('brief-' + str(e_['id'])): continue      # v2.66.0: se è già arrivato il briefing di un'ora prima, basta quello
                     t_ = datetime.datetime.strptime(oggi + ' ' + e_['ora'], '%Y-%m-%d %H:%M')
                     if datetime.timedelta(0) <= t_ - now <= datetime.timedelta(minutes=30):
                         for ch in b['chatVgdV']: _tg_testo(ch, '⏰ Tra poco (%s): %s%s' % (e_['ora'], e_['titolo'], (' · ' + DR.nome_comune(e_['comune'])) if e_['comune'] else ''))
@@ -14824,7 +14851,7 @@ def _dr_scheduler():
                     st['audio'] = oggi; scrivi_json(f, st)
                     try: n_ = DR.pulisci_audio()
                     except Exception as e2: print('[audio]', e2)
-                for chiave, da, a, fn in (('mattina', (7, 30), (12, 0), BL.oggi_tg), ('sera', (18, 0), (23, 30), BL.sera)):      # v2.62.0: un messaggio solo ciascuno
+                for chiave, da, a, fn in (('mattina', (7, 30), (12, 0), BL.oggi_tg), ('sera', (18, 0), (23, 30), BL.sera)):      # v2.66.0: un messaggio solo ciascuno
                     if st.get(chiave) != oggi and (da <= (now.hour, now.minute) < a):
                         st[chiave] = oggi; scrivi_json(f, st)              # prima si segna: un errore non fa ripartire raffiche di messaggi
                         for ch in b['chatVgdV']:
@@ -14938,7 +14965,7 @@ def _vgdv_gestisci(chat, m):
         voce = bool(m.get('voice') or m.get('audio'))
         if testo and not m.get('location'):
             if not voce: BL.menu_se_nuovo(chat)
-            if BL.in_attesa(chat, testo) if voce else BL.testo(chat, testo, m): _AUDIO_CHAT.pop(str(chat), None); return      # v2.62.0
+            if BL.in_attesa(chat, testo) if voce else BL.testo(chat, testo, m): _AUDIO_CHAT.pop(str(chat), None); return      # v2.66.0
         if m.get('location'):
             pos = (m['location']['latitude'], m['location']['longitude'])
             rec, cm = DR.registra_posizione(pos[0], pos[1], chat)
@@ -15002,7 +15029,7 @@ def _utente_gestisci(chat, m):
         txt = (m.get('text') or '').strip()
         if m.get('document') or m.get('photo'): return _tg_testo(chat, _NO_BOLLETTE)
         BL.menu_se_nuovo(chat)
-        if m.get('voice') or m.get('audio'): return BL.vocale_utente(chat, m)      # v2.62.0: racconto della visita
+        if m.get('voice') or m.get('audio'): return BL.vocale_utente(chat, m)      # v2.66.0: racconto della visita
         if not txt: return _tg_testo(chat, 'Questa chat accetta testo e vocali: «scheda», «modello», /confronto <Comune> o il nome di un Comune.')
         low = txt.lower()
         if BL.testo(chat, txt, m): return
@@ -15057,7 +15084,7 @@ def _telegram_poller():
                     abbinate = [str(x) for x in (b.get('chatVgdV') or [])]
                     txt = (m.get('text') or '').strip()
                     if re.fullmatch(r'/(vgdv|start)\s+\d{6}', txt):        # abbinamento: codice amministratore o codice consulenti (mostrati in VinS › Collegamenti)
-                        if u.get('message'): BL.codice(m, txt.split()[-1])      # v2.62.0: il codice da solo non basta, serve l'approvazione
+                        if u.get('message'): BL.codice(m, txt.split()[-1])      # v2.66.0: il codice da solo non basta, serve l'approvazione
                         continue
                     if str(chat) in [str(x) for x in (b.get('chatUtenti') or [])]:
                         threading.Thread(target=_utente_gestisci, args=(chat, m), daemon=True).start(); continue
@@ -15361,6 +15388,7 @@ class Gestore(SimpleHTTPRequestHandler):
             return {}
 
     def locale(self):
+        if not PIA.richiesta_ok(self.headers, (self.ORIGINE_AMMESSA,)): PIA.rifiutata(self); return False    # v2.62.0: comandi mandati da un sito esterno
         ip = self.client_address[0]
         if ip in ('127.0.0.1', '::1'):
             return True
@@ -16999,7 +17027,7 @@ class Gestore(SimpleHTTPRequestHandler):
             (ut_ if d.get('ruolo') == 'utente' else ad_).append(ch_)
             if not ad_: return self.invia({'errore': 'Deve restare almeno un amministratore'})
             b_['chatVgdV'] = ad_; b_['chatUtenti'] = ut_; c_['telegram_bot'] = b_; scrivi_json(CONFIG, c_); BL.comandi(ch_); return self.invia({'ok': True})
-        if p.path == '/api/vgdv/richiesta': return self.invia(BL.decidi(re.sub(r'[^0-9-]', '', str(d.get('chat') or '')), d.get('ok') is True))      # v2.62.0
+        if p.path == '/api/vgdv/richiesta': return self.invia(BL.decidi(re.sub(r'[^0-9-]', '', str(d.get('chat') or '')), d.get('ok') is True))      # v2.66.0
         if p.path == '/api/vgdv/scollega': return self.invia(vgdv_scollega(re.sub(r'[^0-9-]', '', str(d.get('chat') or ''))))
         if p.path == '/api/vgdv/chiedi':                   # VgdV da VinS (stesso cervello di Telegram)
             import importlib, vgdv_agente as VG; importlib.reload(VG)
@@ -24788,7 +24816,7 @@ def main():
     ThreadingHTTPServer.request_queue_size = 128
     srv = ThreadingHTTPServer(('0.0.0.0', porta), Gestore)
     vgdv_voce.S = sys.modules[__name__]
-    __import__('diario_realized').LUCCHETTO_PRATICHE = _PRATICHE      # v2.62.0: le note confermate scrivono le pratiche in fila con le pagine
+    __import__('diario_realized').LUCCHETTO_PRATICHE = _PRATICHE      # v2.66.0: le note confermate scrivono le pratiche in fila con le pagine
     _avvia_prenota()   # v1.167.0: pagina dell'appuntamento per il cliente (beta)
     threading.Thread(target=_riepilogo_serale_poller, daemon=True).start()
     threading.Thread(target=_backup_notturno_poller, daemon=True).start()   # v3.5: backup notturno su GitHub

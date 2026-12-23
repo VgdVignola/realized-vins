@@ -114,9 +114,15 @@ const PAGINE_UNITE = [
   {viste:[['mappacomuni', '🗺 Mappa'], ['rubricacomuni', '📋 Elenco']], fuori:[['/excel/', '📊 Excel dei Comuni']]},
   {viste:[['comunimese', '🗂 Comuni del mese'], ['pipeline', '📈 Tutti i Comuni per fase']]},
   {viste:[['diariorealized', '📒 Appunti e azioni'], ['vocali', '🎙 Note vocali'], ['com-giorno', '📨 Messaggi e mail del giorno']]},
-  {viste:[['salute', '🩺 Salute e regole'], ['mancanti', '❓ Dati mancanti'], ['monitoraggio', '📡 Freschezza dei dati']]}
+  // v2.63.0: secondo gruppo. Messaggi 1 voce, Sapere 3 (erano 12), Impostazioni 2 (erano 7). «nascoste» = pagine senza scheda propria.
+  {viste:[['messaggi', '📤 Da inviare'], ['comunicazioni', '☎ Conversazioni e canali']]},
+  {viste:[['mansionario', '🗺 Sezioni'], ['mansionariobacheca', '🗂 Bacheca'], ['mansionarioappunti', '📝 Appunti e idee'], ['mansionarioglossario', '📖 Glossario'], ['mansionariofonti', '⚖ Fonti'], ['mansionarioversioni', '🧊 Versioni']], nascoste:['mansionariosez', 'mansionariofaq']},
+  {viste:[['chiedi', '💬 Fai una domanda'], ['normativa', '📚 Leggi e delibere']], fuori:[['/libreria/guida-mepa', '🛒 Procedure MePA']], nascoste:['normativacerca']},
+  {viste:[['materiale', '📨 Materiale Realized'], ['stampabili', '🖨 Modelli stampabili'], ['formazione', '🎓 Formazione'], ['affiancamento', '🤝 Affiancamento']]},
+  {viste:[['impostazioni', '🔑 Chiavi e motori'], ['collegamenti', '🔗 Bot, WhatsApp e mail']], fuori:[['/scheda-config.html', '🏛 Scheda dei Comuni']]},
+  {viste:[['salute', '🩺 Salute e regole'], ['mancanti', '❓ Dati mancanti'], ['monitoraggio', '📡 Freschezza dei dati'], ['manutenzione', '🗜 Manutenzione file'], ['uso', '📊 Uso delle funzioni']]}
 ];
-const paginaUnita = vista => PAGINE_UNITE.find(p => p.viste.some(([v]) => v === vista));
+const paginaUnita = vista => PAGINE_UNITE.find(p => p.viste.some(([v]) => v === vista) || (p.nascoste || []).includes(vista));
 const voceDelMenu = vista => { const p = paginaUnita(vista); return p ? p.viste[0][0] : vista; };
 function disegnaSchedePagina(vista){
   const el = document.getElementById('schede-pagina'); if(!el) return;
@@ -127,6 +133,7 @@ function disegnaSchedePagina(vista){
     if(v === vista) a.setAttribute('aria-current', 'page');
     apriLink(a, () => vaiA(v)); el.appendChild(a);
   });
+  const att = el.querySelector('.attiva'); if(att) el.scrollLeft = att.offsetLeft - el.offsetLeft - 18;   // sul telefono la riga scorre: la scheda aperta resta in vista
   (p.fuori || []).forEach(([u, t]) => {
     const a = document.createElement('a'); a.textContent = t; a.href = u; a.target = '_blank'; a.rel = 'noopener'; a.className = 'fuori'; el.appendChild(a);
   });

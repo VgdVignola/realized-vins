@@ -16,6 +16,7 @@ MESE = datetime.date.today().strftime('%Y-%m')
 
 def _j(p, d=None):
     try: return json.load(open(p))
+    except ValueError: return __import__('archivio_sicuro').rovinato(p, d)
     except Exception: return d
 
 

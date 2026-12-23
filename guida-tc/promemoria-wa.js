@@ -20,7 +20,7 @@ const PromemoriaWA = {
     } catch(e){}
   },
   badge(n, mancanti){
-    const voce = document.querySelector('[data-vista=comunicazioni]');
+    const voce = document.querySelector('#menu [data-vista=messaggi]');
     if(!voce) return;
     let b = voce.querySelector('.menu-pallino-wa');
     if(!b){ b = document.createElement('b'); b.className = 'menu-pallino-wa'; voce.appendChild(b); }

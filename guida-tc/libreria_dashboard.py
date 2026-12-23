@@ -69,6 +69,7 @@ agg();setInterval(agg,2000)</script></html>"""
 
 def leggi(p, d):
     try: return json.load(open(p))
+    except ValueError: return __import__('archivio_sicuro').rovinato(p, d)
     except Exception: return d
 
 

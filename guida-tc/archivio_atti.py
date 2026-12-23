@@ -13,6 +13,7 @@ def _chiave(a):
 
 def carica(ipa):
     try: A = json.load(open(os.path.join(DIR, ipa + '.json')))
+    except ValueError: A = __import__('archivio_sicuro').rovinato(os.path.join(DIR, ipa + '.json'), {})
     except Exception: A = {}
     A.setdefault('ipa', ipa)
     for k, v in (('atti', []), ('segnali', {}), ('fornitori_citati', {}), ('cig', []), ('pod', []), ('pdr', []), ('storia', [])):
