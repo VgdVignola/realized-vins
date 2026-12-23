@@ -1,22 +1,14 @@
 """VinS Realized · Prove automatiche delle protezioni (v2.62.0). Dati inventati, cartella temporanea, bot spento.
     python3 -m unittest discover -s guida-tc/prove -p 'prova_*.py'
 """
-import http.client, json, os, shutil, sys, tempfile, threading, time, unittest
+import http.client, json, os, tempfile, threading, time, unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
-CODICE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CASA = tempfile.mkdtemp(prefix='vins-prove-'); G = os.path.join(CASA, 'guida-tc')
-# il server crea cartelle accanto a sé: si prova una copia, mai il codice in uso né i suoi dati
-shutil.copytree(CODICE, G, ignore=shutil.ignore_patterns('dati', 'config.json', 'output', 'node_modules', 'prove', '__pycache__', 'sessione*', '_backup'))
-os.environ.update(VINS_NO_TELEGRAM='1', VINS_COPIA='1'); sys.path.insert(0, G); os.chdir(G)
+from ambiente import CASA
 import piattaforma as P
 import server as S
 import avviso_giri
-
-
-def tearDownModule():
-    os.chdir('/'); shutil.rmtree(CASA, ignore_errors=True)
 
 
 def chiedi(porta, metodo, percorso, **intest):
