@@ -20,7 +20,7 @@ const Aiuto = {
     messaggi:{titolo:'Messaggi', scopo:'Tutto quello che c’è da mandare ai Comuni in un posto: promemoria degli appuntamenti e bozze da approvare.',
       passi:['In alto i promemoria WhatsApp: apri, invia, poi «Segna inviato».', 'Sotto le bozze: correggi il testo o il recapito e approva.', 'La barra «Tono» sopra ogni testo cambia il registro.'],
       consigli:['Ai Comuni nulla parte senza il tuo ok.', 'Mai promettere cifre di risparmio nei testi.'], tour:'toni'},
-    comunicazioni:{titolo:'Comunicazioni e canali', scopo:'I canali collegati (WhatsApp, mail) e le conversazioni con i referenti dei Comuni, con il QR WhatsApp.',
+    comunicazioni:{titolo:'Conversazioni e canali', scopo:'I canali collegati (WhatsApp, mail) e le conversazioni con i referenti dei Comuni, con il QR WhatsApp.',
       passi:['I pallini dicono se WhatsApp e mail sono collegati.', 'Le conversazioni sono raggruppate per contatto.', '📲 QR WhatsApp: presentazione automatica e contatti arrivati dal biglietto o dal badge.'],
       consigli:['Chi scrive dal QR finisce in agenda come richiamata il giorno feriale dopo.'], tour:'toni'},
     mappacomuni:{titolo:'Mappa dei Comuni', scopo:'Tutti i Comuni sulla mappa, con punteggio, come comprano l’energia e a che punto sei.',

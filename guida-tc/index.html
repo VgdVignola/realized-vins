@@ -21,7 +21,7 @@ body[data-area="sapere"] #menu a.cap.sotto[data-area="sapere"],body[data-area="i
 .en-card:hover{border-color:#0b1fd6}.en-card b{display:block;font-size:17px;margin:6px 0 4px}.en-card small{color:#4a5568}
 /* v2.53.0 — pagine unite: le schede stanno sopra la pagina, una sola voce nel menu */
 .schede-pagina{display:flex;flex-wrap:wrap;gap:6px;margin:0;border-bottom:1px solid #d8dee9;padding:12px 34px 10px}
-@media(max-width:700px){.schede-pagina{padding:10px 18px}}
+@media(max-width:700px){.schede-pagina{padding:10px 18px;flex-wrap:nowrap;overflow-x:auto}.schede-pagina a{white-space:nowrap;flex:none}}
 .schede-pagina[hidden]{display:none}
 .schede-pagina a{padding:8px 16px;border-radius:8px;background:#fff;border:1px solid #d8dee9;color:#14213d;text-decoration:none;font-weight:600}
 .schede-pagina a:hover{border-color:#0b1fd6}.schede-pagina a.attiva{background:#e8ecff;border-color:#0b1fd6;color:#0b1fd6}
@@ -51,30 +51,13 @@ body[data-area="sapere"] #menu a.cap.sotto[data-area="sapere"],body[data-area="i
         <a class="cap sotto" id="vai-fatture" href="#" target="_blank" data-area="energia" title="Fatture energia elettrica: estrazione, modulo EE, migliorie e confronto offerte (porta 9003)"><span class="num">🧾</span><span>Fatture e confronto offerte · 9003</span></a>
         <a class="cap sotto" data-vista="modulifornitori" data-area="energia"><span class="num">🖊</span><span>Moduli fornitori</span></a>
         <a class="cap evid area" data-vista="messaggi" data-area="messaggi"><span class="num">✉</span><span>Messaggi</span></a>
-        <a class="cap sotto" data-vista="messaggi" data-area="messaggi"><span class="num">📤</span><span>Da inviare</span></a>
-        <a class="cap sotto" data-vista="comunicazioni" data-area="messaggi"><span class="num">☎</span><span>Comunicazioni e canali</span></a>
         <a class="cap evid area" data-vista="mansionario" data-area="sapere"><span class="num">📘</span><span>Sapere</span></a>
         <a class="cap sotto" data-vista="mansionario" data-area="sapere"><span class="num">📘</span><span>Mansionario</span></a>
-        <a class="cap sotto" data-vista="mansionariobacheca" data-area="sapere"><span class="num">🗂</span><span>Bacheca</span></a>
-        <a class="cap sotto" data-vista="mansionarioglossario" data-area="sapere"><span class="num">📖</span><span>Glossario</span></a>
-        <a class="cap sotto" data-vista="mansionarioappunti" data-area="sapere"><span class="num">📝</span><span>Appunti e idee</span></a>
-        <a class="cap sotto" data-vista="mansionariofonti" data-area="sapere"><span class="num">⚖</span><span>Fonti del mansionario</span></a>
-        <a class="cap sotto" data-vista="mansionarioversioni" data-area="sapere"><span class="num">🧊</span><span>Versioni</span></a>
-        <a class="cap sotto" href="/libreria/guida-mepa" target="_blank" data-area="sapere" data-uso="guidamepa" title="Procedure MePA e Acquisti in rete dal wiki Consip, aggiornate ogni settimana"><span class="num">🛒</span><span>Procedure MePA</span></a>
-        <a class="cap sotto" data-vista="normativa" data-area="sapere"><span class="num">📚</span><span>Normativa</span></a>
-        <a class="cap sotto" data-vista="chiedi" data-area="sapere"><span class="num">💬</span><span>Chiedi</span></a>
-        <a class="cap sotto" data-vista="materiale" data-area="sapere"><span class="num">📨</span><span>Materiale Realized</span></a>
-        <a class="cap sotto" data-vista="formazione" data-area="sapere"><span class="num">🎓</span><span>Formazione</span></a>
-        <a class="cap sotto" data-vista="affiancamento" data-area="sapere"><span class="num">🤝</span><span>Affiancamento</span></a>
-        <a class="cap sotto" data-vista="stampabili" data-area="sapere"><span class="num">🖨️</span><span>Modelli stampabili</span></a>
+        <a class="cap sotto" data-vista="chiedi" data-area="sapere"><span class="num">💬</span><span>Chiedi e normativa</span></a>
+        <a class="cap sotto" data-vista="materiale" data-area="sapere"><span class="num">📨</span><span>Materiali e formazione</span></a>
         <a class="cap evid area" data-vista="impostazioni" data-area="impostazioni"><span class="num">⚙</span><span>Impostazioni</span></a>
-        <a class="cap sotto" data-vista="impostazioni" data-area="impostazioni"><span class="num">🔑</span><span>Chiavi e motori</span></a>
-        <a class="cap sotto" data-vista="collegamenti" data-area="impostazioni"><span class="num">🔗</span><span>Collegamenti (bot, WhatsApp, mail)</span></a>
-        <a class="cap sotto" data-vista="salute" data-area="impostazioni"><span class="num">🩺</span><span>Stato</span></a>
-        <a class="cap sotto" href="/scheda-config.html" target="_blank" data-area="impostazioni"><span class="num">⚙</span><span>Scheda dei Comuni</span></a>
-        <a class="cap sotto" data-vista="manutenzione" data-area="impostazioni"><span class="num">🗜</span><span>Manutenzione file</span></a>
-        <a class="cap sotto" data-vista="uso" data-area="impostazioni"><span class="num">📊</span><span>Uso delle funzioni</span></a>
-        <a class="cap sotto" href="#" data-area="impostazioni" onclick="riavviaServer();return false" title="Serve dopo una modifica al codice"><span class="num">⟳</span><span>Riavvia server</span></a>
+        <a class="cap sotto" data-vista="impostazioni" data-area="impostazioni"><span class="num">🔑</span><span>Chiavi e collegamenti</span></a>
+        <a class="cap sotto" data-vista="salute" data-area="impostazioni"><span class="num">🩺</span><span>Stato del server e dei dati</span></a>
         <!-- v2.54.2: tre voci principali sempre visibili, senza gruppo da aprire; solo i server di Realized sopra la 9903; i server di altri progetti (porte sotto la 9903) qui non devono comparire MAI (Vincenzo, 23/12/2026) -->
         <a class="cap evid" id="vai-libreria" href="#" target="_blank" rel="noopener" title="Avanzamento dello scarico degli atti (porta 9904)"><span class="num">📚</span><span>Libreria atti · 9904</span></a>
         <a class="cap evid" id="vai-radar" href="#" target="_blank" rel="noopener" title="Avvisi e scadenze dei contratti (porta 9905)"><span class="num">📡</span><span>Radar gare · 9905</span></a>

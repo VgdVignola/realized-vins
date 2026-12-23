@@ -40,7 +40,7 @@ const Comunicazioni = {
   /* contatore sul menu Comunicazioni e avviso quando arriva un mittente nuovo da censire */
   _daCensire:null,
   badgeCensire(n){
-    const voce = document.querySelector('[data-vista=comunicazioni]');
+    const voce = document.querySelector('#menu [data-vista=messaggi]');
     if(voce){
       let b = voce.querySelector('.menu-badge');
       if(!b){ b = document.createElement('b'); b.className = 'menu-badge'; voce.appendChild(b); }
