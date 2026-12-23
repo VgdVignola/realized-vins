@@ -205,7 +205,7 @@ const Agenda = {
       const fresco = await API.get('/agenda');
       if(fresco && fresco.voci) this.dati = Object.assign({}, this.dati, fresco);
     } catch(e){}
-    if(this.vista === 'agenda' || document.getElementById('contenuto')) this.ridisegna();
+    if(vistaCorrente === 'agenda') this.ridisegna();   // v2.53.0: prima metteva l'Agenda al posto della pagina aperta
   },
 
   async _syncUno(rotta, etichetta){

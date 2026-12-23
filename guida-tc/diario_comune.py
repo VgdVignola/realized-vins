@@ -4,8 +4,9 @@ Una cronologia per Comune, costruita a ogni richiesta (nessun archivio nuovo, nu
 - azioni fatte, cose da fare e call to action ancora aperte (= prossimi passi, «in attesa del Comune»);
 - mail e WhatsApp in entrata e in uscita già salvati dal 9903 (conversazioni.json), abbinati al Comune
   dai recapiti della rubrica (mail, PEC, dominio del Comune, telefoni) e dai telefoni delle persone citate nelle note;
+- attività registrate con «＋ Attività» (clienti.json, passate dal 9903) e storia di «Comuni del mese» (comuni-mese.json), dalla v2.53.0;
 - persone incontrate (rubrica automatica: nome, ruolo, telefono, quando citate la prima e l'ultima volta).
-Le telefonate NON si leggono da sole (iPhone non dà il registro chiamate): entrano solo se dettate in una nota.
+Le telefonate NON si leggono da sole (iPhone non dà il registro chiamate): entrano se registrate con «＋ Attività» o dettate in una nota.
 Pagina: /diario-comune/<ipa> sul 9903 · Telegram: /diario <Comune>."""
 import json, os, re, datetime, unicodedata, html as H
 QUI = os.path.dirname(os.path.abspath(__file__)); DATI = os.path.join(QUI, 'dati')
@@ -82,7 +83,63 @@ def persone(note):
     return sorted(P.values(), key=lambda x: x['ultima'], reverse=True)
 
 
-def costruisci(ipa, note, pipeline_voce, conversazioni, voce_rubrica):
+TIPI_ATT = {'telefonata': '📞 Telefonata', 'incontro': '🤝 Incontro', 'whatsapp': '💬 WhatsApp', 'mail': '✉️ Mail', 'nota': '📝 Nota'}
+ESITI_ATT = {'parlato': 'parlato', 'non_risponde': 'non risponde', 'segreteria': 'segreteria / collaboratore', 'numero_errato': 'numero errato'}
+
+
+def comune_del_cliente(c, comuni):
+    """funzione pura: ipa del Comune a cui appartiene un contatto di «＋ Attività», '' se non è certo.
+    Vale il codice IPA; altrimenti il nome («Comune di X», «Comune di X (PR) - ufficio», oppure solo «X»). Omonimi senza provincia: ''."""
+    cod = str((c.get('extra') or {}).get('codiceIPA') or c.get('ipa') or '').lower()
+    if not cod and str(c.get('id') or '').startswith('pr-ipa-'): cod = str(c['id'])[7:].lower()
+    if cod:
+        return next((k['ipa'] for k in comuni if k['ipa'].lower() == cod), '')
+    _n = lambda k: k.get('_n') or norm(k['nome'])
+    nome = norm(c.get('nome')); m = re.search(r'\bcomune d(?:i|el|ella|ell) (.+)$', nome)
+    resto = m.group(1) if m else nome
+    if not resto: return ''
+    if m: tr = [k for k in comuni if (resto + ' ').startswith(_n(k) + ' ')]
+    else: tr = [k for k in comuni if resto in (_n(k), _n(k) + ' ' + str(k.get('prov') or '').lower())]
+    if not tr: return ''
+    lung = max(len(_n(k)) for k in tr); tr = [k for k in tr if len(_n(k)) == lung]      # «Marano di Napoli» prima di «Marano»
+    if len(tr) > 1:
+        coda = (resto[lung:] + ' ' + str(c.get('provincia') or c.get('zona') or '')).lower().split()
+        tr = [k for k in tr if str(k.get('prov') or '').lower() in coda]
+    return tr[0]['ipa'] if len(tr) == 1 else ''
+
+
+def attivita_per_comune(clienti, comuni):
+    """funzione pura: {ipa: {'eventi': [...], 'aperte': [...]}} dalle attività registrate, dalla più recente"""
+    out = {}; comuni = [dict(k, _n=norm(k['nome'])) for k in comuni]      # nomi preparati una volta: i Comuni sono quasi 8.000
+    for c in clienti or []:
+        if not isinstance(c, dict) or not c.get('seguiti'): continue
+        ipa = comune_del_cliente(c, comuni)
+        if not ipa: continue
+        r = out.setdefault(ipa, {'eventi': [], 'aperte': []})
+        for n in c['seguiti']:
+            t = n.get('tipo') or 'nota'; es = n.get('esito') or ''
+            testo = ' · '.join(x for x in (ESITI_ATT.get(es, es), re.sub(r'\s+', ' ', str(n.get('testo') or ''))[:400]) if x)
+            r['eventi'].append({'data': n.get('data', ''), 'ora': n.get('ora', ''), 'canale': 'attivita', 'tipo': t, 'esito': es, 'testo': TIPI_ATT.get(t, t) + (': ' + testo if testo else ''),
+                                'messaggio': str((n.get('messaggio') or {}).get('testo') or (n.get('testo') if t in ('whatsapp', 'mail') else '') or '')})
+            for a in n.get('azioni') or []:
+                if not a.get('fatto'): r['aperte'].append({'testo': a.get('testo', ''), 'scadenza': a.get('data', ''), 'tipo': 'attivita', 'stato': 'confermata'})
+    for r in out.values(): r['eventi'].sort(key=lambda e: (e['data'], e['ora']), reverse=True)
+    return out
+
+
+def storia_mese(mesi, ipa):
+    """funzione pura: passaggi di «Comuni del mese» di un Comune (la storia riportata da un mese all'altro si conta una volta)"""
+    ev, visti = [], set()
+    for M in sorted(mesi or {}):
+        for s in ((mesi[M].get('comuni') or {}).get(ipa) or {}).get('storia') or []:
+            k = (s.get('data'), s.get('evento'), s.get('esito'), s.get('nota'))
+            if k in visti: continue
+            visti.add(k); ev.append({'data': s.get('data', ''), 'ora': '', 'canale': 'percorso', 'tipo': 'comuni del mese',
+                                     'testo': ' · '.join(str(x) for x in (s.get('evento'), s.get('esito'), s.get('nota')) if x)[:400]})
+    return ev
+
+
+def costruisci(ipa, note, pipeline_voce, conversazioni, voce_rubrica, attivita=None, mesi=None):
     """funzione pura: tutto il diario del Comune"""
     mie = [n for n in note if ipa in (n.get('comuni') or [])]
     gente = persone(mie)
@@ -107,24 +164,38 @@ def costruisci(ipa, note, pipeline_voce, conversazioni, voce_rubrica):
             ev.append({'data': d, 'ora': o, 'canale': canali[cv['canale']], 'tipo': 'entrata' if entrata else 'uscita',
                        'testo': ('⬅️ da ' if entrata else '➡️ a ') + str(cv.get('nomeContatto') or cv.get('contatto') or '') + ': ' +
                                 ((m.get('oggetto') + ' · ') if m.get('oggetto') else '') + re.sub(r'\s+', ' ', str(m.get('testo') or ''))[:200]})
+    att = attivita or {'eventi': [], 'aperte': []}
+    for x in att['eventi']:
+        # un messaggio già presente tra le conversazioni non si scrive due volte
+        capo = norm(x.get('messaggio'))[:40]
+        if x['tipo'] in ('whatsapp', 'mail') and capo and any(e['canale'] == x['tipo'] and e['data'] == x['data'] and capo in norm(e['testo']) for e in ev): continue
+        ev.append({k: v for k, v in x.items() if k != 'messaggio'})
+    ev += storia_mese(mesi, ipa)
     ev.sort(key=lambda e: (e['data'], e['ora']), reverse=True)
-    aperte = []
+    aperte = list(att['aperte'])
     for n in mie:
         for a in n.get('azioni') or []:
             if a.get('stato') in ('proposta', 'confermata'): aperte.append(dict(a, nota=n.get('id')))
     aperte.sort(key=lambda a: a.get('scadenza') or '9999')
-    pv = pipeline_voce or {}
-    return {'ipa': ipa, 'fase': pv.get('fase', ''), 'prossima': pv.get('prossima', ''), 'eventi': ev, 'persone': gente,
+    pv = pipeline_voce or {}; fase = pv.get('fase', '')
+    # la fase si legge anche dai «Comuni del mese»: si mostrano tutte e due, perché sono due archivi diversi
+    ultimo = next((M for M in sorted(mesi or {}, reverse=True) if ipa in (mesi[M].get('comuni') or {})), None)
+    if ultimo:
+        r = mesi[ultimo]['comuni'][ipa]
+        fase = ' · '.join(x for x in (fase, 'Comuni del mese %s: %s' % (ultimo, 'fase %s di 4' % r.get('fase') if r.get('stato') == 'attivo' else r.get('stato', ''))) if x)
+    return {'ipa': ipa, 'fase': fase, 'prossima': pv.get('prossima', ''), 'eventi': ev, 'persone': gente,
             'da_fare': [a for a in aperte if a.get('tipo') != 'call_to_action'], 'in_attesa': [a for a in aperte if a.get('tipo') == 'call_to_action'],
             'recapiti': {'mail': len(R['mail']), 'domini': sorted(R['domini']), 'telefoni': len(R['tel'])},
-            'ultimo_contatto': next((e['data'] for e in ev if e['canale'] in ('nota', 'mail', 'whatsapp', 'pratica')), '')}
+            'ultimo_contatto': next((e['data'] for e in ev if e['canale'] in ('nota', 'mail', 'whatsapp', 'pratica', 'attivita') and e.get('esito') not in ('non_risponde', 'numero_errato')), '')}
 
 
-def carica(ipa):
+def carica(ipa, clienti=None):
+    """clienti: elenco letto dal 9903 (archivio unico dei contatti); senza, il diario non ha le «＋ Attività»"""
     import diario_realized as DR
     voce = next((c for c in _j('rubrica-comuni.json', {'comuni': []}).get('comuni', []) if c.get('ipa') == ipa), {})
     P = _j('realized-pipeline.json', {}); pv = P.get('pr-ipa-' + ipa) or P.get(voce.get('id', '')) or {}
-    D = costruisci(ipa, DR.carica(), pv, _j('conversazioni.json', []), voce)
+    D = costruisci(ipa, DR.carica(), pv, _j('conversazioni.json', []), voce,
+                   attivita_per_comune(clienti, DR._comuni()).get(ipa) if clienti else None, _j('comuni-mese.json', {}).get('mesi'))
     D['nome'] = DR.nome_comune(ipa); return D
 
 
@@ -138,7 +209,7 @@ def testo_tg(D, n=15):
     if D['da_fare']: L += ['', '📌 Da fare:'] + ['- ' + a.get('testo', '') + _scad(a) for a in D['da_fare'][:8]]
     if D['in_attesa']: L += ['', '📣 Call to action / in attesa del Comune:'] + ['- ' + a.get('testo', '') + _scad(a) for a in D['in_attesa'][:8]]
     if D['persone']: L += ['', '👤 Persone:'] + ['- %s%s%s' % (p['nome'], (' · ' + p['ruolo']) if p['ruolo'] else '', (' · ☎ ' + p['telefono']) if p['telefono'] else '') for p in D['persone'][:8]]
-    IC = {'nota': '📝', 'fatto': '✔️', 'pratica': '🗂', 'mail': '✉️', 'whatsapp': '💬', 'sms': '💬'}
+    IC = {'nota': '📝', 'fatto': '✔️', 'pratica': '🗂', 'mail': '✉️', 'whatsapp': '💬', 'sms': '💬', 'percorso': '🧭', 'attivita': '＋'}
     if D['eventi']:
         L += ['', '🕰 Ultimi eventi:'] + ['%s %s/%s %s' % (IC.get(e['canale'], '•'), e['data'][8:], e['data'][5:7], e['testo'][:160]) for e in D['eventi'][:n]]
     else: L += ['', 'Nessun evento ancora: dopo un incontro o una telefonata manda un vocale col nome del Comune.']
@@ -147,7 +218,7 @@ def testo_tg(D, n=15):
 
 def pagina(D):
     e = lambda x: H.escape(str(x or ''))
-    IC = {'nota': '📝 Nota', 'fatto': '✔️ Fatto', 'pratica': '🗂 Pratica', 'mail': '✉️ Mail', 'whatsapp': '💬 WhatsApp', 'sms': '💬 SMS'}
+    IC = {'nota': '📝 Nota', 'fatto': '✔️ Fatto', 'pratica': '🗂 Pratica', 'mail': '✉️ Mail', 'whatsapp': '💬 WhatsApp', 'sms': '💬 SMS', 'attivita': '＋ Attività', 'percorso': '🧭 Comuni del mese'}
     righe = ''.join('<tr><td>%s/%s/%s %s</td><td>%s</td><td>%s</td></tr>' % (e(x['data'][8:]), e(x['data'][5:7]), e(x['data'][:4]), e(x['ora']), IC.get(x['canale'], e(x['canale'])), e(x['testo'])) for x in D['eventi'])
     li = lambda L: ('<ul>' + ''.join('<li>%s%s</li>' % (e(a.get('testo')), e(_scad(a))) for a in L) + '</ul>') if L else '<p class="v">Niente.</p>'
     pers = ''.join('<li><b>%s</b>%s%s · citata %d volte, l’ultima il %s</li>' % (e(p['nome']), (' · ' + e(p['ruolo'])) if p['ruolo'] else '', (' · ☎ ' + e(p['telefono'])) if p['telefono'] else '', p['volte'], e(p['ultima'])) for p in D['persone'])
@@ -156,7 +227,7 @@ def pagina(D):
             'table{border-collapse:collapse;width:100%%;background:#fff}td{border-bottom:1px solid #e3e3e3;padding:6px;vertical-align:top}td:first-child{white-space:nowrap}.v{color:#555}'
             '.box{background:#fff;border:1px solid #ddd;border-radius:10px;padding:10px 14px}</style></head><body>'
             '<h1>📒 Diario di %s</h1><div class="box">Fase: <b>%s</b>%s · ultimo contatto: %s<br><span class="v">Recapiti usati per abbinare mail e WhatsApp: %d mail, %d telefoni%s. '
-            'Le telefonate entrano solo se le detti in una nota.</span></div>'
+            'Le telefonate entrano quando le registri con «＋ Attività» o le detti in una nota.</span></div>'
             '<h2>📌 Da fare</h2>%s<h2>📣 Call to action / in attesa del Comune</h2>%s<h2>👤 Persone</h2>%s<h2>🕰 Cronologia (%d)</h2>%s</body></html>'
             % (e(D['nome']), e(D['nome']), e(D['fase'].replace('_', ' ') or '—'), (' · prossimo passo: ' + e(D['prossima'])) if D['prossima'] else '', e(D['ultimo_contatto'] or '—'),
                D['recapiti']['mail'], D['recapiti']['telefoni'], (' · domini ' + e(', '.join(D['recapiti']['domini']))) if D['recapiti']['domini'] else '',

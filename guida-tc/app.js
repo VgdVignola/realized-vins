@@ -110,6 +110,30 @@ async function riavviaServer(bt){
   avviso('Il server non è tornato su: controlla il terminale', 'err');
 }
 
+/* v2.53.0 — pagine unite (richiesta di Vincenzo 22/12/2026: «troppe schermate»). La prima vista di ogni gruppo è la voce del menu;
+   le altre sono schede sopra la pagina. Gli indirizzi di prima (#rubricacomuni, #pipeline…) continuano a funzionare. */
+const PAGINE_UNITE = [
+  {viste:[['mappacomuni', '🗺 Mappa'], ['rubricacomuni', '📋 Elenco']], fuori:[['/excel/', '📊 Excel dei Comuni']]},
+  {viste:[['comunimese', '🗂 Comuni del mese'], ['pipeline', '📈 Tutti i Comuni per fase']]},
+  {viste:[['diariorealized', '📒 Appunti e azioni'], ['vocali', '🎙 Note vocali'], ['com-giorno', '📨 Messaggi e mail del giorno']]},
+  {viste:[['salute', '🩺 Salute e regole'], ['mancanti', '❓ Dati mancanti'], ['monitoraggio', '📡 Freschezza dei dati']]}
+];
+const paginaUnita = vista => PAGINE_UNITE.find(p => p.viste.some(([v]) => v === vista));
+const voceDelMenu = vista => { const p = paginaUnita(vista); return p ? p.viste[0][0] : vista; };
+function disegnaSchedePagina(vista){
+  const el = document.getElementById('schede-pagina'); if(!el) return;
+  const p = paginaUnita(vista); el.hidden = !p; el.innerHTML = '';
+  if(!p) return;
+  p.viste.forEach(([v, t]) => {
+    const a = document.createElement('a'); a.textContent = t; a.href = '#' + v; a.className = v === vista ? 'attiva' : '';
+    if(v === vista) a.setAttribute('aria-current', 'page');
+    apriLink(a, () => vaiA(v)); el.appendChild(a);
+  });
+  (p.fuori || []).forEach(([u, t]) => {
+    const a = document.createElement('a'); a.textContent = t; a.href = u; a.target = '_blank'; a.rel = 'noopener'; a.className = 'fuori'; el.appendChild(a);
+  });
+}
+
 /* ------------------------------------------------------------ navigazione */
 async function vaiA(vista, ancora){
   // Realized: niente Contatti di EdiliziAcrobatica (condomini, amministratori, Capasso…): solo i Comuni
@@ -119,6 +143,7 @@ async function vaiA(vista, ancora){
   // v1.164.0: entrando in Agenda da un'altra sezione si apre sempre il calendario della settimana
   if(vista === 'agenda' && vistaCorrente !== 'agenda' && !ancora && typeof Agenda !== 'undefined'){ Agenda.vista = 'calendario'; Agenda.calScala = 'settimana'; }
   vistaCorrente = vista;
+  disegnaSchedePagina(vista);
   if(typeof Uso !== 'undefined') Uso.conta('vista:' + vista);
   if(typeof Aiuto !== 'undefined') Aiuto.aggiorna(vista);
 
@@ -158,12 +183,13 @@ async function vaiA(vista, ancora){
   }
 
   // v3.19.3 — area del menu: la voce principale resta evidenziata e sotto compaiono le sue pagine
-  const voceArea = document.querySelector('#menu a.cap[data-vista="' + vista + '"][data-area]');
+  const voce = voceDelMenu(vista);   // v2.53.0: una scheda evidenzia la voce della sua pagina
+  const voceArea = document.querySelector('#menu a.cap[data-vista="' + voce + '"][data-area]');
   document.body.dataset.area = voceArea ? voceArea.dataset.area : '';
   document.querySelectorAll('#menu a.cap.area').forEach(x => x.classList.toggle('area-aperta', x.dataset.area === document.body.dataset.area));
   document.querySelectorAll('#sidebar .cap').forEach(a => {
     a.classList.toggle('attivo',
-      a.dataset.vista === vista || a.dataset.capitolo === vista);
+      a.dataset.vista === voce || a.dataset.capitolo === vista);
   });
   document.body.classList.remove('menu');
   if(typeof Menu !== 'undefined') Menu.apriAttivo();
@@ -261,7 +287,7 @@ function cerca(q){
   Object.entries(VISTE).forEach(([v, x]) => {
     if(esiti.some(e => e.vista === v)) return;
     const n = Dove.punti(p, (x.titolo || '') + ' ' + v);
-    if(n) esiti.push({n, titolo:x.titolo, vista:v, dove:'pagina fuori dal menu'});
+    if(n) esiti.push({n, titolo:x.titolo, vista:v, dove:paginaUnita(v) ? 'scheda di «' + (VISTE[voceDelMenu(v)] || {}).titolo + '»' : 'pagina fuori dal menu'});
   });
   Dove.VOCI.forEach(x => { if(x.vista && !VISTE[x.vista]) return;   // v2.48.1: niente rimandi a pagine tolte
  const n = Dove.punti(p, x.q + ' ' + x.t); if(n) esiti.push({n, titolo:x.t, dove:x.dove, vista:x.vista, azione:x.azione}); });

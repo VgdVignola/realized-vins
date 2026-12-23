@@ -58,7 +58,7 @@ const RubricaComuni = {
             return `<tr><td><a href="#" onclick="RubricaComuni.apri('${c.ipa}');return false"><b>${this.esc(c.nome)}</b></a>${c.note.some(x => x.startsWith('⚠')) ? ' <span title="Ci sono dati da verificare">⚠</span>' : ''}</td>
               <td align="right">${c.abitanti.toLocaleString('it-IT')}</td><td align="right">${this.euro(c.energia.siope2024)}</td><td>${this.esc(s)}</td>
               <td>${this.esc(k.vicesindaco ? k.vicesindaco.nome : '')}</td><td>${this.esc(f[1])}</td>
-              <td><button class="b piccolo" title="Crea e apre la scheda PDF del Comune (uso interno)" onclick="RubricaComuni.scheda('${c.ipa}', this)">Scheda</button></td></tr>`; }).join('')}</table>` : ''}</div>`;
+              <td><button class="b piccolo" title="Crea e apre la scheda PDF del Comune (uso interno)" onclick="RubricaComuni.scheda('${c.ipa}', this)">Scheda</button> <a class="b piccolo" target="_blank" href="/diario-comune/${c.ipa}" title="Telefonate, incontri, messaggi e passaggi di questo Comune">Diario</a></td></tr>`; }).join('')}</table>` : ''}</div>`;
     }).join('') || '<div class="vuoto-msg">Nessun Comune trovato.</div>';
   },
 

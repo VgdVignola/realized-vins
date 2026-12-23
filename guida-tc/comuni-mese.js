@@ -18,6 +18,8 @@ const ComuniMese = {
         ${s.nome ? `<div class="cm-sog">👤 ${E(s.nome)} ${s.ruolo ? '· ' + E(s.ruolo) : ''} ${s.telefono ? '· <a href="tel:' + E(s.telefono) + '">' + E(s.telefono) + '</a>' : ''}${s.reperibilita ? '<br><small>🕘 ' + E(s.reperibilita) + '</small>' : ''}</div>` : ''}
         ${p ? `<div class="cm-az${x.scaduta ? ' cm-scad' : ''}">${{telefonata:'📞',appuntamento:'🤝',call_to_action:'📣',recall:'🔁',indagine:'🔎'}[p.tipo] || '📌'} ${E(p.testo)}<br><small>entro ${p.scadenza.slice(8)}/${p.scadenza.slice(5,7)}${p.ora ? ' ore ' + p.ora : ''}${p.tentativi ? ' · tentativi ' + p.tentativi : ''}</small>
           <div class="cm-bt"><button onclick="ComuniMese.azione('${x.ipa}','${p.id}','fatta')">✔️</button><button onclick="ComuniMese.azione('${x.ipa}','${p.id}','non risponde')" title="non risponde: +2 giorni">📵</button><button onclick="ComuniMese.azione('${x.ipa}','${p.id}','rinviata',1)" title="domani">+1g</button></div></div>` : ''}
+        ${(x.attivita || []).map(a => `<div class="cm-att"><small>${E((a.data || '').split('-').reverse().slice(0, 2).join('/'))} ${E(a.testo.slice(0, 140))}</small></div>`).join('')}
+        <div class="cm-bt"><a href="/diario-comune/${encodeURIComponent(x.ipa)}" target="_blank" rel="noopener" title="Tutto quello che è successo con questo Comune">📒 Diario</a></div>
         <div class="cm-bt"><button class="cm-av" onclick="ComuniMese.avanza('${x.ipa}',${x.fase})">Chiudi fase ${x.fase} ➜</button><button onclick="ComuniMese.soggetto('${x.ipa}')">👤</button><button onclick="ComuniMese.stop('${x.ipa}')">⛔</button></div>
       </div>`;
     };
@@ -28,6 +30,7 @@ const ComuniMese = {
       .cm-col h4{margin:2px 0 8px;font-size:13px}.cm-card{background:#fff;border:1px solid #e3e6ef;border-radius:8px;padding:8px;margin-bottom:8px;font-size:13px}
       .cm-allarme{border-color:#e0a100;box-shadow:0 0 0 2px #ffe8a3}.cm-az{margin-top:6px;background:#f2fbf5;border-radius:6px;padding:5px}.cm-scad{background:#fff1f0}
       .cm-bt{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}.cm-bt button{font-size:12px;padding:2px 7px;border:1px solid #ccd;border-radius:6px;background:#fff;cursor:pointer}
+      .cm-att{margin-top:4px;padding-left:6px;border-left:3px solid #c7d2fe}.cm-bt a{font-size:12px}
       .cm-av{font-weight:700}.cm-sog{margin-top:4px}textarea.cm-in{width:100%;min-height:60px}
     </style>
     <h1>🗂 Comuni del mese</h1>

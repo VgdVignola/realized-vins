@@ -14548,7 +14548,7 @@ def _dr_comando(chat, testo):
         import importlib, diario_comune as DCO; importlib.reload(DCO)          # v2.37.0: diario del Comune (cronologia, persone, prossimi passi, mail e WhatsApp)
         trov = list(DR.trova_comuni(arg)) or list(DR.trova_comuni('comune di ' + arg))
         if not trov: return _tg_testo(chat, 'Non trovo il Comune «%s». Uso: /diario Capua' % arg.strip()[:60])
-        return _tg_testo(chat, DCO.testo_tg(DCO.carica(trov[0]['ipa'])) + '\n\nCronologia completa: /diario-comune/%s sul 9903.' % trov[0]['ipa'])
+        return _tg_testo(chat, DCO.testo_tg(DCO.carica(trov[0]['ipa'], leggi_json(os.path.join(DATI, 'clienti.json'), []))) + '\n\nCronologia completa: /diario-comune/%s sul 9903.' % trov[0]['ipa'])
     if cmd in ('/giorno', '/giornata', '/diario'):          # v2.36.0: il riassunto salvato di un giorno (oggi = quello di adesso, non salvato)
         import importlib, diario_giorno as DG; importlib.reload(DG)
         a_ = arg.strip().lower(); oggi_ = datetime.date.today()
@@ -14696,7 +14696,7 @@ def _diario_giorno_tick(b, st, f, now):
         import diario_extra as DX, diario_comune as DCO; importlib.reload(DX)
         for e_ in DX.briefing_da_fare(DR.eventi_giorno(oggi), now, st):
             st['brief-' + str(e_['id'])] = 1; scrivi_json(f, st)
-            t_ = DCO.testo_tg(DCO.carica(e_['comune']), n=6)
+            t_ = DCO.testo_tg(DCO.carica(e_['comune'], leggi_json(os.path.join(DATI, 'clienti.json'), [])), n=6)
             for ch in b['chatVgdV']: _tg_testo(ch, '🧭 Tra un\u2019ora (%s): %s\n\n%s\n\nScheda: «scheda di %s».' % (e_['ora'], e_['titolo'], t_, DR.nome_comune(e_['comune']).split(' (')[0]))
         ap_ = DR.azioni_aperte(oggi)                     # v2.39.0: avviso all'ora di ogni azione/call to action di oggi
         for a_ in DX.avvisi_ora(ap_, now, st):
@@ -15326,7 +15326,7 @@ class Gestore(SimpleHTTPRequestHandler):
             h_ = DAG.pagina().encode('utf-8'); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(h_))); self.end_headers(); self.wfile.write(h_); return
         if p.path.startswith('/diario-comune/'):      # v2.37.0: diario di un Comune
             import importlib, diario_comune as DCO; importlib.reload(DCO)
-            h_ = DCO.pagina(DCO.carica(re.sub(r'[^A-Za-z0-9_]', '', p.path[len('/diario-comune/'):]))).encode('utf-8')
+            h_ = DCO.pagina(DCO.carica(re.sub(r'[^A-Za-z0-9_]', '', p.path[len('/diario-comune/'):]), leggi_json(os.path.join(DATI, 'clienti.json'), []))).encode('utf-8')
             self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(h_))); self.end_headers(); self.wfile.write(h_); return
         if p.path == '/diario-giorni':      # v2.36.0: tutte le giornate del diario, con ricerca
             import importlib, diario_giorno as DG; importlib.reload(DG)
@@ -15579,7 +15579,11 @@ class Gestore(SimpleHTTPRequestHandler):
                 b_ = SM.html_scheda(c_).encode('utf-8'); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(b_))); self.end_headers(); self.wfile.write(b_); return
             return self.invia(SM.pdf(q_.get('q', '')))
         if p.path == '/api/comuni-mese':                     # v1.18.0: Comuni assegnati del mese
-            import importlib, comuni_mese as CM; importlib.reload(CM); return self.invia(CM.vista(dict(urllib.parse.parse_qsl(p.query)).get('mese')))
+            import importlib, comuni_mese as CM, oggi_comuni as OC; importlib.reload(CM); importlib.reload(OC)
+            return self.invia(OC.con_attivita(CM.vista(dict(urllib.parse.parse_qsl(p.query)).get('mese')), leggi_json(os.path.join(DATI, 'clienti.json'), [])))   # v2.53.0: anche le «＋ Attività» del Comune
+        if p.path == '/api/oggi-comuni':                     # v2.53.0: chi sentire oggi e contratti in scadenza, per la pagina Oggi
+            import importlib, oggi_comuni as OC; importlib.reload(OC)
+            return self.invia(OC.oggi(dict(urllib.parse.parse_qsl(p.query)).get('prov', ''), leggi_json(os.path.join(DATI, 'clienti.json'), [])))
         if p.path.startswith('/api/moduli/'):                 # 26/11/2026 v1.15.0: moduli dei fornitori (solo Python)
             import importlib, moduli_fornitori as MF; importlib.reload(MF); q_ = dict(urllib.parse.parse_qsl(p.query))
             if p.path == '/api/moduli/elenco': return self.invia(MF.elenco())

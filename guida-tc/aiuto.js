@@ -12,8 +12,8 @@ const Aiuto = {
      passi = dove va il cursore, cosa fa (clic o scrivi) e la didascalia. */
   SEZ:{   // v2.49.2 (20/12/2026): guide riscritte per Realized PA; v2.52.0 (21/12/2026): guide per tutte le voci del menu
     oggi:{titolo:'Oggi', scopo:'La pagina da cui parte la giornata: impegni di oggi, chiamate, messaggi da mandare e cose arretrate.',
-      passi:['In alto gli impegni di oggi: chiudili con l’esito quando li hai fatti.', 'I Comuni del mese da sentire e i messaggi in attesa sono a un clic.', '«＋ Attività» registra una telefonata o un incontro con un Comune una volta sola: finisce nel diario e propone il prossimo passo.'],
-      consigli:['Sotto Oggi trovi Agenda, Comunicazioni del giorno, Diario e Note vocali.'], tour:'primi'},
+      passi:['In alto gli impegni di oggi: chiudili con l’esito quando li hai fatti.', 'Sotto trovi i Comuni del mese con un’azione per oggi e i contratti in scadenza, con il numero da chiamare e quanto è solida la data.', '«＋ Attività» registra una telefonata o un incontro con un Comune una volta sola: finisce nel diario e propone il prossimo passo.'],
+      consigli:['Sotto Oggi trovi Agenda e Diario; nel Diario ci sono le schede Note vocali e Messaggi del giorno.'], tour:'primi'},
     agenda:{titolo:'Agenda', scopo:'Il calendario degli impegni con i Comuni: incontri, telefonate, scadenze, con conferme e promemoria.',
       passi:['«+ Impegno»: data, ora, Comune o referente collegato.', '«Chiedi la conferma» manda il messaggio con il link al calendario; lo stato diventa in attesa, confermato, da spostare o disdetto.', 'I promemoria si preparano da soli come bozze in Messaggi → Da inviare.'],
       consigli:['Nessun messaggio parte da solo: approvi sempre tu.', 'Gli uffici dei Comuni si chiamano nei giorni feriali in orario d’ufficio.'], tour:'agenda'},
