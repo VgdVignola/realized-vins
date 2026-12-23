@@ -10,6 +10,7 @@ const VISTE = {
   gesti:            {titolo:'Gesti sul telefono',     render:() => Gesti.render()},
   dashboard:        {titolo:'Dashboard',              render:() => Dashboard.render()},
   settimane:        {titolo:'Settimane',              render:() => Settimane.render()},   // v3.63.0   // v3.16.0
+  progetti:         {titolo:'Altri progetti',         render:() => Progetti.render()},
   agenda:           {titolo:'Agenda',                 render:() => Agenda.render()},
   vocali:           {titolo:'Note vocali',            render:() => NoteVocali.render()},
   info:             {titolo:'Info di lavoro',         render:() => InfoLavoro.render()},
