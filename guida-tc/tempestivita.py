@@ -630,7 +630,7 @@ def giro_siti(quanti=200, regione='', giorni=30, provincia=''):
         es[r['esito']] = es.get(r['esito'], 0) + 1
         dt = (datetime.datetime.now() - t0).seconds
         print(f'  [{i}/{len(da)}] {c["nome"]}: {r["esito"]}' + (f' {r["valore"]} ({r.get("periodo")})' if r.get('valore') is not None else '')
-              + f' · {r["secondi"]} s · media {dt / i:.0f} s/Comune · fine stimata tra {dt / i * (len(da) - i) / 60:.0f} min', flush=True)
+              + f' · {r.get("secondi", 0)} s · media {dt / i:.0f} s/Comune · fine stimata tra {dt / i * (len(da) - i) / 60:.0f} min', flush=True)
     print(f'fatto in {(datetime.datetime.now() - t0).seconds // 60} min · ' + ' · '.join(f'{k}: {v}' for k, v in es.items()), flush=True)
 
 
