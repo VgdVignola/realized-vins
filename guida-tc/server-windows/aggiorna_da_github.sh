@@ -9,6 +9,9 @@ log(){ echo "$(date '+%Y-%m-%d %H:%M:%S') $*" | tee -a "$L"; }
 cd "$C"; PRIMA=$(git rev-parse HEAD)
 git fetch -q origin main || { log "GitHub non raggiungibile"; exit 0; }
 DOPO=$(git rev-parse origin/main); [ "$PRIMA" = "$DOPO" ] && [ -f "$G/.versione-github" ] && [ "$(cat "$G/.versione-github")" = "$DOPO" ] && exit 0
+# v2.62.0: una versione che non partiva veniva riprovata ogni 10 minuti (riavvii continui e server fermo a tratti). Ora si riprova dopo 6 ore, o subito se ne arriva una nuova.
+SCARTATA="$G/.versione-scartata"
+[ "$(cat "$SCARTATA" 2>/dev/null)" = "$DOPO" ] && [ $(( $(date +%s) - $(stat -c %Y "$SCARTATA") )) -lt 21600 ] && exit 0
 # v2.9.0: mentre gira il giro notturno il codice non si cambia (un giro non deve partire con una versione e finire con un'altra).
 # Si rimanda al controllo successivo, al massimo per 8 ore; dopo si aggiorna comunque e lo si scrive nel registro.
 LOCKN="$G/dati/.aggiornamento-notte.lock"; RINVIO="$G/dati/.aggiornamento-github-rinviato"
@@ -20,7 +23,8 @@ if [ -e "$LOCKN" ] && kill -0 "$(cat "$LOCKN" 2>/dev/null)" 2>/dev/null; then
 fi
 rm -f "$RINVIO"
 copia(){ rsync -a --exclude 'dati/' --exclude 'config.json' --exclude 'sessione*' --exclude '.wwebjs*' --exclude 'node_modules/' --exclude 'output/' "$C/guida-tc/" "$G/"; }
-riavvia(){ sudo systemctl restart vins-9903 vins-9904 vins-9905; sleep 20; for p in 9903 9904 9905; do curl -s -o /dev/null -m 15 http://127.0.0.1:$p/ || return 1; done; }
+riavvia(){ sudo systemctl restart vins-9903 vins-9904 vins-9905; sleep 20
+  for p in 9903 9904 9905; do ok=; for t in 1 2 3 4 5; do curl -s -o /dev/null -m 15 http://127.0.0.1:$p/ && { ok=1; break; }; sleep 10; done; [ -n "$ok" ] || return 1; done; }   # v2.62.0: fino a un minuto in più se il PC è carico
 # 9003 (fatture energia): si riavvia solo se è già stata attivata con server-windows/attiva_9003.sh; se non risponde lo scrive nel registro
 # ma NON fa tornare indietro il resto del codice (è uno strumento a parte).
 fatture(){ systemctl cat vins-9003 >/dev/null 2>&1 || return 0; sudo -n systemctl restart vins-9003 2>/dev/null || { log "9003: riavvio non permesso (lanciare attiva_9003.sh)"; return 0; }
@@ -35,8 +39,8 @@ ponte_wa(){ W="$G/wa-bridge"; command -v npm >/dev/null || return 0; [ -d "$W/no
     && log "ok, librerie del ponte WhatsApp aggiornate" || log "!! librerie del ponte WhatsApp non aggiornate: lanciare attiva_whatsapp.sh"; }
 git reset -q --hard "$DOPO"; copia; ponte_wa
 log "codice $PRIMA -> $DOPO: $(git log --oneline "$PRIMA..$DOPO" 2>/dev/null | wc -l) modifiche"; git log --oneline "$PRIMA..$DOPO" 2>/dev/null | sed 's/^/    /' >> "$L"
-if riavvia; then echo "$DOPO" > "$G/.versione-github"; log "ok, 9903-9905 rispondono"; fatture; excel
-else log "!! una porta non risponde: torno a $PRIMA"; avvisa "aggiornamento codice" "Il codice nuovo da GitHub non partiva (una porta tra 9903 e 9905 non rispondeva): il server è tornato da solo alla versione di prima. Registro: dati/aggiornamenti-github.log"; git reset -q --hard "$PRIMA"; copia; riavvia && log "ripristinato $PRIMA" || { log "!! anche dopo il ripristino una porta non risponde: guardare journalctl -u vins-9903"; avvisa "server fermo" "Anche dopo il ritorno alla versione di prima una porta tra 9903 e 9905 non risponde: guardare journalctl -u vins-9903"; }; echo "$DOPO" > "$G/.versione-scartata"; fi
+if riavvia; then echo "$DOPO" > "$G/.versione-github"; rm -f "$SCARTATA"; log "ok, 9903-9905 rispondono"; fatture; excel
+else log "!! una porta non risponde: torno a $PRIMA"; avvisa "aggiornamento codice" "Il codice nuovo da GitHub non partiva (una porta tra 9903 e 9905 non rispondeva): il server è tornato da solo alla versione di prima. Registro: dati/aggiornamenti-github.log"; git reset -q --hard "$PRIMA"; copia; riavvia && log "ripristinato $PRIMA" || { log "!! anche dopo il ripristino una porta non risponde: guardare journalctl -u vins-9903"; avvisa "server fermo" "Anche dopo il ritorno alla versione di prima una porta tra 9903 e 9905 non risponde: guardare journalctl -u vins-9903"; }; echo "$DOPO" > "$SCARTATA"; fi
 # v2.9.0: se le unit systemd nel repository sono cambiate rispetto a quelle installate, lo dice (installarle richiede sudo: attiva_affidabilita.sh)
 for f in "$G"/server-windows/systemd/*; do i="/etc/systemd/system/$(basename "$f")"
   if [ -e "$i" ] && ! sed "s#__UTENTE__#$USER#g; s#__G__#$G#g" "$f" | cmp -s - "$i"; then

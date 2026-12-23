@@ -1,7 +1,7 @@
 """VinS Realized · Differenze tra Mac e server Linux/WSL (v2.3.0, 09/12/2026). Sul Mac tutto resta come prima.
 Variabili d'ambiente utili sul server: VINS_CHROME (percorso di Chrome), VINS_BIND (0.0.0.0 per farsi raggiungere dalla tailnet),
 VINS_HOST (nome o IP Tailscale del server nei link: sul PC il nome MagicDNS, es. desktop-1hsp2e0, che non cambia con la rete di WSL), VINS_NO_TELEGRAM=1 (bot spento: un solo bot alla volta tra Mac e server)."""
-import os, re, sys, shutil, ipaddress
+import os, re, sys, shutil, ipaddress, urllib.parse
 from http.server import ThreadingHTTPServer
 MAC = sys.platform == 'darwin'
 _CAND = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome-stable', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser']
@@ -30,8 +30,45 @@ def ammesso(ip):
     return a.is_loopback or a in _TAILNET
 
 
+# v2.62.0: un sito qualsiasi aperto nel browser di un computer della tailnet può mandare comandi a http://desktop-1hsp2e0:9903:
+# l'indirizzo di chi chiama è giusto, la pagina no. Il browser dichiara la pagina di partenza in «Origin»: se è un sito esterno si rifiuta.
+def _host(x):
+    """nome senza porta da «nome:9903», «[::1]:9903» o «http://nome:9903»"""
+    try: return (urllib.parse.urlsplit(x if '://' in x else '//' + x).hostname or '').rstrip('.').lower()
+    except ValueError: return ''
+
+
+def nostro(h):
+    """il nome è di questo server: senza punti (desktop-1hsp2e0, localhost), indirizzo privato, o quello impostato in vins.env"""
+    if not h: return False
+    if h in (HOST.lower(), _HOST_LINK.lower()): return True
+    try: a = ipaddress.ip_address(h)
+    except ValueError: return '.' not in h or h.endswith('.localhost')
+    return a.is_loopback or a.is_private or a in _TAILNET
+
+
+def richiesta_ok(intest, ammesse=()):
+    """False se la richiesta parte da una pagina di un altro sito, o se un sito esterno finge di essere questo server (Host estraneo).
+    Chi non è un browser (script, curl, bot) non manda Origin e passa come prima."""
+    ho = _host(intest.get('Host') or '')
+    if ho and not nostro(ho) and not ho.endswith('.ts.net'): return False
+    o = (intest.get('Origin') or '').strip()
+    if not o or o in ammesse: return True
+    if o == 'null': return intest.get('Sec-Fetch-Site') == 'same-origin'
+    oo = _host(o)
+    return nostro(oo) or (oo.endswith('.ts.net') and oo == ho)
+
+
 class ServerTailnet(ThreadingHTTPServer):
     """Come ThreadingHTTPServer, ma rifiuta chi non è in locale o nella tailnet (serve quando VINS_BIND=0.0.0.0)."""
+    def __init__(self, indirizzo, gestore, *a, **k):
+        class G(gestore):       # v2.62.0: controllo prima di do_GET/do_POST, uguale per 9003, 9904, 9905 e 9906
+            def parse_request(self):
+                if not super().parse_request(): return False
+                if richiesta_ok(self.headers): return True
+                self.send_error(403, 'Richiesta da un altro sito'); return False
+        super().__init__(indirizzo, G, *a, **k)
+
     def verify_request(self, request, client_address): return ammesso(client_address[0])
 
 

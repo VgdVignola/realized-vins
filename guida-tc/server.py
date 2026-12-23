@@ -20,6 +20,7 @@ import vgdv_voce
 import report_giornaliero
 import incrocio_lead
 import mail_ra
+import piattaforma as PIA
 import porta_unica as PU   # v2.49.0 — un indirizzo solo per tutti gli strumenti
 import uso as USO   # v3.0.0 — contatore d'uso (pagine, pulsanti, funzioni del server)
 try:
@@ -1224,11 +1225,57 @@ def leggi_json(percorso, default):
         except Exception as e:
             print('[contatti] lettura', os.path.basename(percorso), e)
             return default
+    for giro in (0, 1):
+        try:
+            with open(percorso, 'r', encoding='utf-8') as f:
+                return json.load(f)
+        except ValueError:                   # file rovinato, oppure un altro programma lo sta scrivendo: si riprova una volta
+            if giro: _file_rovinato(percorso)
+            else: time.sleep(0.15)
+        except Exception:
+            break
+    return default
+
+_ROVINATI = {}      # percorso -> data del file già messo da parte
+
+def _file_rovinato(percorso):
+    """v2.62.0 — prima un archivio illeggibile diventava «vuoto» e il primo salvataggio lo cancellava per sempre.
+    Ora se ne tiene una copia accanto (una per ogni versione rovinata) e parte un avviso. Mai copie di config.json: ha le chiavi."""
     try:
-        with open(percorso, 'r', encoding='utf-8') as f:
-            return json.load(f)
+        m = os.stat(percorso)
+        if _ROVINATI.get(percorso) == m.st_mtime_ns: return
+        _ROVINATI[percorso] = m.st_mtime_ns
+        nome = os.path.basename(percorso); copia = ''
+        if m.st_size and nome != 'config.json':
+            copia = percorso + '.rovinato-' + datetime.datetime.fromtimestamp(m.st_mtime).strftime('%Y%m%d-%H%M%S')
+            if not os.path.exists(copia): shutil.copy2(percorso, copia)
+        import avviso_giri
+        avviso_giri.segna('file rovinato: ' + nome, 'Il file %s non si legge%s. Il server continua come se fosse vuoto: %s'
+                          % (nome, ' (è vuoto)' if not m.st_size else '', 'la copia è in ' + os.path.basename(copia) + '. Chiedi di recuperarlo dal backup.' if copia else 'recuperalo dal backup.'))
+    except Exception as ex:
+        print('[file rovinato]', os.path.basename(percorso), type(ex).__name__)
+
+def voci_protezione():
+    """v2.62.0 — righe di Impostazioni › Stato: backup, aggiornamento del codice, file rovinati"""
+    v = []; adesso = datetime.datetime.now()
+    try:
+        with open(os.path.join(DATI, 'backup-stato.json'), encoding='utf-8') as f: b = json.load(f)
+        q = datetime.datetime.fromisoformat(b['quando']); ore = (adesso - q).total_seconds() / 3600; bene = str(b.get('esito', '')).startswith('ok')
+        v.append(('Backup fuori dal PC', 'rosso' if not bene or ore > 72 else 'giallo' if ore > 30 else 'verde',
+                  'ultima copia %s · %s · %s file' % (q.strftime('%d/%m/%Y %H:%M'), b.get('esito', '?'), format(b.get('file_totali') or 0, ',').replace(',', '.')),
+                  'Guarda dati/backup.log; parte ogni giorno alle 6:30'))
     except Exception:
-        return default
+        v.append(('Backup fuori dal PC', 'rosso', 'nessuna copia registrata', 'In Ubuntu lancia attiva_backup.sh'))
+    try:
+        with open(os.path.join(BASE, '.versione-scartata'), encoding='utf-8') as f: s = f.read().strip()
+        try:
+            with open(os.path.join(BASE, '.versione-github'), encoding='utf-8') as f: su = f.read().strip()
+        except OSError: su = ''
+        if s and s != su: v.append(('Aggiornamento del codice', 'giallo', 'la versione %s non partiva: è in uso quella di prima' % s[:7], 'Si riprova ogni 6 ore; registro in dati/aggiornamenti-github.log'))
+    except OSError: pass
+    r = sorted(x for x in os.listdir(DATI) if '.rovinato-' in x) if os.path.isdir(DATI) else []
+    if r: v.append(('File rovinati', 'giallo', '%d messi da parte: %s' % (len(r), ', '.join(r[-3:])), 'Recuperali dal backup, poi sposta le copie in _backup'))
+    return v
 
 _SCRITTURA = threading.Lock()
 
@@ -10073,6 +10120,7 @@ def salute():
     if not b['attivo']: v('Avviso se il server si ferma', 'rosso', 'spento: se il PC si ferma non lo sai', 'Incolla l’indirizzo qui sotto')
     elif not b['ultimo']: v('Avviso se il server si ferma', 'giallo', 'attivo su ' + b['dove'] + ', primo segnale non ancora mandato', 'Ricontrolla fra un minuto')
     else: v('Avviso se il server si ferma', 'rosso' if b['esito'] != 'ok' or b['ferme'] else 'verde', '%s · ultimo segnale %s: %s%s' % (b['dove'], b['ultimo'][11:16], b['esito'], (' · porte ferme ' + ', '.join(map(str, b['ferme']))) if b['ferme'] else ''), 'Controlla l’indirizzo e la rete del PC')
+    for x in voci_protezione(): v(*x)
     v('Gemini', 'verde' if (c.get('gemini') or {}).get('chiave') else 'rosso',
       'chiave presente' if (c.get('gemini') or {}).get('chiave') else 'chiave mancante', 'Impostazioni → Chiavi')
     try:
@@ -15333,6 +15381,7 @@ class Gestore(SimpleHTTPRequestHandler):
             return {}
 
     def locale(self):
+        if not PIA.richiesta_ok(self.headers, (self.ORIGINE_AMMESSA,)): return False    # v2.62.0: comandi mandati da un sito esterno
         ip = self.client_address[0]
         if ip in ('127.0.0.1', '::1'):
             return True
