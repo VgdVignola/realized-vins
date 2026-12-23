@@ -13774,6 +13774,7 @@ LEGALE_CHECK = os.path.join(DATI, 'legale-checklist.json')
 LISTINO_REALIZED = os.path.join(DATI, 'listino-realized.json')
 PREVENTIVI_REALIZED = os.path.join(DATI, 'preventivi-realized.json')
 MATERIALE_REALIZED = os.path.join(PROGETTO_REALE, 'companybrain', '08_Materiale', 'uscita')   # VinS Realized
+_PRATICHE = threading.Lock()
 REALIZED_DATI = ('pipeline', 'formazione', 'affiancamento', 'manuali', 'colleghi', 'giri')
 
 
@@ -15522,6 +15523,11 @@ class Gestore(SimpleHTTPRequestHandler):
             dati = open(f_, 'rb').read(); self.send_response(200); self.send_header('Content-Type', 'application/octet-stream')
             self.send_header('Content-Disposition', 'attachment; filename="%s"' % os.path.basename(f_)); self.send_header('Content-Length', str(len(dati))); self.end_headers()
             self.wfile.write(dati); return
+        if p.path == '/api/storia-comune':                   # v2.55.0: attività, note e variazioni di un Comune, per la scheda
+            import diario_comune as DCO, storia_comune as ST
+            ipa_ = re.sub(r'[^A-Za-z0-9_]', '', uno('ipa'))
+            if not ipa_: return self.invia({'errore': 'manca il Comune'}, 400)
+            return self.invia(ST.per_pagina(DCO.carica(ipa_, leggi_json(os.path.join(DATI, 'clienti.json'), []))))
         if p.path == '/api/diario':                          # diario Realized: giornata, azioni aperte, eventi, stato calendario
             import diario_realized as DR; qq = dict(urllib.parse.parse_qsl(p.query)); g_ = qq.get('data') or datetime.date.today().isoformat()
             return self.invia({'data': g_, 'note': DR.giornata(g_), 'azioni': DR.azioni_aperte(), 'eventi': DR.eventi_giorno(g_), 'calendario': leggi_json(CAL_REALIZED_FILE, {}), 'nomi': {i: DR.nome_comune(i) for r in DR.giornata(g_) for i in r.get('comuni', [])}})
@@ -16990,7 +16996,25 @@ class Gestore(SimpleHTTPRequestHandler):
         if p.path == '/api/realized/dati':
             n = d.get('f') or ''
             if n not in REALIZED_DATI or not isinstance(d.get('dati'), dict): return self.invia({'errore': 'non ammesso'}, 400)
-            scrivi_json(os.path.join(DATI, 'realized-' + n + '.json'), d['dati']); return self.invia({'ok': True})
+            f_ = os.path.join(DATI, 'realized-' + n + '.json')
+            if n != 'pipeline': scrivi_json(f_, d['dati']); return self.invia({'ok': True})
+            import storia_comune as ST                       # v2.55.0: le attività già salvate non spariscono e ogni cambio va nella storia del Comune
+            with _PRATICHE:
+                if os.path.exists(f_):
+                    try: prima_ = json.load(open(f_, encoding='utf-8'))
+                    except ValueError: return self.invia({'errore': 'archivio delle pratiche rovinato: non lo sovrascrivo, recuperalo dal backup'}, 500)
+                else: prima_ = {}
+                dopo_ = ST.unisci_pratica(prima_, d['dati']); scrivi_json(f_, dopo_)
+                ST.registra_pratica(prima_, dopo_)
+            return self.invia({'ok': True})
+        if p.path == '/api/storia-comune':                    # v2.55.0: nuova voce o annullamento (si aggiunge sempre una riga)
+            import storia_comune as ST, diario_realized as DR
+            ipa_ = str(d.get('ipa') or '')
+            if not any(c_['ipa'] == ipa_ for c_ in DR._comuni()): return self.invia({'errore': 'Comune non trovato'}, 404)
+            try:
+                if d.get('annulla'): ST.annulla(ipa_, str(d['annulla'])); return self.invia({'ok': True})
+                return self.invia({'ok': True, 'voce': ST.aggiungi(ipa_, d.get('tipo') or 'nota', d.get('testo'), d.get('data') or '', d.get('chi') or '')})
+            except ValueError as ex: return self.invia({'errore': str(ex)[:200]}, 400)
         if p.path == '/api/realized/materiale/apri':          # apre il file (bozza .eml in Mail, PDF, PNG) o mostra la cartella
             n = os.path.basename(d.get('n') or ''); f = os.path.join(MATERIALE_REALIZED, n) if n else MATERIALE_REALIZED
             if not os.path.exists(f):
