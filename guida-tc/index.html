@@ -14,7 +14,7 @@
 <script>document.getElementById('vins-porta').textContent = location.port || '9901';</script>
 <style>/* v2.48.0 — barra a 6 voci e barra in alto ridotta (gli elementi restano nella pagina, solo nascosti) */
 body[data-area="comuni"] #menu a.cap.sotto[data-area="comuni"],body[data-area="energia"] #menu a.cap.sotto[data-area="energia"],
-body[data-area="sapere"] #menu a.cap.sotto[data-area="sapere"],body[data-area="server"] #menu a.cap.sotto[data-area="server"],body[data-area="impostazioni"] #menu a.cap.sotto[data-area="impostazioni"]{display:flex}
+body[data-area="sapere"] #menu a.cap.sotto[data-area="sapere"],body[data-area="impostazioni"] #menu a.cap.sotto[data-area="impostazioni"]{display:flex}
 #santo-bt,#meteo-bt,#finder-bt,#sync-g,#riavvia-bt,#aiuto-bt,#navbt,#sidebar .avanz{display:none!important}
 .en-griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin-top:14px}
 .en-card{display:block;background:#fff;color:#14213d;border:1px solid #d8dee9;border-radius:10px;padding:16px;text-decoration:none}
@@ -30,7 +30,7 @@ body[data-area="sapere"] #menu a.cap.sotto[data-area="sapere"],body[data-area="s
 <div class="wrap">
   <aside id="sidebar">
     <div class="brand">
-      <div class="logo">VinS</div>
+      <div class="logo">VinS <small style="font-size:.6em;font-weight:600;letter-spacing:0">· 9903</small></div>
       <div class="sub">Realized · gestione energetica per la PA · Campania</div>
     </div>
 
@@ -47,8 +47,8 @@ body[data-area="sapere"] #menu a.cap.sotto[data-area="sapere"],body[data-area="s
         <a class="cap evid area" data-vista="mappacomuni" data-area="comuni"><span class="num">🏛</span><span>Comuni</span></a>
         <a class="cap sotto" data-vista="mappacomuni" data-area="comuni"><span class="num">🗺</span><span>Mappa ed elenco</span></a>
         <a class="cap sotto" data-vista="comunimese" data-area="comuni"><span class="num">🧭</span><span>Percorso</span></a>
-        <a class="cap evid area" data-vista="energia" data-area="energia"><span class="num">⚡</span><span>Energia e gare</span></a>
-        <a class="cap sotto" id="vai-fatture" href="#" target="_blank" data-area="energia" title="Fatture energia elettrica: estrazione, modulo EE, migliorie e confronto offerte (porta 9003)"><span class="num">🧾</span><span>Fatture e confronto offerte</span></a>
+        <a class="cap evid area" data-vista="energia" data-area="energia"><span class="num">⚡</span><span>Energia</span></a>
+        <a class="cap sotto" id="vai-fatture" href="#" target="_blank" data-area="energia" title="Fatture energia elettrica: estrazione, modulo EE, migliorie e confronto offerte (porta 9003)"><span class="num">🧾</span><span>Fatture e confronto offerte · 9003</span></a>
         <a class="cap sotto" data-vista="modulifornitori" data-area="energia"><span class="num">🖊</span><span>Moduli fornitori</span></a>
         <a class="cap evid area" data-vista="messaggi" data-area="messaggi"><span class="num">✉</span><span>Messaggi</span></a>
         <a class="cap sotto" data-vista="messaggi" data-area="messaggi"><span class="num">📤</span><span>Da inviare</span></a>
@@ -67,11 +67,10 @@ body[data-area="sapere"] #menu a.cap.sotto[data-area="sapere"],body[data-area="s
         <a class="cap sotto" data-vista="formazione" data-area="sapere"><span class="num">🎓</span><span>Formazione</span></a>
         <a class="cap sotto" data-vista="affiancamento" data-area="sapere"><span class="num">🤝</span><span>Affiancamento</span></a>
         <a class="cap sotto" data-vista="stampabili" data-area="sapere"><span class="num">🖨️</span><span>Modelli stampabili</span></a>
-        <!-- v2.54.1: solo i server di Realized sopra la 9903; i server di altri progetti (porte sotto la 9903) qui non devono comparire MAI (Vincenzo, 23/12/2026) -->
-        <a class="cap evid area" data-vista="server" data-area="server"><span class="num">🔗</span><span>Altri server</span></a>
-        <a class="cap sotto" id="vai-libreria" href="#" target="_blank" data-area="server" title="Avanzamento dello scarico degli atti (porta 9904)"><span class="num">📚</span><span>Libreria atti · 9904</span></a>
-        <a class="cap sotto" id="vai-radar" href="#" target="_blank" data-area="server" title="Avvisi e scadenze dei contratti (porta 9905)"><span class="num">📡</span><span>Radar gare · 9905</span></a>
-        <a class="cap sotto" id="vai-excel" href="#" target="_blank" data-area="server" title="File xlsx dei Comuni per regione (porta 9906)"><span class="num">📊</span><span>Excel dei Comuni · 9906</span></a>
+        <!-- v2.54.2: tre voci principali sempre visibili, senza gruppo da aprire; solo i server di Realized sopra la 9903; i server di altri progetti (porte sotto la 9903) qui non devono comparire MAI (Vincenzo, 23/12/2026) -->
+        <a class="cap evid" id="vai-libreria" href="#" target="_blank" rel="noopener" title="Avanzamento dello scarico degli atti (porta 9904)"><span class="num">📚</span><span>Libreria atti · 9904</span></a>
+        <a class="cap evid" id="vai-radar" href="#" target="_blank" rel="noopener" title="Avvisi e scadenze dei contratti (porta 9905)"><span class="num">📡</span><span>Radar gare · 9905</span></a>
+        <a class="cap evid" id="vai-excel" href="#" target="_blank" rel="noopener" title="File xlsx dei Comuni per regione (porta 9906)"><span class="num">📊</span><span>Excel dei Comuni · 9906</span></a>
         <a class="cap evid area" data-vista="impostazioni" data-area="impostazioni"><span class="num">⚙</span><span>Impostazioni</span></a>
         <a class="cap sotto" data-vista="impostazioni" data-area="impostazioni"><span class="num">🔑</span><span>Chiavi e motori</span></a>
         <a class="cap sotto" data-vista="collegamenti" data-area="impostazioni"><span class="num">🔗</span><span>Collegamenti (bot, WhatsApp, mail)</span></a>

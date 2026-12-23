@@ -14,7 +14,7 @@ const Tour = {
   GUIDE:{   // v2.49.2 (20/12/2026): guide riscritte per Realized PA; v2.52.0: testi allineati al menu attuale
     primi:{titolo:'Primi passi', durata:'1 minuto', pagina:'', passi:[
       {sel:'.brand', titolo:'VinS Realized', testo:'Questo è <b>VinS</b>, lo strumento di lavoro di Realized PA: i Comuni, l’energia elettrica delle loro utenze, le gare, l’agenda e i messaggi in un posto solo.'},
-      {sel:'#menu', titolo:'Sette voci', testo:'<b>Oggi</b> (la giornata e l’agenda), <b>Comuni</b> (mappa ed elenco, Percorso), <b>Energia e gare</b> (fatture, confronto offerte, radar), <b>Messaggi</b>, <b>Altri server</b> (Libreria atti, Radar gare, Excel), <b>Sapere</b> (mansionario, normativa, Chiedi, materiale) e <b>Impostazioni</b>. Sotto ogni voce compaiono le sue pagine.'},
+      {sel:'#menu', titolo:'Il menu', testo:'<b>Oggi</b> (la giornata e l’agenda), <b>Comuni</b> (mappa ed elenco, Percorso), <b>Energia</b> (fatture, confronto offerte), <b>Messaggi</b>, <b>Libreria atti</b>, <b>Radar gare</b>, <b>Excel dei Comuni</b>, <b>Sapere</b> (mansionario, normativa, Chiedi, materiale) e <b>Impostazioni</b>. Sotto ogni voce compaiono le sue pagine.'},
       {sel:'#q', titolo:'Cerca uno strumento', testo:'Scrivi cosa vuoi fare («confronto offerte», «scadenze Consip», «giro dei Comuni») e VinS ti dice dove andare. Trova anche le pagine che non sono nel menu.'},
       {sel:'#versione', titolo:'La versione e le novità', testo:'Un clic sul numero apre lo <b>storico</b> con cosa è cambiato.'},
       {sel:'#wa-switch', titolo:'WhatsApp e mail', testo:'Pallino <b>verde</b>: collegato. <b>Giallo</b>: da collegare. Si aprono con un clic.'},
@@ -29,7 +29,7 @@ const Tour = {
       {vista:'comunimese', intro:true, titolo:'Comuni del mese', testo:'I Comuni da sentire questo mese, con l’esito da segnare dopo la chiamata.'}
     ]},
 
-    energia:{titolo:'Energia e gare', durata:'1 minuto', pagina:'energia', passi:[
+    energia:{titolo:'Energia', durata:'1 minuto', pagina:'energia', passi:[
       {vista:'energia', intro:true, titolo:'Gli strumenti dell’energia', testo:'<b>Fatture e confronto offerte</b>: carichi le bollette del Comune, VinS estrae POD e consumi, crea il modulo EE e confronta le offerte. <b>Radar gare</b>: avvisi, adesioni Consip e scadenze dei contratti. <b>Moduli fornitori</b>: compilazione dei moduli per il Comune.'},
       {intro:true, titolo:'Mai cifre di risparmio', testo:'Nei testi per i Comuni non si promettono cifre di risparmio: il confronto mostra i dati, la decisione resta all’ente.'}
     ]},
@@ -58,7 +58,7 @@ const Tour = {
   CAPITOLI:[
     ['primi', 'Orientarsi', 'Dove sono gli strumenti e cosa dicono i pallini in alto.'],
     ['comuni', 'I Comuni', 'La mappa e l’elenco sono la base: ogni giorno parti da lì per scegliere chi sentire e dove andare.'],
-    ['energia', 'Energia e gare', 'Bollette, confronto offerte e gare: il cuore del lavoro con i Comuni.'],
+    ['energia', 'Energia', 'Bollette, confronto offerte e moduli: il cuore del lavoro con i Comuni.'],
     ['agenda', 'Pianificare', 'Appuntamenti, telefonate e prossimi passi in un solo calendario.'],
     ['toni', 'Scrivere ai Comuni', 'Il registro giusto per sindaci, responsabili e uffici.'],
     ['vgdv', 'Farsi aiutare', 'VgdV conosce il mansionario e i dati: usalo per preparare un incontro o una risposta.']

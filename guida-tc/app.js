@@ -10,7 +10,6 @@ const VISTE = {
   gesti:            {titolo:'Gesti sul telefono',     render:() => Gesti.render()},
   dashboard:        {titolo:'Dashboard',              render:() => Dashboard.render()},
   settimane:        {titolo:'Settimane',              render:() => Settimane.render()},   // v3.63.0   // v3.16.0
-  server:           {titolo:'Altri server',           render:() => EnergiaGare.server()},
   agenda:           {titolo:'Agenda',                 render:() => Agenda.render()},
   vocali:           {titolo:'Note vocali',            render:() => NoteVocali.render()},
   info:             {titolo:'Info di lavoro',         render:() => InfoLavoro.render()},
@@ -47,7 +46,7 @@ const VISTE = {
   monitoraggio:     {titolo:'Monitoraggio dati',      render:() => Monitoraggio.render()},
   comunimese:       {titolo:'Comuni del mese', render:() => ComuniMese.render()},
   modulifornitori:  {titolo:'Moduli fornitori · Compilazione moduli', render:() => '<iframe src="/moduli-fornitori.html" style="width:100%;height:calc(100vh - 170px);border:0;border-radius:10px;background:#fff"></iframe><p style="font-size:12px;margin-top:6px"><a href="/moduli-fornitori.html" target="_blank">Apri in una scheda a parte ↗</a></p>'},
-  energia:          {titolo:'Energia e gare',         render:() => EnergiaGare.render()},   // v2.48.0
+  energia:          {titolo:'Energia',                render:() => EnergiaGare.render()},   // v2.48.0
   comparazioni:     {titolo:'Moduli fornitori · Comparazioni e preventivi', render:() => '<h1>⚖ Comparazioni e preventivi</h1><p><b>Sezione da attivare.</b> Qui arriveranno il confronto tra le offerte dei fornitori di energia e la preparazione dei preventivi per i Comuni.</p>'},
   mancanti:         {titolo:'Dati mancanti',          render:() => Monitoraggio.mancanti()},
   rubricacomuni:    {titolo:'Rubrica Comuni',         render:() => RubricaComuni.render()},
@@ -61,26 +60,16 @@ const VISTE = {
   uso:              {titolo:'Uso delle funzioni',     render:() => Uso.render()}
 };
 
-/* v2.48.0 — «Energia e gare»: una pagina sola che porta agli strumenti delle altre porte */
+/* v2.48.0 — «Energia»: fatture (9003) e moduli; 9904, 9905 e 9906 sono voci principali della barra (v2.54.2) */
 const EnergiaGare = {
-  /* v2.54.1 — i server di Realized sopra la 9903. Elenco fisso: qui non si aggiungono server di altri progetti (Vincenzo, 23/12/2026) */
-  server(){
-    const c = (p, ic, t, s) => `<a class="en-card" href="${this.link(p)}" target="_blank"><span style="font-size:26px">${ic}</span><b>${t}</b><small>${s} · porta ${p}</small></a>`;
-    return `<h1>🔗 Altri server</h1><p class="occhiello">Gli altri server di Realized. Si aprono in una scheda nuova.</p><div class="en-griglia">
-      ${c(9904, '📚', 'Libreria atti', 'Avanzamento dello scarico degli atti')}
-      ${c(9905, '📡', 'Radar gare', 'Avvisi, adesioni Consip e scadenze dei contratti')}
-      ${c(9906, '📊', 'Excel dei Comuni', 'Il file xlsx dei Comuni per regione')}</div>`;
-  },
-  link(p){ return {9003:'/fatture/', 9904:'/libreria/', 9905:'/radar/', 9906:'/excel/'}[p]; },   // v2.49.0: tutto passa dal 9903
+  link(p){ return {9003:'/fatture/'}[p]; },   // v2.49.0: tutto passa dal 9903
   render(){
     const c = (href, ic, t, s, nuova) => `<a class="en-card" href="${href}" ${nuova ? 'target="_blank"' : ''}><span style="font-size:26px">${ic}</span><b>${t}</b><small>${s}</small></a>`;
-    return `<h1>⚡ Energia e gare</h1>
-      <p class="occhiello">Gli strumenti sull'energia dei Comuni, in un posto solo.</p>
+    return `<h1>⚡ Energia</h1>
+      <p class="occhiello">Fatture, confronto offerte e moduli dei fornitori. Radar gare ed Excel dei Comuni sono voci del menu a sinistra.</p>
       <div class="en-griglia">
         ${c(this.link(9003), '🧾', 'Fatture e confronto offerte', 'Carica le bollette, crea il modulo EE, confronta le offerte', true)}
-        ${c(this.link(9905), '📡', 'Radar gare', 'Avvisi, adesioni Consip e scadenze dei contratti', true)}
         ${c('#modulifornitori', '🖊', 'Moduli fornitori', 'Compila i moduli dei fornitori per un Comune', false)}
-        ${c(this.link(9906), '📊', 'Excel dei Comuni', 'Il file xlsx dei Comuni per regione', true)}
       </div>`;
   }
 };
