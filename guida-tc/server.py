@@ -14039,12 +14039,15 @@ def realized_crea_evento(ev):
     if r.get('errore'): return {'errore': r['errore']}
     return {'ok': True, 'eventId': _id_da(r.get('dati') or {}, 'event', 'response_data')}
 
-DR_GUIDA = ('👋 Benvenuto nel bot di lavoro Realized (v1.22.0).\n'
+DR_GUIDA = ('👋 Benvenuto nel bot di lavoro Realized (v2.66.0).\n'
             'Qui parli con il tuo assistente: domande sui Comuni, note e vocali, agenda, moduli PDF.\n\n'
-            '🚀 PRIMI PASSI\n'
-            '1️⃣ Scrivi /oggi → agenda e cose da fare.\n'
-            '2️⃣ Scrivi /mese → i Comuni assegnati questo mese e la prossima azione.\n'
-            '3️⃣ Manda un vocale: «Ho chiamato il tecnico di Villaricca, appuntamento giovedì alle 11» → te lo trasformo in nota, azione e calendario. Tu confermi.\n\n'
+            '👇 I PULSANTI (se spariscono: /menu)\n'
+            '☀️ Oggi → impegni, 5 Comuni da chiamare, cose da fare. Arriva anche da solo alle 7:30.\n'
+            '🏛 Comuni → apri un Comune: chiama, scheda, esito, nota, storia, affida a un collega.\n'
+            '✅ Esito → scegli il Comune e com’è andata: fase, richiamo e Storia si aggiornano.\n'
+            '⚙️ Altro → collaboratori, notifiche, regioni da chiamare, recap, moduli.\n\n'
+            '🚀 A VOCE\n'
+            '🎙 Manda un vocale: «Ho chiamato il tecnico di Villaricca, appuntamento giovedì alle 11» → te lo trasformo in nota, azione e calendario. Tu confermi e tocchi com’è andata.\n\n'
             '❓ DOMANDE (scrivi o detta): «Mondragone è in Consip?» · «Chi è il RUP di Pollena Trocchia?» · «Scheda di Acerra» · «10 Comuni vicini a Napoli»\n'
             '📝 NOTE: racconta cosa hai fatto o devi fare (anche «nota: …»). Senza scadenza = «da destinarsi»: torna ogni mattina.\n'
             '📄 MODULI: scrivi «modello» (o «modello Volla») → scegli Comune, fornitore e modulo → ricevi il PDF compilato in BOZZA.\n'
@@ -14054,7 +14057,7 @@ DR_GUIDA = ('👋 Benvenuto nel bot di lavoro Realized (v1.22.0).\n'
             '🛠 IN TARATURA (usali, ma controlla il risultato):\n'
             '• Moduli PDF: molti modelli sono «da controllare»: posizioni e campi vanno verificati prima della firma.\n'
             '• Vocali: Comuni, date e persone a volte vanno corretti con ✏️ Correggi.\n'
-            '• /mese e Comuni del mese: prima versione; avvisi automatici prima degli appuntamenti in arrivo.\n'
+            '• /mese e Comuni del mese: prima versione.\n'
             '• Risposte sui dati: dove i dati mancano te lo dico; i numeri vanno verificati sugli atti.\n'
             'Nulla viene inviato a Comuni o fornitori senza il tuo OK. Se qualcosa non va, annotalo con un vocale «nota: problema bot …».')
 DR_DESCRIZIONE = 'Assistente di Vincenzo per Realized. Fai domande sui Comuni (es. «Mondragone è in Consip?»), oppure manda note, vocali e la posizione: le trasformo in azioni e agenda. Scrivi /aiuto.'
@@ -14103,8 +14106,7 @@ def _ag_telegram(chat, q):
 
 def _dr_imposta_comandi():
     try:
-        _tg('setMyCommands', {'commands': [{'command': 'oggi', 'description': 'Agenda e cose da fare'}, {'command': 'mese', 'description': 'Comuni del mese: fase e prossima azione'}, {'command': 'rettifica', 'description': 'Rettifica o nota su una scheda (in giallo)'}, {'command': 'scheda', 'description': 'Scheda modello PDF di un Comune + percorso Maps'}, {'command': 'modello', 'description': 'Compila un modulo PDF (Comune, fornitore, modello)'}, {'command': 'assegna', 'description': 'Assegna Comuni al mese'}, {'command': 'nota', 'description': 'Nuovo appunto'}, {'command': 'recap', 'description': 'Recap della giornata'}, {'command': 'recapword', 'description': 'Recap in Word (oggi, settimana, Comune)'},
-                                           {'command': 'comune', 'description': 'Scheda e contatti di un Comune'}, {'command': 'impostascheda', 'description': 'Scegli voci e impaginazione della scheda'}, {'command': 'agenda', 'description': 'Agenda del giorno'}, {'command': 'confronto', 'description': 'Confronto bollette di un Comune (già fatti)'}, {'command': 'carica', 'description': 'Link per caricare bollette sul server'}, {'command': 'brain', 'description': 'Cerca nel second brain (norme, procedure) con la fonte'}, {'command': 'fonte', 'description': 'Manda il file originale del second brain'}, {'command': 'aiuto', 'description': 'Come chiedere e cosa so fare'}]})
+        BL.comandi()                                    # v2.66.0: ognuno vede solo i comandi del suo ruolo
         _tg('setMyDescription', {'description': DR_DESCRIZIONE}); _tg('setMyShortDescription', {'short_description': 'Domande sui Comuni, note vocali, agenda Realized'})
     except Exception as e:
         print('[bot-comandi]', e)
@@ -14124,7 +14126,7 @@ def vgdv_scollega(chat):
     if str(chat) not in ad + ut: return {'errore': 'Chat non abbinata'}
     if str(chat) in ad and len(ad) == 1: return {'errore': 'Deve restare almeno un amministratore'}
     bb['chatVgdV'] = [x for x in ad if x != str(chat)]; bb['chatUtenti'] = [x for x in ut if x != str(chat)]; c['telegram_bot'] = bb; scrivi_json(CONFIG, c)
-    try: _tg_testo(chat, '🔌 Questa chat è stata scollegata. Non riceverai più messaggi.')
+    try: BL.comandi(chat); _tg_testo(chat, '🔌 Questa chat è stata scollegata. Non riceverai più messaggi.')
     except Exception: pass
     return {'ok': True, 'restano': len(bb['chatVgdV']) + len(bb['chatUtenti'])}
 
@@ -14206,10 +14208,10 @@ def _dr_extra(chat, r):
     ch = DR.possibili_chiusure(r)
     if ch: _tg('sendMessage', {'chat_id': chat, 'text': '🔎 Sembra che tu abbia fatto qualcosa che avevi in sospeso. Lo segno come fatto?', 'reply_markup': {'inline_keyboard': [[{'text': '✔️ ' + a['testo'][:48], 'callback_data': 'dr:fatta:%s:%s' % (a['nota'], a['id'])}] for a in ch]}})
 
-def _dr_oggi(chat):
-    import diario_realized as DR
-    ap = DR.azioni_aperte()[:8]
-    _tg('sendMessage', {'chat_id': chat, 'text': DR.agenda_mattina() + ('\n\nTocca per segnare come fatto:' if ap else ''), 'reply_markup': {'inline_keyboard': [[{'text': '✔️ ' + a['testo'][:50], 'callback_data': 'dr:fatta:%s:%s' % (a['nota'], a['id'])}] for a in ap]} if ap else None})
+import bot_lavoro as BL      # v2.66.0: esiti, vocali dopo la visita, messaggio del mattino, menu a pulsanti, ingressi con approvazione
+BL.S = sys.modules[__name__]
+
+def _dr_oggi(chat): return BL.oggi_tg(chat)
 
 def _sc_tastiera():
     import importlib, scheda_config as SCF; importlib.reload(SCF)
@@ -14343,34 +14345,57 @@ def cm_calendario(r, a):
                               'durata_min': 60 if a['tipo'] == 'appuntamento' else 15, 'luogo': a.get('luogo') or ('Comune di ' + r['nome'].split(' (')[0]),
                               'descrizione': 'Fase %d · %s' % (a['fase'], ('Soggetto: %s %s %s' % (s_.get('nome', ''), s_.get('ruolo', ''), s_.get('telefono', ''))).strip() if s_ else '')})
 
-def telefonata_comune(ipa, d, solo_percorso=False):
-    """v2.57.0: registra la telefonata, fa avanzare il Comune nel Percorso e nella pratica, crea il prossimo richiamo.
-    solo_percorso: la nota e l'evento in agenda li ha già creati «＋ Attività»."""
-    import comuni_mese as CM, diario_realized as DR, storia_comune as ST
-    k = next(c for c in DR._comuni() if c['ipa'] == ipa); esito, nota = d.get('esito') or '', str(d.get('testo') or '').strip()
-    if d.get('data') and str(d['data']) > datetime.date.today().isoformat(): raise ValueError('la telefonata non può essere nel futuro')
-    r = CM.telefonata(ipa, '%s (%s)' % (k['nome'], k.get('prov', '')), esito, nota, {'nome': str(d.get('chi') or '').strip()} if esito in ('parlato', 'appuntamento') else None,
-                      d.get('quando') or '', d.get('ora') or '', str(d.get('luogo') or '')[:200])
-    a, c = r['azione'], r['comune']
-    if not solo_percorso: ST.aggiungi(ipa, 'telefonata', CM.ESITI_TEL[esito] + (' · ' + nota if nota else ''), d.get('data') or '', d.get('chi') or '', esito=esito)
-    gg = '/'.join(reversed(a['scadenza'].split('-')))
+def _pratica_cambia(ipa, fn):
+    """una modifica alla pratica di un Comune (realized-pipeline.json): lucchetto, storia, e mai sopra un file rovinato"""
+    import storia_comune as ST
     f_ = os.path.join(DATI, 'realized-pipeline.json')
     with _PRATICHE:
         try: P_ = json.load(open(f_, encoding='utf-8')) if os.path.exists(f_) else {}
-        except ValueError: raise RuntimeError('telefonata registrata, ma l’archivio delle pratiche è rovinato: recuperalo dal backup')
-        prima_ = P_.get('pr-ipa-' + ipa) or {}; v_ = dict({'persone': [], 'note': ''}, **prima_); fase_ = v_.get('fase') or 'da_contattare'
+        except ValueError: raise RuntimeError('l’archivio delle pratiche è rovinato: recuperalo dal backup')
+        v_ = dict({'persone': [], 'note': ''}, **(P_.get('pr-ipa-' + ipa) or {})); v_.setdefault('fase', 'da_contattare'); prima_ = v_.get('prossima'); fn(v_)
+        dopo_ = dict(P_, **{'pr-ipa-' + ipa: v_}); scrivi_json(f_, dopo_); ST.registra_pratica(P_, dopo_, salta=('prossima',) if v_.get('prossima') != prima_ else ())
+
+
+def _contatto_comune(ipa, d, visita, solo_percorso):
+    """registra una telefonata o una visita: Storia, Percorso, pratica e prossimo passo.
+    d['autore'] = collaboratore che scrive dal bot (l'impegno non va nel calendario di Vincenzo) · d['passo'] = prossimo passo detto a voce"""
+    import comuni_mese as CM, diario_realized as DR, storia_comune as ST
+    k = next(c for c in DR._comuni() if c['ipa'] == ipa); esito, nota = d.get('esito') or '', str(d.get('testo') or '').strip(); autore, passo = d.get('autore') or '', str(d.get('passo') or '').strip()
+    if d.get('data') and str(d['data']) > datetime.date.today().isoformat(): raise ValueError('la %s non può essere nel futuro' % ('visita' if visita else 'telefonata'))
+    nome = '%s (%s)' % (k['nome'], k.get('prov', '')); chi = {'nome': str(d.get('chi') or '').strip()}
+    if visita: r = CM.visita(ipa, nome, esito, passo, chi, d.get('quando') or '', d.get('ora') or '', bool(d.get('incontro')))
+    else: r = CM.telefonata(ipa, nome, esito, passo or nota, chi if esito in ('parlato', 'appuntamento') else None, d.get('quando') or '', d.get('ora') or '', str(d.get('luogo') or '')[:200])
+    a, c = r['azione'], r['comune']
+    if not solo_percorso:
+        ST.aggiungi(ipa, 'incontro' if visita else 'telefonata', (CM.ESITI_VISITA if visita else CM.ESITI_TEL)[esito] + (' · ' + nota if nota else '') + (' (registrata da %s, dal bot)' % autore if autore else ''), d.get('data') or '', d.get('chi') or '', esito=esito)
+    gg = '/'.join(reversed(a['scadenza'].split('-')))
+    def cambia(v_):
+        fase_ = v_['fase']
+        if visita and esito != 'non_interessato' and fase_ in ('da_contattare', 'contattato', 'scartato'): fase_ = 'incontro'
         if esito in ('parlato', 'segreteria') and fase_ in ('da_contattare', 'scartato'): fase_ = 'contattato'
         if esito == 'appuntamento' and fase_ in ('da_contattare', 'contattato', 'scartato'): fase_ = 'incontro'
         if esito == 'non_interessato' and fase_ != 'attivo': fase_ = 'scartato'
-        v_.update(fase=fase_, prossima='%s%s %s' % (gg, ' ' + a['ora'] if a.get('ora') else '', a['testo'])); dopo_ = dict(P_, **{'pr-ipa-' + ipa: v_})
-        scrivi_json(f_, dopo_); ST.registra_pratica(P_, dopo_, salta=('prossima',))
+        v_.update(fase=fase_, prossima='%s%s %s' % (gg, ' ' + a['ora'] if a.get('ora') else '', a['testo']))
+    try: _pratica_cambia(ipa, cambia)
+    except RuntimeError as ex: raise RuntimeError('%s registrata, ma %s' % ('visita' if visita else 'telefonata', ex))
     cal = None
-    if not solo_percorso:
+    if not solo_percorso and not autore:
         try: cal = cm_calendario(c, a)
         except Exception as ex: cal = {'errore': repr(ex)[:120]}
     fatto = 'fase %d · %s' % (c['fase'], CM.FASI[c['fase']].split(' · ')[0]) if c['stato'] == 'attivo' else c['stato']
     return {'ok': True, 'comune': c['nome'], 'fase': fatto, 'prossima': a['testo'], 'quando': gg, 'calendario': (cal or {}).get('errore') or '',
             'riassunto': '%s: %s. Prossimo passo il %s: %s' % (c['nome'], fatto, gg, a['testo'])}
+
+
+def telefonata_comune(ipa, d, solo_percorso=False):
+    """v2.57.0: registra la telefonata, fa avanzare il Comune nel Percorso e nella pratica, crea il prossimo richiamo.
+    solo_percorso: la nota e l'evento in agenda li ha già creati «＋ Attività»."""
+    return _contatto_comune(ipa, d, False, solo_percorso)
+
+
+def visita_comune(ipa, d, solo_percorso=False):
+    """v2.66.0: lo stesso per una visita (esiti in comuni_mese.ESITI_VISITA)"""
+    return _contatto_comune(ipa, d, True, solo_percorso)
 
 
 _MF = {}     # chat → stato della «schermata» di compilazione (un solo messaggio che si aggiorna)
@@ -14529,9 +14554,11 @@ def _co_elenco(chat, msg_id=None):
     A = vgdv_abbinate(); U = [x for x in A if x['ruolo'] == 'utente']; n_ad = sum(1 for x in A if x['ruolo'] == 'amministratore')
     t = '👥 Collaboratori abbinati al bot: %d consulenti · %d amministratori\n\n' % (len(U), n_ad)
     t += '\n'.join('%d. %s' % (i + 1, _co_nome(x)) for i, x in enumerate(U)) if U else 'Nessun consulente abbinato.'
-    t += ('\n\nTocca «Scollega» per togliere l’accesso a una persona (ti chiedo conferma). Per escluderla davvero cambia anche il codice consulenti, '
-          'altrimenti con il vecchio codice può riabbinarsi.')
-    tast = [[{'text': '⛔ Scollega %d. %s' % (i + 1, (x.get('nome') or x.get('username') or 'senza nome')[:30]), 'callback_data': 'co:s:' + x['chat']}] for i, x in enumerate(U)]
+    Q = BL.richieste(); pers = BL.stato()['persone']
+    if Q: t += '\n\n🔐 Richieste di ingresso:\n' + '\n'.join('• %s%s · %s · %s' % (x['nome'], ' @' + x['username'] if x.get('username') else '', 'AMMINISTRATORE' if x['ruolo'] == 'amministratore' else 'collaboratore', 'in attesa' if x['stato'] == 'attesa' else 'rifiutata') for x in Q[:10])
+    t += '\n\nChi scrive il codice entra solo se lo approvi. «Chi è» collega la persona al nome a cui affidi i Comuni. «Scollega» toglie l’accesso (ti chiedo conferma).'
+    tast = [[{'text': '✅ Approva ' + x['nome'][:20], 'callback_data': 'bl:a:%s:si' % x['chat']}] + ([{'text': '⛔ Rifiuta', 'callback_data': 'bl:a:%s:no' % x['chat']}] if x['stato'] == 'attesa' else []) for x in Q[:10]]
+    tast += [[{'text': '👤 %d. %s' % (i + 1, pers.get(x['chat']) or 'Chi è?')[:40], 'callback_data': 'bl:w:' + x['chat']}, {'text': '⛔ Scollega %d' % (i + 1), 'callback_data': 'co:s:' + x['chat']}] for i, x in enumerate(U)]
     tast.append([{'text': '🔄 Nuovo codice consulenti', 'callback_data': 'co:c'}])
     tast.append([{'text': '✖ Chiudi', 'callback_data': 'co:x'}])
     return _co_schermo(chat, t, tast, msg_id)
@@ -14546,11 +14573,11 @@ def _co_callback(chat, dati, cb):
         x = next((y for y in vgdv_abbinate() if y['chat'] == ch and y['ruolo'] == 'utente'), None)
         if not x: return _co_schermo(chat, 'Questa persona non risulta più tra i consulenti abbinati.', [[{'text': '◀ Elenco', 'callback_data': 'co:l'}]], msg_id)
         if az == 's':
-            return _co_schermo(chat, '⛔ Scollego %s?\nNon potrà più usare il bot finché non si riabbina con il codice consulenti.' % _co_nome(x),
+            return _co_schermo(chat, '⛔ Scollego %s?\nNon potrà più usare il bot. Per rientrare servono il codice e la tua approvazione.' % _co_nome(x),
                                [[{'text': '✅ Sì, scollega', 'callback_data': 'co:S:' + ch}, {'text': '◀ No, torna all’elenco', 'callback_data': 'co:l'}]], msg_id)
         r_ = vgdv_scollega(ch)
         if r_.get('errore'): return _co_schermo(chat, '✗ ' + r_['errore'], [[{'text': '◀ Elenco', 'callback_data': 'co:l'}]], msg_id)
-        return _co_schermo(chat, '✅ %s scollegato.\nSe conosce il codice consulenti può riabbinarsi: per escluderlo davvero cambia il codice.' % _co_nome(x),
+        return _co_schermo(chat, '✅ %s scollegato.\nPer rientrare servono il codice e la tua approvazione.' % _co_nome(x),
                            [[{'text': '🔄 Nuovo codice consulenti', 'callback_data': 'co:c'}], [{'text': '◀ Elenco', 'callback_data': 'co:l'}]], msg_id)
     if az == 'c':
         return _co_schermo(chat, '🔄 Cambio il codice consulenti?\nChi è già abbinato resta; il vecchio codice smette di funzionare. Il nuovo codice va dato a voce o in privato ai nuovi colleghi.',
@@ -14561,7 +14588,7 @@ def _co_callback(chat, dati, cb):
         nuovo = '%06d' % random.randint(0, 999999)
         while nuovo == b_.get('codiceVgdV'): nuovo = '%06d' % random.randint(0, 999999)
         b_['codiceUtenti'] = nuovo; c_['telegram_bot'] = b_; scrivi_json(CONFIG, c_)
-        return _co_schermo(chat, '✅ Nuovo codice consulenti: %s\nI colleghi si abbinano scrivendo al bot «/vgdv %s». Il vecchio codice non funziona più.' % (nuovo, nuovo),
+        return _co_schermo(chat, '✅ Nuovo codice consulenti: %s\nI colleghi scrivono al bot «/vgdv %s» e tu li approvi. Il vecchio codice non funziona più.' % (nuovo, nuovo),
                            [[{'text': '◀ Elenco', 'callback_data': 'co:l'}]], msg_id)
 
 def _dr_comando(chat, testo):
@@ -14685,6 +14712,9 @@ def _dr_comando(chat, testo):
 def _dr_callback(chat, cb):
     import diario_realized as DR
     dati = cb.get('data') or ''; _tg('answerCallbackQuery', {'callback_query_id': cb['id']})
+    if dati.startswith('bl:'):
+        try: return BL.tocco(chat, dati, cb)
+        except Exception as e_: print('[bot-lavoro]', repr(e_)[:300], flush=True); return _tg_testo(chat, '✗ Errore: %s' % str(e_)[:200])
     if dati.startswith('sc:'): return _sc_callback(chat, cb, dati)
     if dati.startswith('mf:'): return _mf_callback(chat, dati, cb)
     if dati.startswith('sk:'): return _sk_callback(chat, dati, cb)
@@ -14720,7 +14750,7 @@ def _dr_callback(chat, cb):
     if az == 'fatta':
         DR.imposta_stato(idn, 'azioni', aid, 'fatta'); a = next((x for x in r['azioni'] if x['id'] == aid), {}); return _tg_testo(chat, '✔️ Fatto: ' + (a.get('testo') or ''))
     if az == 'ok':
-        DR.conferma(idn, tutto=False, azioni=[a['id'] for a in r['azioni']]); k = _dr_promemoria_tg(chat, idn); return _tg_testo(chat, '✅ Nota confermata: %d azioni nel Diario, attività aggiunta al Comune%s.' % (len(r['azioni']), k))
+        DR.conferma(idn, tutto=False, azioni=[a['id'] for a in r['azioni']]); k = _dr_promemoria_tg(chat, idn); return _tg_testo(chat, '✅ Nota confermata: %d azioni nel Diario, attività aggiunta al Comune%s.' % (len(r['azioni']), k)), BL.dopo_nota(chat, r)
     if az == 'dati':
         x = DR.conferma(idn, dati=[d['id'] for d in r['dati_nuovi']]); return _tg_testo(chat, '➕ Dati applicati ai Comuni (%d), con fonte «nota vocale» e data.' % x.get('dati_applicati', 0))
     if az == 'no': DR.scarta(idn); return _tg_testo(chat, '🗑 Nota scartata.')
@@ -14762,12 +14792,12 @@ def _diario_giorno_tick(b, st, f, now):
             t_ = DCO.testo_tg(DCO.carica(e_['comune'], leggi_json(os.path.join(DATI, 'clienti.json'), [])), n=6)
             for ch in b['chatVgdV']: _tg_testo(ch, '🧭 Tra un\u2019ora (%s): %s\n\n%s\n\nScheda: «scheda di %s».' % (e_['ora'], e_['titolo'], t_, DR.nome_comune(e_['comune']).split(' (')[0]))
         ap_ = DR.azioni_aperte(oggi)                     # v2.39.0: avviso all'ora di ogni azione/call to action di oggi
-        for a_ in DX.avvisi_ora(ap_, now, st):
+        for a_ in [x for x in DX.avvisi_ora(ap_, now, st) if x.get('ora') or BL.acceso('ora')]:      # v2.66.0: le ore «di comodo» (9:30, 14:30) avvisano solo se lo scegli
             st['ora-%s-%s-%s' % (a_['nota'], a_['id'], oggi)] = 1; scrivi_json(f, st)
             for ch in b['chatVgdV']:
                 _tg('sendMessage', {'chat_id': ch, 'text': '⏰ %s: %s%s%s' % (DX.ora_azione(a_), '📣 ' if a_.get('tipo') == 'call_to_action' else '', a_['testo'], (' · ' + DR.nome_comune(a_['comune'])) if a_.get('comune') else ''),
                                     'reply_markup': {'inline_keyboard': [[{'text': '✔️ Fatta', 'callback_data': 'dr:fatta:%s:%s' % (a_['nota'], a_['id'])}, {'text': '📅 Sposta', 'callback_data': 'dr:sposta:%s:%s' % (a_['nota'], a_['id'])}]]}})
-        if (now.hour, now.minute) >= DX.ORA_RECAP and st.get('recapDaFare') != oggi:      # v2.39.0: recap del pomeriggio
+        if (now.hour, now.minute) >= DX.ORA_RECAP and st.get('recapDaFare') != oggi and BL.acceso('recap14'):      # v2.39.0: recap del pomeriggio
             st['recapDaFare'] = oggi; scrivi_json(f, st)
             t_ = DX.recap_da_fare(ap_, oggi, DR.nome_comune)
             if t_:
@@ -14775,7 +14805,7 @@ def _diario_giorno_tick(b, st, f, now):
                 for ch in b['chatVgdV']:
                     _tg_testo(ch, t_)
                     if og_: _tg('sendMessage', {'chat_id': ch, 'text': 'Tocca per segnare come fatto:', 'reply_markup': {'inline_keyboard': [[{'text': '✔️ ' + a['testo'][:50], 'callback_data': 'dr:fatta:%s:%s' % (a['nota'], a['id'])}] for a in og_]}})
-        if now.weekday() == 0 and now.hour >= 8 and st.get('fermi') != oggi:      # lunedì dalle 8: Comuni fermi
+        if now.weekday() == 0 and now.hour >= 8 and st.get('fermi') != oggi and BL.acceso('fermi'):      # lunedì dalle 8: Comuni fermi
             st['fermi'] = oggi; scrivi_json(f, st)
             F_ = DX.comuni_fermi(leggi_json(os.path.join(DATI, 'realized-pipeline.json'), {}), DR.carica(), oggi)
             if F_:
@@ -14787,8 +14817,8 @@ def _diario_giorno_tick(b, st, f, now):
     if (now.hour, now.minute) >= (23, 59) and st.get('giorno2359') != oggi:
         st['giorno2359'] = oggi; scrivi_json(f, st)
         try:
-            r = DG.genera(oggi); DG.salva(r); t_ = re.sub(r'\*\*|^## ', '', r['md'], flags=re.M)
-            for ch in b['chatVgdV']:
+            r = DG.genera(oggi); DG.salva(r); t_ = re.sub(r'\*\*|^## ', '', r['md'], flags=re.M)      # si salva sempre; si manda solo se lo scegli
+            for ch in b['chatVgdV'] if BL.acceso('notte') else []:
                 for i in range(0, len(t_), 3900): _tg('sendMessage', {'chat_id': ch, 'text': ('🌙 Diario di oggi\n\n' if i == 0 else '') + t_[i:i + 3900], 'disable_notification': True, 'disable_web_page_preview': True})
         except Exception as e:
             print('[diario-giorno] 23:59:', e)
@@ -14802,7 +14832,7 @@ def _diario_giorno_tick(b, st, f, now):
 
 
 def _dr_scheduler():
-    """07:30 agenda del giorno · 18:30 invito al recap: ai chat abbinati, una volta al giorno"""
+    """07:30 messaggio del mattino · 18:00 messaggio della sera: alle chat amministratore, una volta al giorno"""
     import diario_realized as DR
     f = os.path.join(DATI, 'diario-scheduler.json')
     while True:
@@ -14812,7 +14842,7 @@ def _dr_scheduler():
                 for e_ in DR.eventi_giorno(oggi):                          # promemoria 30 minuti prima degli impegni con orario
                     if not e_['ora'] or e_['stato'] == 'scartato': continue
                     k_ = 'rem-' + e_['id']
-                    if st.get(k_): continue
+                    if st.get(k_) or st.get('brief-' + str(e_['id'])): continue      # v2.66.0: se è già arrivato il briefing di un'ora prima, basta quello
                     t_ = datetime.datetime.strptime(oggi + ' ' + e_['ora'], '%Y-%m-%d %H:%M')
                     if datetime.timedelta(0) <= t_ - now <= datetime.timedelta(minutes=30):
                         for ch in b['chatVgdV']: _tg_testo(ch, '⏰ Tra poco (%s): %s%s' % (e_['ora'], e_['titolo'], (' · ' + DR.nome_comune(e_['comune'])) if e_['comune'] else ''))
@@ -14821,12 +14851,12 @@ def _dr_scheduler():
                     st['audio'] = oggi; scrivi_json(f, st)
                     try: n_ = DR.pulisci_audio()
                     except Exception as e2: print('[audio]', e2)
-                for chiave, da, a, fn in (('mattina', (7, 30), (12, 0), DR.agenda_mattina), ('sera', (18, 0), (23, 30), DR.invito_sera)):
+                for chiave, da, a, fn in (('mattina', (7, 30), (12, 0), BL.oggi_tg), ('sera', (18, 0), (23, 30), BL.sera)):      # v2.66.0: un messaggio solo ciascuno
                     if st.get(chiave) != oggi and (da <= (now.hour, now.minute) < a):
+                        st[chiave] = oggi; scrivi_json(f, st)              # prima si segna: un errore non fa ripartire raffiche di messaggi
                         for ch in b['chatVgdV']:
-                            if chiave == 'mattina': _dr_oggi(ch); _dr_revisione(ch)
-                            else: _tg_testo(ch, fn())
-                        st[chiave] = oggi; scrivi_json(f, st)
+                            try: fn(ch)
+                            except Exception as e3: print('[diario-scheduler]', chiave, repr(e3)[:300], flush=True); _tg_testo(ch, '⚠️ Il messaggio di oggi non si è composto: %s\nRiprova con «☀️ Oggi».' % str(e3)[:200])
                 _avvisi_giri(b, st, f)
                 _esiti_confronti(b, st, f)
                 _diario_giorno_tick(b, st, f, now)
@@ -14933,6 +14963,9 @@ def _vgdv_gestisci(chat, m):
             else: _tg_testo(chat, '🎙 Ho capito (%d parole, %d min). Inizio: «%s…»\nLa trascrizione completa resta nella nota del Diario.' % (len(testo.split()), max(1, round(int(v.get('duration') or 0) / 60)), testo[:600]))
         import diario_realized as DR
         voce = bool(m.get('voice') or m.get('audio'))
+        if testo and not m.get('location'):
+            if not voce: BL.menu_se_nuovo(chat)
+            if BL.in_attesa(chat, testo) if voce else BL.testo(chat, testo, m): _AUDIO_CHAT.pop(str(chat), None); return      # v2.66.0
         if m.get('location'):
             pos = (m['location']['latitude'], m['location']['longitude'])
             rec, cm = DR.registra_posizione(pos[0], pos[1], chat)
@@ -14966,15 +14999,19 @@ def _vgdv_gestisci(chat, m):
 
 
 # ---- v1.43.0 (30/11/2026) — RUOLI: amministratore (Vincenzo) e UTENTI (consulenti). Gli utenti usano solo: schede, domande sui Comuni, moduli compilati in automatico.
-DR_GUIDA_UTENTE = ('👋 Benvenuto nel bot Realized (accesso consulente).\n\nPuoi usare:\n'
+DR_GUIDA_UTENTE = ('👋 Benvenuto nel bot Realized (accesso collaboratore).\n\n'
+                   '👇 I PULSANTI\n'
+                   '☀️ Oggi → i tuoi Comuni da sentire · 🏛 Comuni → quelli affidati a te · ✅ Esito → registri telefonata o visita in due tocchi · ⚡ Bollette · 🔎 Cerca. Se spariscono: /menu\n'
+                   '🎙 DOPO UNA VISITA manda un vocale: «Sono stato a Capua, ho visto il ragioniere, ci rivediamo martedì alle 10». Ti propongo Comune, appunti e prossimo impegno; si salva solo quando tocchi com’è andata. L’audio non si conserva.\n\n'
+                   'Puoi anche scrivere:\n'
                    '📇 «scheda» → scegli regione, provincia e Comune (o scrivi il nome): ricevi il PDF della scheda e una sintesi con contatti, percorso e ganci. Anche «scheda di Capua».\n'
                    '❓ Domande sui Comuni: scrivi il nome del Comune («Capua» o «Capua è in Consip?») e ricevi la sintesi.\n'
                    '📝 «modello» → compili in automatico i moduli dei fornitori di energia (Comune, fornitore, modulo): ricevi il PDF in bozza da controllare e firmare.\n'
                    '🧠 /brain <domanda> → cosa dice il second brain (norme appalti, Consip, procedure) con la fonte · /fonte <file> → il documento originale.\n'
                    '⚡ /confronto <Comune> → i confronti delle bollette già fatti (riepilogo, Excel, Report PDF) · /carica <Comune> → link per caricare bollette nuove sul server (le bollette non si mandano in chat).\n'
                    '/studio <Comune> → sintesi e ganci · /annulla → esci da una procedura · /aiuto → questa guida.\n\n'
-                   'Le altre funzioni (agenda, note, vocali, assegnazioni, rettifiche) sono riservate all’amministratore. Nulla viene inviato ai fornitori: i moduli sono bozze.')
-_UT_NEGATO = 'Questa funzione è riservata all’amministratore. Puoi usare: «scheda», domande sui Comuni, «modello» e /confronto <Comune>. Scrivi /aiuto.'
+                   'Scrivi solo sui Comuni affidati a te. Le altre funzioni (agenda, diario, assegnazioni, rettifiche) sono riservate all’amministratore. Nulla viene inviato ai fornitori: i moduli sono bozze.')
+_UT_NEGATO = 'Questa funzione è riservata all’amministratore. Puoi usare: i pulsanti (/menu), «scheda», domande sui Comuni, «modello» e /confronto <Comune>. Scrivi /aiuto.'
 
 def _domanda_utente(chat, testo):
     """domande sui Comuni per gli utenti: solo dati dei Comuni (nessun accesso a diario, conversazioni, agenda)"""
@@ -14991,13 +15028,16 @@ def _utente_gestisci(chat, m):
     try:
         txt = (m.get('text') or '').strip()
         if m.get('document') or m.get('photo'): return _tg_testo(chat, _NO_BOLLETTE)
-        if not txt: return _tg_testo(chat, 'Questa chat accetta solo messaggi di testo: «scheda», «modello», /confronto <Comune> o il nome di un Comune.')
+        BL.menu_se_nuovo(chat)
+        if m.get('voice') or m.get('audio'): return BL.vocale_utente(chat, m)      # v2.66.0: racconto della visita
+        if not txt: return _tg_testo(chat, 'Questa chat accetta testo e vocali: «scheda», «modello», /confronto <Comune> o il nome di un Comune.')
         low = txt.lower()
+        if BL.testo(chat, txt, m): return
         if str(chat) in _SK and (not txt.startswith('/') or low.split()[0] == '/annulla'): return _sk_testo(chat, txt)
         if str(chat) in _MF and (not txt.startswith('/') or low.split()[0] == '/annulla'): return _mf_testo(chat, txt)
         cmd, _, arg = txt.partition(' '); cmd = cmd.lower().split('@')[0]
         if cmd in ('/start', '/aiuto', '/help', '/guida'): return _tg_testo(chat, DR_GUIDA_UTENTE)
-        if cmd == '/annulla': _SK.pop(str(chat), None); _MF.pop(str(chat), None); return _tg_testo(chat, '❌ Annullato.')
+        if cmd == '/annulla': BL._ATTESA.pop(str(chat), None); _SK.pop(str(chat), None); _MF.pop(str(chat), None); return _tg_testo(chat, '❌ Annullato.')
         if cmd in ('/scheda', '/schedamodello'): return _sk_avvia(chat) if not arg.strip() else _scheda_tg(chat, arg.strip())
         if cmd in ('/compila', '/modello', '/modulo'): return _mf_avvia(chat, arg)
         if cmd in ('/brain', '/cerca_brain', '/fonte'): return _dr_comando(chat, txt)     # v1.61.0: second brain anche per gli utenti
@@ -15017,7 +15057,7 @@ def _utente_gestisci(chat, m):
 
 def _utente_callback(chat, cb):
     d_ = cb.get('data') or ''
-    if d_.startswith('sk:') or d_.startswith('mf:'): return _dr_callback(chat, cb)
+    if d_.startswith(('sk:', 'mf:', 'bl:')): return _dr_callback(chat, cb)
     _tg('answerCallbackQuery', {'callback_query_id': cb['id'], 'text': 'Funzione riservata all’amministratore'})
 
 def _telegram_poller():
@@ -15044,19 +15084,7 @@ def _telegram_poller():
                     abbinate = [str(x) for x in (b.get('chatVgdV') or [])]
                     txt = (m.get('text') or '').strip()
                     if re.fullmatch(r'/(vgdv|start)\s+\d{6}', txt):        # abbinamento: codice amministratore o codice consulenti (mostrati in VinS › Collegamenti)
-                        cod = txt.split()[-1]; vgdv_codice(); b = config().get('telegram_bot') or b
-                        if cod == b.get('codiceVgdV'):
-                            c = leggi_json(CONFIG, {}); bb = c.get('telegram_bot') or {}
-                            bb['chatVgdV'] = sorted(set((bb.get('chatVgdV') or []) + [str(chat)])); bb['chatUtenti'] = [x for x in (bb.get('chatUtenti') or []) if str(x) != str(chat)]; c['telegram_bot'] = bb; scrivi_json(CONFIG, c)
-                            _tg_testo(chat, '✓ Abbinato come amministratore! '); _tg_testo(chat, DR_GUIDA)
-                        elif cod == b.get('codiceUtenti'):
-                            if str(chat) in abbinate: _tg_testo(chat, 'Sei già amministratore: non serve il codice dei consulenti.')
-                            else:
-                                c = leggi_json(CONFIG, {}); bb = c.get('telegram_bot') or {}
-                                bb['chatUtenti'] = sorted(set((bb.get('chatUtenti') or []) + [str(chat)])); c['telegram_bot'] = bb; scrivi_json(CONFIG, c)
-                                _tg_testo(chat, '✓ Abbinato come consulente! '); _tg_testo(chat, DR_GUIDA_UTENTE)
-                        else:
-                            _tg_testo(chat, 'Codice non valido.')
+                        if u.get('message'): BL.codice(m, txt.split()[-1])      # v2.66.0: il codice da solo non basta, serve l'approvazione
                         continue
                     if str(chat) in [str(x) for x in (b.get('chatUtenti') or [])]:
                         threading.Thread(target=_utente_gestisci, args=(chat, m), daemon=True).start(); continue
@@ -15542,7 +15570,7 @@ class Gestore(SimpleHTTPRequestHandler):
             return self.invia({'richieste': leggi_json(os.path.join(DATI, 'richieste-sito.json'), [])})
         if p.path == '/api/menu-ordine':                    # v3.17.0 ordine delle voci del menu
             return self.invia(leggi_json(os.path.join(DATI, 'menu-ordine.json'), {}))
-        if p.path == '/api/vgdv/abbinate': return self.invia({'chat': vgdv_abbinate()})
+        if p.path == '/api/vgdv/abbinate': return self.invia({'chat': [dict(x, persona=BL.stato()['persone'].get(x['chat'], '')) for x in vgdv_abbinate()], 'richieste': BL.richieste()})
         if p.path == '/api/vgdv/codice':                     # codice per abbinare la chat Telegram a VgdV
             return self.invia(vgdv_codice())
         if p.path == '/api/telegram/stato':
@@ -16998,7 +17026,8 @@ class Gestore(SimpleHTTPRequestHandler):
             ad_ = [x for x in ad_ if x != ch_]; ut_ = [x for x in ut_ if x != ch_]
             (ut_ if d.get('ruolo') == 'utente' else ad_).append(ch_)
             if not ad_: return self.invia({'errore': 'Deve restare almeno un amministratore'})
-            b_['chatVgdV'] = ad_; b_['chatUtenti'] = ut_; c_['telegram_bot'] = b_; scrivi_json(CONFIG, c_); return self.invia({'ok': True})
+            b_['chatVgdV'] = ad_; b_['chatUtenti'] = ut_; c_['telegram_bot'] = b_; scrivi_json(CONFIG, c_); BL.comandi(ch_); return self.invia({'ok': True})
+        if p.path == '/api/vgdv/richiesta': return self.invia(BL.decidi(re.sub(r'[^0-9-]', '', str(d.get('chat') or '')), d.get('ok') is True))      # v2.66.0
         if p.path == '/api/vgdv/scollega': return self.invia(vgdv_scollega(re.sub(r'[^0-9-]', '', str(d.get('chat') or ''))))
         if p.path == '/api/vgdv/chiedi':                   # VgdV da VinS (stesso cervello di Telegram)
             import importlib, vgdv_agente as VG; importlib.reload(VG)
@@ -24787,6 +24816,7 @@ def main():
     ThreadingHTTPServer.request_queue_size = 128
     srv = ThreadingHTTPServer(('0.0.0.0', porta), Gestore)
     vgdv_voce.S = sys.modules[__name__]
+    __import__('diario_realized').LUCCHETTO_PRATICHE = _PRATICHE      # v2.66.0: le note confermate scrivono le pratiche in fila con le pagine
     _avvia_prenota()   # v1.167.0: pagina dell'appuntamento per il cliente (beta)
     threading.Thread(target=_riepilogo_serale_poller, daemon=True).start()
     threading.Thread(target=_backup_notturno_poller, daemon=True).start()   # v3.5: backup notturno su GitHub
