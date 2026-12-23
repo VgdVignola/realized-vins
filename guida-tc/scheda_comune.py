@@ -456,7 +456,7 @@ def html(ipa, stampa=False):
     carte += QCARTE_
     corpo = ['<div class="carte">' + ''.join(carte) + '</div>']
     if not stampa:       # v2.55.0: attività, note e variazioni. MAI in stampa o nel PDF, che si mandano fuori
-        corpo.insert(0, sez('🕰 Storia: attività, note e variazioni', f'<div id="storia-corpo" data-ipa="{e(ipa)}">Carico la storia…</div><script src="/storia-comune.js?v=2550"></script>'
+        corpo.insert(0, sez('🕰 Storia: attività, note e variazioni', f'<div id="storia-corpo" data-ipa="{e(ipa)}">Carico la storia…</div><script src="/storia-comune.js?v=2570"></script>'
                                '<script>(function(){const x=document.getElementById("storia-corpo");StoriaComune.monta(x,x.dataset.ipa)})()</script>', None, 'storia'))
     # ---- avvisi
     avvisi = ''.join(f'<div class="avviso">{e(n.replace("**", ""))}</div>' for n in c.get('note', []) if n.startswith(('⚠', '💡')))

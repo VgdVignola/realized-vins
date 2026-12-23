@@ -302,13 +302,20 @@ const Attivita = {
       const rs = await API.post('/clienti', {clienti: STATO.clienti});
       if(rs && rs.errore) avviso('Nota non salvata: ' + rs.errore, 'err');
     }
+    // v2.57.0: se il contatto è un Comune, la telefonata lo fa avanzare e fissa il prossimo richiamo
+    let passo = '';
+    if(this.tipo === 'telefonata' && v('at-esito')){
+      const rt = await API.post('/telefonata', {clienteId:c.id, esito:v('at-esito'), testo:testoNota, luogo:isApp ? v('at-app-luogo').trim() : '',
+        quando:isApp ? v('at-app-data') : v('at-pp').trim() ? v('at-pp-data') : '', ora:isApp ? v('at-app-ora') : v('at-pp').trim() ? v('at-pp-ora') : ''}).catch(e => ({errore:String(e)}));
+      if(rt && rt.errore) avviso('Telefonata registrata, ma il Comune non è avanzato: ' + rt.errore, 'err'); else if(rt && rt.riassunto) passo = ' · ' + rt.riassunto;
+    }
     if(sp.length) await Clienti.aggiornaContatori(null, {sett:U.settimana(n.data), sp});
     const inAgenda = azioni.length ? await Clienti.sincronizzaAgenda(c) : false;
     if(appVoce){ const ra = await API.post('/agenda', {parziale:true, voci:{nuove:[appVoce]}}); if(ra && ra.errore) avviso('Evento non creato: ' + ra.errore, 'err'); }
     if(appVoce) setTimeout(() => WaEvento.proponi({clienteId:c.id, tipo:appVoce.appuntamento.tipo, data:appVoce.data, ora:appVoce.ora, durata:appVoce.durata, luogo:appVoce.indirizzo}), 600);
     const tipo = this.tipo;
     chiudiModale();
-    avviso('Registrata: ' + c.nome + (bozza ? ' · bozza in «Messaggi › Da inviare»: approvala per inviarla' : '') + (sp.length ? ' · sottoprodotti' : '') + (inAgenda ? ' · prossimo passo in agenda' : '') + (appVoce ? ' · 📅 appuntamento in agenda' : ''), 'ok');
+    avviso('Registrata: ' + c.nome + passo + (bozza ? ' · bozza in «Messaggi › Da inviare»: approvala per inviarla' : '') + (sp.length ? ' · sottoprodotti' : '') + (inAgenda ? ' · prossimo passo in agenda' : '') + (appVoce ? ' · 📅 appuntamento in agenda' : ''), 'ok');
     if(typeof Albert !== 'undefined' && Albert.aggiornaBadge) Albert.aggiornaBadge();
     if(typeof vistaCorrente !== 'undefined' && vistaCorrente === 'oggi') vaiA('oggi');
     // 3) il passo successivo proposto (sempre bozza: niente parte da solo)
