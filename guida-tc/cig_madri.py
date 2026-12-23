@@ -15,6 +15,7 @@ for f in glob.glob(os.path.join(C, 'fonti', 'anac', '*', 'cig_csv_*.zip')):
         if len(q) == 10 and q != '0000000000': MADRI.add(q)
 print(len(MADRI), 'CIG madre da cercare', flush=True)
 try: R = json.load(open(OUT))
+except ValueError: R = __import__('archivio_sicuro').rovinato(OUT, {'madri': {}, 'letti': []})
 except Exception: R = {'madri': {}, 'letti': []}
 for a in range(A0, A1 + 1):
     for m in range(1, 13):

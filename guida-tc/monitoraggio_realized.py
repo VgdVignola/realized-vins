@@ -6,6 +6,7 @@ QUI = os.path.dirname(os.path.abspath(__file__)); DATI = os.path.join(QUI, 'dati
 
 def _j(n, d):
     try: return json.load(open(os.path.join(DATI, n)))
+    except ValueError: return __import__('archivio_sicuro').rovinato(os.path.join(DATI, n), d)
     except Exception: return d
 
 FONTI_CICLO = {'ipa': ('Indice PA · enti e uffici', 31), 'ammcom': ('Ministero dell’Interno · amministratori', 31), 'siope': ('SIOPE · pagamenti energia', 31),

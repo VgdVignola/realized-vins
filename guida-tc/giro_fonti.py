@@ -45,6 +45,7 @@ UA = {'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit
 
 def j(p, d=None):
     try: return json.load(open(p))
+    except ValueError: return __import__('archivio_sicuro').rovinato(p, d)
     except Exception: return d
 
 

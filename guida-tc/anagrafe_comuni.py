@@ -25,6 +25,7 @@ PRIORITARIE = {'Campania': 3, 'Basilicata': 2, 'Molise': 2}
 
 def j(n, d=None):
     try: return json.load(open(os.path.join(D, n)))
+    except ValueError: return __import__('archivio_sicuro').rovinato(os.path.join(D, n), d)
     except Exception: return d
 
 

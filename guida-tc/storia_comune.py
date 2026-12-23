@@ -16,6 +16,7 @@ _LUCCHETTO = threading.Lock()
 
 def _j(nome, d):
     try: return json.load(open(os.path.join(DATI, nome), encoding='utf-8'))
+    except ValueError: return __import__('archivio_sicuro').rovinato(os.path.join(DATI, nome), d)
     except Exception: return d
 
 

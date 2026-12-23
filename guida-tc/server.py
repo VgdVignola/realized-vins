@@ -20,6 +20,7 @@ import vgdv_voce
 import report_giornaliero
 import incrocio_lead
 import mail_ra
+import archivio_sicuro
 import piattaforma as PIA
 import porta_unica as PU   # v2.49.0 — un indirizzo solo per tutti gli strumenti
 import uso as USO   # v3.0.0 — contatore d'uso (pagine, pulsanti, funzioni del server)
@@ -1225,35 +1226,13 @@ def leggi_json(percorso, default):
         except Exception as e:
             print('[contatti] lettura', os.path.basename(percorso), e)
             return default
-    for giro in (0, 1):
-        try:
-            with open(percorso, 'r', encoding='utf-8') as f:
-                return json.load(f)
-        except ValueError:                   # file rovinato, oppure un altro programma lo sta scrivendo: si riprova una volta
-            if giro: _file_rovinato(percorso)
-            else: time.sleep(0.15)
-        except Exception:
-            break
-    return default
-
-_ROVINATI = {}      # percorso -> data del file già messo da parte
-
-def _file_rovinato(percorso):
-    """v2.62.0 — prima un archivio illeggibile diventava «vuoto» e il primo salvataggio lo cancellava per sempre.
-    Ora se ne tiene una copia accanto (una per ogni versione rovinata) e parte un avviso. Mai copie di config.json: ha le chiavi."""
     try:
-        m = os.stat(percorso)
-        if _ROVINATI.get(percorso) == m.st_mtime_ns: return
-        _ROVINATI[percorso] = m.st_mtime_ns
-        nome = os.path.basename(percorso); copia = ''
-        if m.st_size and nome != 'config.json':
-            copia = percorso + '.rovinato-' + datetime.datetime.fromtimestamp(m.st_mtime).strftime('%Y%m%d-%H%M%S')
-            if not os.path.exists(copia): shutil.copy2(percorso, copia)
-        import avviso_giri
-        avviso_giri.segna('file rovinato: ' + nome, 'Il file %s non si legge%s. Il server continua come se fosse vuoto: %s'
-                          % (nome, ' (è vuoto)' if not m.st_size else '', 'la copia è in ' + os.path.basename(copia) + '. Chiedi di recuperarlo dal backup.' if copia else 'recuperalo dal backup.'))
-    except Exception as ex:
-        print('[file rovinato]', os.path.basename(percorso), type(ex).__name__)
+        with open(percorso, 'r', encoding='utf-8') as f:
+            return json.load(f)
+    except ValueError:                       # v2.62.0: file rovinato, se ne tiene una copia prima che il salvataggio lo cancelli
+        return archivio_sicuro.rovinato(percorso, default)
+    except Exception:
+        return default
 
 def voci_protezione():
     """v2.62.0 — righe di Impostazioni › Stato: backup, aggiornamento del codice, file rovinati"""
@@ -1273,7 +1252,7 @@ def voci_protezione():
         except OSError: su = ''
         if s and s != su: v.append(('Aggiornamento del codice', 'giallo', 'la versione %s non partiva: è in uso quella di prima' % s[:7], 'Si riprova ogni 6 ore; registro in dati/aggiornamenti-github.log'))
     except OSError: pass
-    r = sorted(x for x in os.listdir(DATI) if '.rovinato-' in x) if os.path.isdir(DATI) else []
+    r = [os.path.basename(x) for x in archivio_sicuro.da_recuperare()]
     if r: v.append(('File rovinati', 'giallo', '%d messi da parte: %s' % (len(r), ', '.join(r[-3:])), 'Recuperali dal backup, poi sposta le copie in _backup'))
     return v
 
@@ -15381,7 +15360,7 @@ class Gestore(SimpleHTTPRequestHandler):
             return {}
 
     def locale(self):
-        if not PIA.richiesta_ok(self.headers, (self.ORIGINE_AMMESSA,)): return False    # v2.62.0: comandi mandati da un sito esterno
+        if not PIA.richiesta_ok(self.headers, (self.ORIGINE_AMMESSA,)): PIA.rifiutata(self); return False    # v2.62.0: comandi mandati da un sito esterno
         ip = self.client_address[0]
         if ip in ('127.0.0.1', '::1'):
             return True
