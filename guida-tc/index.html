@@ -14,7 +14,7 @@
 <script>document.getElementById('vins-porta').textContent = location.port || '9901';</script>
 <style>/* v2.48.0 — barra a 6 voci e barra in alto ridotta (gli elementi restano nella pagina, solo nascosti) */
 body[data-area="comuni"] #menu a.cap.sotto[data-area="comuni"],body[data-area="energia"] #menu a.cap.sotto[data-area="energia"],
-body[data-area="sapere"] #menu a.cap.sotto[data-area="sapere"],body[data-area="impostazioni"] #menu a.cap.sotto[data-area="impostazioni"]{display:flex}
+body[data-area="sapere"] #menu a.cap.sotto[data-area="sapere"],body[data-area="progetti"] #menu a.cap.sotto[data-area="progetti"],body[data-area="impostazioni"] #menu a.cap.sotto[data-area="impostazioni"]{display:flex}
 #santo-bt,#meteo-bt,#finder-bt,#sync-g,#riavvia-bt,#aiuto-bt,#navbt,#sidebar .avanz{display:none!important}
 .en-griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin-top:14px}
 .en-card{display:block;background:#fff;color:#14213d;border:1px solid #d8dee9;border-radius:10px;padding:16px;text-decoration:none}
@@ -68,6 +68,7 @@ body[data-area="sapere"] #menu a.cap.sotto[data-area="sapere"],body[data-area="i
         <a class="cap sotto" data-vista="formazione" data-area="sapere"><span class="num">🎓</span><span>Formazione</span></a>
         <a class="cap sotto" data-vista="affiancamento" data-area="sapere"><span class="num">🤝</span><span>Affiancamento</span></a>
         <a class="cap sotto" data-vista="stampabili" data-area="sapere"><span class="num">🖨️</span><span>Modelli stampabili</span></a>
+        <a class="cap evid area" data-vista="progetti" data-area="progetti"><span class="num">🔗</span><span>Altri progetti</span></a>
         <a class="cap evid area" data-vista="impostazioni" data-area="impostazioni"><span class="num">⚙</span><span>Impostazioni</span></a>
         <a class="cap sotto" data-vista="impostazioni" data-area="impostazioni"><span class="num">🔑</span><span>Chiavi e motori</span></a>
         <a class="cap sotto" data-vista="collegamenti" data-area="impostazioni"><span class="num">🔗</span><span>Collegamenti (bot, WhatsApp, mail)</span></a>
@@ -189,6 +190,7 @@ body[data-area="sapere"] #menu a.cap.sotto[data-area="sapere"],body[data-area="i
 <script src="qr-whatsapp.js"></script>
 <script src="cartolina.js"></script>
 <script src="oggi.js"></script>
+<script src="progetti.js"></script>
 <script src="v2-semplice.js"></script>
 <script src="telefono.js"></script>
 <script src="card.js"></script>

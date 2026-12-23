@@ -13774,7 +13774,7 @@ LEGALE_CHECK = os.path.join(DATI, 'legale-checklist.json')
 LISTINO_REALIZED = os.path.join(DATI, 'listino-realized.json')
 PREVENTIVI_REALIZED = os.path.join(DATI, 'preventivi-realized.json')
 MATERIALE_REALIZED = os.path.join(PROGETTO_REALE, 'companybrain', '08_Materiale', 'uscita')   # VinS Realized
-REALIZED_DATI = ('pipeline', 'formazione', 'affiancamento', 'manuali', 'colleghi', 'giri')
+REALIZED_DATI = ('pipeline', 'formazione', 'affiancamento', 'manuali', 'colleghi', 'giri', 'progetti')
 
 
 def realized_preventivo_salva(d):
