@@ -39,6 +39,7 @@ ora = lambda: datetime.datetime.now().isoformat(timespec='seconds')
 
 def j(p, d=None):
     try: return json.load(open(p))
+    except ValueError: return __import__('archivio_sicuro').rovinato(p, d)
     except Exception: return d
 
 

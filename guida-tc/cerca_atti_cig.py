@@ -153,6 +153,7 @@ def uno(ipa, righe, R):
 if __name__ == '__main__':
     T0 = time.time(); inizio = datetime.datetime.now().isoformat(timespec='seconds')
     try: DB = json.load(open(OUT))
+    except ValueError: DB = __import__('archivio_sicuro').rovinato(OUT, {})
     except Exception: DB = {}
     STAT = []
     R = {c['ipa']: c for c in json.load(open(os.path.join(DATI, 'rubrica-comuni.json')))['comuni']}

@@ -38,6 +38,7 @@ def _oggi(): return datetime.date.today()
 def _j(n, d=None):
     try:
         with open(os.path.join(DATI, n), encoding='utf-8') as f: return json.load(f)
+    except ValueError: return __import__('archivio_sicuro').rovinato(os.path.join(DATI, n), d)
     except Exception: return d
 
 

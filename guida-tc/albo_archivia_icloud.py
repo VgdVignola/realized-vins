@@ -16,6 +16,7 @@ REGIONE_DI_PROV = {'NA': 'Campania', 'SA': 'Campania', 'CE': 'Campania', 'AV': '
 
 def _j(n, d):
     try: return json.load(open(os.path.join(DATI, n)))
+    except ValueError: return __import__('archivio_sicuro').rovinato(os.path.join(DATI, n), d)
     except Exception: return d
 
 

@@ -1,7 +1,7 @@
 """VinS Realized · Prove automatiche delle protezioni (v2.62.0). Dati inventati, cartella temporanea, bot spento.
     python3 -m unittest discover -s guida-tc/prove -p 'prova_*.py'
 """
-import http.client, json, os, shutil, sys, tempfile, threading, unittest
+import http.client, json, os, shutil, sys, tempfile, threading, time, unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
@@ -23,6 +23,11 @@ def chiedi(porta, metodo, percorso, **intest):
     c = http.client.HTTPConnection('127.0.0.1', porta, timeout=20)
     c.request(metodo, percorso, body=b'{}' if metodo == 'POST' else None, headers={k.replace('_', '-'): v for k, v in intest.items()})
     r = c.getresponse(); r.read(); c.close(); return r.status
+
+
+def scrivi(f, testo, minuti_fa=5):
+    with open(f, 'w', encoding='utf-8') as x: x.write(testo)
+    t = time.time() - minuti_fa * 60; os.utime(f, (t, t))
 
 
 class Provenienza(unittest.TestCase):
@@ -52,20 +57,29 @@ class Provenienza(unittest.TestCase):
 
 class FileRovinati(unittest.TestCase):
     def test_copia_e_avviso(self):
-        d = tempfile.mkdtemp(dir=CASA); f = os.path.join(d, 'archivio.json'); open(f, 'w').write('{"a": 1, "b"')
+        d = tempfile.mkdtemp(dir=CASA); f = os.path.join(d, 'archivio.json'); scrivi(f, '{"a": 1, "b"')
         with mock.patch.object(avviso_giri, 'segna') as segna:
             self.assertEqual(S.leggi_json(f, {}), {}); S.leggi_json(f, {}); S.scrivi_json(f, {'nuovo': 1})
             copie = [x for x in os.listdir(d) if '.rovinato-' in x]
             self.assertEqual(len(copie), 1); self.assertEqual(open(os.path.join(d, copie[0])).read(), '{"a": 1, "b"'); self.assertEqual(segna.call_count, 1)
             self.assertEqual(S.leggi_json(f, {}), {'nuovo': 1}); self.assertEqual(S.leggi_json(os.path.join(d, 'manca.json'), 5), 5)
-            c = os.path.join(d, 'config.json'); open(c, 'w').write('{'); S.leggi_json(c, {})
+            c = os.path.join(d, 'config.json'); scrivi(c, '{'); S.leggi_json(c, {})
             self.assertFalse([x for x in os.listdir(d) if x.startswith('config.json.')])
+
+    def test_script_dei_giri(self):
+        import archivio_atti, archivio_sicuro, quadro_comuni
+        with mock.patch.object(avviso_giri, 'segna') as segna:
+            os.makedirs(archivio_atti.DIR, exist_ok=True); f = os.path.join(archivio_atti.DIR, 'c_prova.json')
+            scrivi(f, '{"atti": [', 0); self.assertEqual(archivio_atti.carica('c_prova')['atti'], []); self.assertEqual(segna.call_count, 0)   # in scrittura
+            scrivi(f, '{"atti": ['); archivio_atti.carica('c_prova'); self.assertEqual(segna.call_count, 1)
+            scrivi(os.path.join(quadro_comuni.DATI, 'x.json'), ''); self.assertEqual(quadro_comuni.j('x.json', 7), 7); self.assertEqual(segna.call_count, 2)
+            self.assertEqual([os.path.basename(x)[:22] for x in archivio_sicuro.da_recuperare() if 'c_prova' in x], ['c_prova.json.rovinato-'])
 
     def test_stato(self):
         self.assertEqual(S.voci_protezione()[0][1], 'rosso')
         with open(os.path.join(S.DATI, 'backup-stato.json'), 'w') as f: json.dump({'quando': S.datetime.datetime.now().isoformat(timespec='seconds'), 'esito': 'ok', 'file_totali': 1200}, f)
         self.assertEqual(S.voci_protezione()[0][1], 'verde')
-        open(os.path.join(S.BASE, '.versione-scartata'), 'w').write('abcdef123\n')
+        scrivi(os.path.join(S.BASE, '.versione-scartata'), 'abcdef123\n')
         self.assertIn('abcdef1', S.voci_protezione()[1][2])
 
 

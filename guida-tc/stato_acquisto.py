@@ -16,6 +16,7 @@ CENTRALI = [('Consip', re.compile(r'consip', re.I)), ('So.Re.Sa. (Campania)', re
 
 def _j(n, d):
     try: return json.load(open(os.path.join(DATI, n)))
+    except ValueError: return __import__('archivio_sicuro').rovinato(os.path.join(DATI, n), d)
     except Exception: return d
 
 def _carica():

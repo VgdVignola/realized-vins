@@ -59,6 +59,12 @@ def richiesta_ok(intest, ammesse=()):
     return nostro(oo) or (oo.endswith('.ts.net') and oo == ho)
 
 
+def rifiutata(h):
+    """v2.64.0: una riga nel registro del servizio (journalctl) per ogni richiesta rifiutata: porta, pagina e sito di partenza, senza parametri"""
+    print('  403 porta %s %s %s da %s, host %s' % (h.server.server_address[1], h.command, urllib.parse.urlsplit(h.path).path[:80],
+          _host(h.headers.get('Origin') or '') or '-', _host(h.headers.get('Host') or '') or '-'), file=sys.stderr, flush=True)
+
+
 class ServerTailnet(ThreadingHTTPServer):
     """Come ThreadingHTTPServer, ma rifiuta chi non è in locale o nella tailnet (serve quando VINS_BIND=0.0.0.0)."""
     def __init__(self, indirizzo, gestore, *a, **k):
@@ -66,7 +72,7 @@ class ServerTailnet(ThreadingHTTPServer):
             def parse_request(self):
                 if not super().parse_request(): return False
                 if richiesta_ok(self.headers): return True
-                self.send_error(403, 'Richiesta da un altro sito'); return False
+                rifiutata(self); self.send_error(403, 'Richiesta da un altro sito'); return False
         super().__init__(indirizzo, G, *a, **k)
 
     def verify_request(self, request, client_address): return ammesso(client_address[0])

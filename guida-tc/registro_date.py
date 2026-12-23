@@ -10,6 +10,7 @@ FONTI = [('ipa', 'Indice PA (ente e uffici)'), ('ammcom', 'Ministero dell’Inte
          ('albo', 'Albo pretorio (atti energia)'), ('durate', 'Determine (durata dei contratti)'), ('gare', 'Gare sui siti del Comune'), ('consip', 'Verifica Consip'), ('totale', 'Aggiornamento totale del Comune')]   # v1.96.0
 def _j(n, d=None):
     try: return json.load(open(D + n))
+    except ValueError: return __import__('archivio_sicuro').rovinato(D + n, d)
     except Exception: return d
 def leggi():
     R = (_j('rubrica-comuni.json', {'comuni': []}))['comuni']; RJ = _j('rubrica-comuni.json', {}); E = _j('energia-comuni.json', {}); QJ = _j('anac-qualificazione.json', {}); OJ = _j('opencup-comuni.json', {})
