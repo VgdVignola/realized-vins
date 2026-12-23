@@ -162,6 +162,6 @@ def eventi(ipa, pratica=None):
 
 def per_pagina(D):
     """riduce il Diario a quello che serve alla sezione «Storia» della scheda"""
-    ev = [dict({k: e.get(k, '') for k in ('data', 'ora', 'canale', 'testo', 'id')}, gruppo=GRUPPI.get(e['canale'], 'attivita')) for e in D['eventi']]
+    ev = [dict({k: e.get(k, '') for k in ('data', 'ora', 'canale', 'testo', 'id')}, gruppo='attivita' if e['canale'] == 'nota' and e.get('tipo') in ('telefonata', 'incontro', 'messaggio', 'mail') else GRUPPI.get(e['canale'], 'attivita')) for e in D['eventi']]
     return {'ipa': D['ipa'], 'nome': D['nome'], 'fase': D['fase'], 'prossima': D['prossima'], 'ultimo': D['ultimo_contatto'], 'eventi': ev, 'note': D.get('note_pratica', ''),
             'daFare': [{'testo': a.get('testo', ''), 'scadenza': a.get('scadenza') or ''} for a in D['da_fare'] + D['in_attesa']], 'persone': D['persone'][:12]}

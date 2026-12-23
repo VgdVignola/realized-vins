@@ -42,13 +42,14 @@ CHIAMATE = 5; AVANTI = 180; PAUSA = 14      # quanti Comuni al giorno · contrat
 
 def candidati(righe, prov, oggi, fermi=()):
     """funzione pura: Comuni con un contratto che scade entro AVANTI giorni, dal più conveniente da chiamare.
-    Punti: vicinanza della scadenza (fino a 40), data solida (fino a 20), spesa dell'anno scorso (fino a 40). fermi = codici da non proporre."""
+    Punti: scadenza (40 fra 30 e 90 giorni, poi cala; 10 sotto i 30, perché di solito il Comune ha già deciso), data solida (fino a 20),
+    spesa dell'anno scorso (fino a 24, il massimo da 100.000 € in su: oltre, le città grandi passerebbero sempre davanti). fermi = codici da non proporre."""
     spesa = {(r.get('ipa'), r.get('commodity')): r.get('spesaPrec') for r in righe}; best = {}
     for r in in_scadenza(righe, prov, oggi, AVANTI):
         if r['ipa'] in fermi: continue
         s = spesa.get((r['ipa'], r['commodity'])) or 0
         r['spesa'] = s if s > 0 else None
-        r['punti'] = round(40 * (1 - r['giorni'] / AVANTI) + {'alta': 20, 'media': 10}.get(r['solidita'], 0) + (min(40, 8 * max(0, math.log10(s) - 2)) if s > 0 else 0), 1)
+        r['punti'] = round((10 if r['giorni'] < 30 else 40 if r['giorni'] <= 90 else 40 * (AVANTI - r['giorni']) / (AVANTI - 90)) + {'alta': 20, 'media': 10}.get(r['solidita'], 0) + (min(24, 8 * max(0, math.log10(s) - 2)) if s > 0 else 0), 1)
         if r['ipa'] not in best or r['punti'] > best[r['ipa']]['punti']: best[r['ipa']] = r
     return sorted(best.values(), key=lambda r: (-r['punti'], r['comune'] or ''))
 

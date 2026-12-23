@@ -682,6 +682,7 @@ def html(ipa, stampa=False):
         barra = (invio + f'<div class="barra noprint"><button class="pr" onclick="window.print()" title="Stampa su A4 a colori o salva in PDF">🖨 Stampa A4 colore</button>'
                  f'<a href="/api/realized/scheda-pdf?ipa={e(ipa)}" target="_blank" title="PDF A4 pronto: si rifà solo se i dati sono cambiati">📄 PDF</a>'
                  f'<button onclick="inviaTel()" title="Invia sul telefono (WhatsApp collegato a VinS) il percorso e la scheda in PDF">📲 Invia scheda + percorso</button>'
+                 f'<a href="/dossier/{e(ipa)}" target="_blank" title="Tutto per l’incontro: promemoria per te e documenti da consegnare">🗂 Dossier</a>'
                  f'<a href="{mappa_url}" target="_blank" title="Apre il navigatore verso il municipio">🧭 Naviga</a>'
                  f'<a href="#vicini" title="Mappa, distanze e i 20 Comuni più vicini (clic sul nome = la sua scheda)">📍 Comuni vicini</a>'
                  f'<a href="/scheda-punteggio/{e(ipa)}" target="_blank" title="Scheda A4 da dare agli interlocutori del Comune: indice, Consip, possibilità, criticità, miglioramenti">📋 Scheda per il Comune</a>'

@@ -67,6 +67,7 @@ timeout -k 1m 3h python3 rotazione.py                                           
 esegui giri 5h python3 giro_fonti.py auto
 esegui ricette 150m python3 ricette_comuni.py        # v2.17.0: ricette per i Comuni senza scadenza (rete lenta max 2 ore, poi atti già in archivio)
 esegui quadro  30m python3 quadro_comuni.py           # v2.16.0: aggregatori, abitanti ISTAT, €/abitante, contratti e convenzioni con le date (scheda, mappa, elenco scadenze)
+esegui novita  15m python3 novita_fonti.py            # v2.59.0: cambi di sindaco, responsabili, fornitore e scadenze nella Storia del Comune
 esegui schede  40m python3 schede_xlsx.py salva       # v2.30.0: Excel unico delle schede dei Comuni (dati/schede-xlsx/, uno al giorno + ULTIMO)
 esegui settimana 60m python3 schede_xlsx.py settimana  # v2.32.0: la domenica un Excel per regione (dati/schede-xlsx/settimanali/), Novità rispetto alla settimana prima
 esegui wiki    1h python3 wiki_acquisti_in_rete.py    # v2.41.0: pagine del wiki Consip Acquisti in rete (MePA) nel second brain; una volta a settimana, una richiesta ogni 3 s

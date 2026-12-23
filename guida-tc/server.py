@@ -15428,6 +15428,11 @@ class Gestore(SimpleHTTPRequestHandler):
             import monitor_estrazione as ME
             q = dict(urllib.parse.parse_qsl(p.query))
             return self.invia(ME.dettaglio_regione(q.get('id', '')))
+        if p.path.startswith('/dossier/'):                  # v2.60.0: tutto per l'incontro in una pagina (per Vincenzo + da consegnare)
+            import dossier as DO
+            h_ = DO.pagina(re.sub(r'[^A-Za-z0-9_]', '', p.path[len('/dossier/'):]), leggi_json(os.path.join(DATI, 'clienti.json'), []), MATERIALE_REALIZED)
+            if h_ is None: return self.invia({'errore': 'Comune non trovato'}, 404)
+            h_ = h_.encode('utf-8'); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Content-Length', str(len(h_))); self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(h_); return
         if p.path.startswith('/scheda-punteggio/'):         # scheda punteggio da fornire agli interlocutori del Comune (stampa/PDF dal browser)
             import importlib, scheda_punteggio as SPG; importlib.reload(SPG)
             corpo = SPG.html(re.sub(r'[^A-Za-z0-9_]', '', p.path[len('/scheda-punteggio/'):])).encode('utf-8'); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8')
@@ -15558,6 +15563,9 @@ class Gestore(SimpleHTTPRequestHandler):
             dati = open(f_, 'rb').read(); self.send_response(200); self.send_header('Content-Type', 'application/octet-stream')
             self.send_header('Content-Disposition', 'attachment; filename="%s"' % os.path.basename(f_)); self.send_header('Content-Length', str(len(dati))); self.end_headers()
             self.wfile.write(dati); return
+        if p.path == '/api/numeri-mese':                     # v2.61.0: quanti Comuni passano da chiamata a firma, mese per mese
+            import numeri_mese as NM
+            return self.invia(NM.calcola(leggi_json(os.path.join(DATI, 'clienti.json'), [])))
         if p.path == '/api/storia-comune':                   # v2.55.0: attività, note e variazioni di un Comune, per la scheda
             import diario_comune as DCO, storia_comune as ST
             ipa_ = re.sub(r'[^A-Za-z0-9_]', '', uno('ipa'))
