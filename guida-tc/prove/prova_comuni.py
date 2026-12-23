@@ -78,5 +78,14 @@ class Comuni(unittest.TestCase):
         S,st=NM.passi_di([{'data':o,'tipo':'telefonata','esito':'non_risponde'}],[{'data':o,'tipo':'telefonata','esito':'parlato'},{'data':o,'campo':'fase','a':'documenti'}],{'attivita':[{'data':'2099-01-01','tipo':'Incontro'}]},{'m':{'comuni':{'c':{'storia':[{'data':o,'evento':'stop attività','esito':'x'}]}}}},[],'c')
         assert S=={(M,'chiamati'),(M,'risposto'),(M,'bollette')} and st=={M:'x'}
 
+    def test_giro_siti_senza_tempo(self):
+        """Un Comune senza sito non ha «secondi»: il giro deve arrivare in fondo (si fermava fino alla v2.65.0)"""
+        import contextlib, io, tempestivita as T
+        from unittest import mock
+        with mock.patch.object(T, '_rubrica', return_value=[{'ipa': 'c_s%d' % i, 'nome': 'Prova %d' % i, 'provincia': 'NA', 'sito': ''} for i in range(3)]):
+            o = io.StringIO()
+            with contextlib.redirect_stdout(o): T.giro_siti(3)
+        self.assertIn('[3/3]', o.getvalue()); self.assertIn('fatto in', o.getvalue())
+
 
 if __name__ == '__main__': unittest.main()
