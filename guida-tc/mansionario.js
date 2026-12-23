@@ -332,10 +332,8 @@ Object.assign(Mansionario, {
     const col = {scritto: '#28a745', vuoto: '#e0a800', manca: '#ccc'};
     return this.LIV.map(([k, s, n]) => `<span title="${n}: ${c[k]}" style="display:inline-block;padding:1px 5px;margin-right:2px;border-radius:4px;background:${col[c[k]]};color:${c[k] === 'manca' ? '#555' : '#fff'};font-size:11px">${s}</span>`).join('');
   },
-  schede(attiva){
-    const t = [['mansionario', '🗺 Mappa'], ['mansionariobacheca', '🗂 Bacheca'], ['mansionarioappunti', '📝 Appunti e idee'], ['mansionariofonti', '⚖ Fonti'], ['mansionarioglossario', '📖 Glossario'], ['mansionarioversioni', '🧊 Versioni']];
-    return `<div class="azioni" style="gap:6px;flex-wrap:wrap;margin:6px 0">${t.map(([v, n]) => `<button class="b${v === attiva ? '' : ' fantasma'}" onclick="vaiA('${v}')">${n}</button>`).join('')}</div>
-      <p class="nota" style="margin:2px 0 8px">Ogni sezione va scritta su 4 livelli di approfondimento: <b>🟢 Racconto</b> (servizi e problemi, semplice) → <b>🔵 Operativo</b> (cosa fa il tecnico) → <b>⚙️ Tecnico</b> (come funziona) → <b>⚖ Normativo</b> (per professionisti, con articoli e ID fonte). I quadratini mostrano quali livelli sono scritti (verde), vuoti (giallo) o mancanti (grigio).</p>`;
+  schede(){   // v2.63.0: le schede sono sopra la pagina (app.js, PAGINE_UNITE)
+    return `<p class="nota" style="margin:2px 0 8px">Ogni sezione va scritta su 4 livelli di approfondimento: <b>🟢 Racconto</b> (servizi e problemi, semplice) → <b>🔵 Operativo</b> (cosa fa il tecnico) → <b>⚙️ Tecnico</b> (come funziona) → <b>⚖ Normativo</b> (per professionisti, con articoli e ID fonte). I quadratini mostrano quali livelli sono scritti (verde), vuoti (giallo) o mancanti (grigio).</p>`;
   },
 
   /* bacheca per stato */
