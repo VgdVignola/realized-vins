@@ -61,6 +61,7 @@ def pagina(ipa, clienti, cartella):
         contr.append('<tr><td>%s</td><td>%s</td><td>%s%s</td></tr>' % (n, e(fo) if ok(fo) else 'non trovato', it(fi) if ok(fi) else 'non trovata', '<br><small>%s</small>' % e(k.get('comeFine')) if ok(fi) and k.get('comeFine') else ''))
         if not ok(fo): chiedi.append('Chi è il fornitore %s e con quale atto?' % ('di energia elettrica' if n == 'Luce' else 'del gas'))
         if not ok(fi): chiedi.append('Quando scade il contratto %s? È in proroga?' % n.lower())
+        elif str(fi)[:10] < datetime.date.today().isoformat(): chiedi.append('Il contratto %s risulta scaduto il %s: con quale contratto o proroga siete forniti oggi?' % (n.lower(), it(fi)))
         elif not str(k.get('fonte', '')).startswith('ANAC') or k.get('fineStimata'): chiedi.append('Il contratto %s scade davvero il %s?' % (n.lower(), it(fi)))
     chiedi += ['Chi è il RUP e chi firma la spesa per le bollette?', 'Ultimo ciclo di fatturazione: PDF delle fatture esplose, non XML.', 'Elenco delle utenze (POD e PDR), con illuminazione pubblica a parte.', 'Qual è il prossimo passo e chi lo segue?']
     li = lambda L: '<ul>' + ''.join('<li>%s</li>' % x for x in L) + '</ul>'

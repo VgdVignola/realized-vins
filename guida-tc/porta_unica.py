@@ -22,7 +22,8 @@ _TESTO = ('text/html', 'javascript', 'text/css')
 _ASSOLUTO = re.compile(r'''(?<![/\\+])(?<!\+ )(["'`]|url\()/(?=[A-Za-z_?.])''')
 _RADICE = re.compile(r'''((?:href|action)=["'])/(["'])''')
 _SALTA_INTESTAZIONI = {'connection', 'keep-alive', 'transfer-encoding', 'te', 'trailer', 'upgrade',
-                       'proxy-authorization', 'proxy-authenticate', 'host', 'content-length'}
+                       'proxy-authorization', 'proxy-authenticate', 'host', 'content-length',
+                       'origin'}       # v2.62.0: la provenienza l'ha già controllata il 9903
 
 
 def trova(percorso):
