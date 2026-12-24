@@ -5,6 +5,7 @@
 4 notifiche ridotte a mattina, sera e urgenze (le altre si riaccendono da ⚙️ Altro › Notifiche)
 5 menu a pulsanti, diverso per ruolo
 6 ingresso nel bot solo dopo l'approvazione di un amministratore
+7 «Annulla» dopo ogni esito, domanda dopo ogni appuntamento, scheda un'ora prima (v2.67.0, 24/12/2026)
 Il bot resta uno solo (server.py, porta 9903): qui non si apre nessun collegamento con Telegram, si usa S._tg del server.
 Memoria: dati/bot-lavoro.json (persone, richieste di ingresso, bozze delle visite, scelte) · dati/bot-esiti.jsonl (solo in aggiunta)."""
 import copy, datetime, hashlib, json, os, re, tempfile, threading, time, uuid
@@ -21,8 +22,8 @@ ESITI = {'nr': ('tel', 'non_risponde', '📵 Non risponde', False), 'sg': ('tel'
          'pa': ('tel', 'parlato', '💬 Parlato, richiamo fra 7 giorni', False), 'pg': ('tel', 'parlato', '💬 Parlato, scelgo il giorno', True),
          'ap': ('tel', 'appuntamento', '📅 Appuntamento preso', True), 'ne': ('tel', 'numero_errato', '☎️ Numero errato', False), 'no': ('tel', 'non_interessato', '⛔ Non interessati', False),
          'vi': ('vis', 'interessato', '✅ Interessati, mando la proposta', False), 'vr': ('vis', 'da_richiamare', '🔁 Da richiamare fra 7 giorni', False),
-         'vg': ('vis', 'da_richiamare', '🔁 Da richiamare, scelgo il giorno', True), 'vn': ('vis', 'non_interessato', '⛔ Non interessati', False)}
-RIGHE_ESITI = {'tel': [['nr', 'sg'], ['pa'], ['pg'], ['ap'], ['ne', 'no']], 'vis': [['vi'], ['vr'], ['vg'], ['vn']]}
+         'vg': ('vis', 'da_richiamare', '🔁 Da richiamare, scelgo il giorno', True), 'vn': ('vis', 'non_interessato', '⛔ Non interessati', False), 'ri': ('vis', 'rimandato', '📅 Rimandato, scelgo il nuovo giorno', True)}
+RIGHE_ESITI = {'tel': [['nr', 'sg'], ['pa'], ['pg'], ['ap'], ['ne', 'no']], 'vis': [['vi'], ['vr'], ['vg'], ['ri'], ['vn']]}
 NOTIFICHE = {'ora': '⏰ Avviso all’ora di ogni azione', 'recap14': '📋 Recap delle 14:00', 'fermi': '🧊 Elenco dei Comuni fermi il lunedì', 'notte': '🌙 Diario delle 23:59'}
 REGIONI = ['Abruzzo', 'Basilicata', 'Calabria', 'Campania', 'Emilia-Romagna', 'Friuli-Venezia Giulia', 'Lazio', 'Liguria', 'Lombardia', 'Marche', 'Molise', 'Piemonte', 'Puglia', 'Sardegna', 'Sicilia', 'Toscana', 'Trentino-Alto Adige', 'Umbria', 'Valle d’Aosta', 'Veneto']
 TASTI = {'☀️ Oggi': 'oggi', '🏛 Comuni': 'comuni', '✅ Esito': 'esito', '⚡ Bollette': 'bollette', '🔎 Cerca': 'cerca', '⚙️ Altro': 'altro', '❓ Aiuto': 'aiuto'}
@@ -45,7 +46,7 @@ def stato():
         with open(_file(), encoding='utf-8') as f: d = json.load(f)
     except FileNotFoundError: d = {}
     except ValueError: raise RuntimeError('dati/bot-lavoro.json è rovinato: recuperalo dal backup')
-    for k in ('persone', 'richieste', 'bozze', 'notifiche', 'menu', 'tentativi'): d.setdefault(k, {})
+    for k in ('persone', 'richieste', 'bozze', 'notifiche', 'menu', 'tentativi', 'annulli', 'dopo'): d.setdefault(k, {})
     return d
 
 
@@ -255,7 +256,7 @@ def _altro(chat, msg=None):
 
 def _notifiche(chat, msg=None):
     n = stato()['notifiche']
-    _manda(chat, '🔔 Notifiche\nSempre accese: messaggio delle 7:30, messaggio delle 18:00, impegni in arrivo, «com’è andata?» dopo un incontro, guasti del server.\n\nTocca per accendere o spegnere le altre:',
+    _manda(chat, '🔔 Notifiche\nSempre accese: messaggio delle 7:30, messaggio delle 18:00, impegni in arrivo, scheda un’ora prima, «com’è andata?» dopo un incontro, guasti del server.\n\nTocca per accendere o spegnere le altre:',
            [[_tasto(('✅ ' if n.get(k) else '⬜ ') + t, 'N', k)] for k, t in NOTIFICHE.items()], msg)
 
 
@@ -361,7 +362,7 @@ def _giorni(chat, ipa, k, bid, msg):
 
 def _ore(chat, ipa, k, g, bid, msg):
     b = [_tasto('%s:%s' % (h[:2], h[2:]), 'E', ipa, k, g, h, bid) for h in ('0900', '0930', '1000', '1030', '1100', '1130', '1200', '1230', '1500', '1530', '1600', '1630')]
-    _manda(chat, '%s\nAppuntamento del %s/%s: a che ora?' % (_nome(ipa), g[6:], g[4:6]), [b[i:i + 4] for i in range(0, len(b), 4)] + [[_tasto('Senza ora', 'E', ipa, k, g, 'no', bid)]], msg)
+    _manda(chat, '%s\nIncontro del %s/%s: a che ora?' % (_nome(ipa), g[6:], g[4:6]), [b[i:i + 4] for i in range(0, len(b), 4)] + [[_tasto('Senza ora', 'E', ipa, k, g, 'no', bid)]], msg)
 
 
 def esito(chat, ipa, k, g='-', h='-', bid='', msg=None, sicuro=False):
@@ -372,9 +373,9 @@ def esito(chat, ipa, k, g='-', h='-', bid='', msg=None, sicuro=False):
         bz = stato()['bozze'].get(bid) or {}
         if bz.get('chat') != str(chat): return _manda(chat, 'Questa bozza è già stata salvata o è scaduta.', msg=msg)
     data = '%s-%s-%s' % (g[:4], g[4:6], g[6:]) if re.fullmatch(r'\d{8}', g) else ''; ora = h[:2] + ':' + h[2:] if re.fullmatch(r'\d{4}', h) else ''
-    if not data and bz.get('quando') and es != 'non_interessato' and k not in ('pg', 'vg'): data, ora = bz['quando'], bz.get('ora') or ''; h = h if ora or k != 'ap' else 'no'
+    if not data and bz.get('quando') and es != 'non_interessato' and k not in ('pg', 'vg', 'ri'): data, ora = bz['quando'], bz.get('ora') or ''; h = h if ora or k != 'ap' else 'no'
     if serve and not data: return _giorni(chat, ipa, k, bid, msg)
-    if k == 'ap' and not ora and h == '-': return _ore(chat, ipa, k, g, bid, msg)
+    if k in ('ap', 'ri') and not ora and h == '-': return _ore(chat, ipa, k, g, bid, msg)
     if es == 'non_interessato' and not sicuro:
         return _manda(chat, '%s\n⛔ Non interessati: il Comune si ferma e te lo ripropongo fra 6 mesi. Confermi?' % _nome(ipa), [[_tasto('⛔ Sì, fermalo', 'F', ipa, k, bid)], [_tasto('◀ Indietro', 'i', ipa, bid)]], msg)
     chiave = (str(chat), msg) if msg else None
@@ -384,31 +385,186 @@ def esito(chat, ipa, k, g='-', h='-', bid='', msg=None, sicuro=False):
         if len(_USATI) > 2000: _USATI.clear(); _USATI.add(chiave)
     admin = e_admin(chat); autore = '' if admin else stato()['persone'].get(str(chat), 'collaboratore')
     corpo = {'esito': es, 'testo': bz.get('nota') or '', 'chi': bz.get('chi') or '', 'quando': data, 'ora': ora, 'autore': autore, 'passo': bz.get('passo') or '', 'incontro': bool(bz.get('incontro'))}
-    try: r = (S.telefonata_comune if tipo == 'tel' else S.visita_comune)(ipa, corpo, solo_percorso=bool(bz.get('gia')))
+    try:
+        prima = _foto(ipa)
+        r = (S.telefonata_comune if tipo == 'tel' else S.visita_comune)(ipa, corpo, solo_percorso=bool(bz.get('gia'))); dopo = _foto(ipa)
     except ValueError as ex:
         _USATI.discard(chiave); return _manda(chat, '✗ Non registrato: %s.' % ex, [[_tasto('◀ Riprova', 'i', ipa, bid)]], msg)
     except Exception as ex:                                               # può essersi salvato a metà: meglio dirlo che riprovare alla cieca
         print('[bot-lavoro] esito:', repr(ex)[:300], flush=True)
         return _manda(chat, '⚠️ Qualcosa è andato storto: %s\nPrima di riprovare apri il Comune e guarda se l’esito c’è già.' % str(ex)[:200], [[_tasto('🏛 Apri il Comune', 'c', ipa)]], msg)
-    segna_esito(chat, autore or 'Vincenzo', ipa, testo)
-    if bid: cambia(lambda d: d['bozze'].pop(bid, None))
-    _manda(chat, '✅ %s%s' % (r['riassunto'], '\n⚠️ Calendario non aggiornato: ' + r['calendario'] if r.get('calendario') else ''), [([] if bz else [_tasto('📝 Aggiungi una nota', 'n', ipa)]) + [_tasto('🏛 Apri il Comune', 'c', ipa)]], msg)
+    uid = segna_esito(chat, autore or 'Vincenzo', ipa, testo); lim = (_oggi() - datetime.timedelta(days=GIORNI_ANNULLA)).isoformat()
+    def f(d):
+        if bid: d['bozze'].pop(bid, None)
+        for u in [u for u, v in d['annulli'].items() if v['il'] < lim]: d['annulli'].pop(u)
+        d['annulli'][uid] = {'il': _oggi().isoformat(), 'chat': str(chat), 'ipa': ipa, 'prima': prima, 'dopo': dopo, 'evento': r.get('evento') or '', 'bid': bid, 'bozza': bz, 'esito': testo}
+        if (d['dopo'].get(str(chat)) or {}).get('ipa') == ipa: d['dopo'].pop(str(chat))
+    cambia(f)
+    _manda(chat, '✅ %s%s' % (r['riassunto'], '\n⚠️ Calendario non aggiornato: ' + r['calendario'] if r.get('calendario') else ''), [([] if bz else [_tasto('📝 Aggiungi una nota', 'n', ipa)]) + [_tasto('🏛 Apri il Comune', 'c', ipa)], [_tasto('↩️ Annulla questo esito', 'U', uid)]], msg)
 
 
-def segna_esito(chat, chi, ipa, testo):
-    r = {'quando': datetime.datetime.now().isoformat(timespec='seconds'), 'chat': str(chat), 'chi': chi, 'ipa': ipa, 'esito': testo}
+# ---------------------------------------------------------------- 7 · annulla un esito
+GIORNI_ANNULLA = 7
+
+
+def _pratica(ipa):
+    v = _pratiche().get('pr-ipa-' + ipa) or {}
+    return {'fase': v.get('fase') or 'da_contattare', 'prossima': v.get('prossima')}
+
+
+def _foto(ipa):
+    """tutto quello che un esito può cambiare: Percorso, fase e prossima azione della pratica, voci della Storia"""
+    import comuni_mese as CM, storia_comune as ST
+    return {'percorso': CM.fotografia(ipa), 'pratica': _pratica(ipa), 'storia': [x['id'] for x in ST.righe(ipa)]}
+
+
+def annulla(chat, uid, msg=None):
+    """rimette il Comune com'era prima dell'esito. Se dopo è cambiato qualcos'altro non tocca niente: non si perde il lavoro più recente.
+    Nella Storia le voci non si cancellano: si aggiunge una riga di annullamento. Quello che si toglie resta scritto in bot-esiti.jsonl."""
+    import comuni_mese as CM, storia_comune as ST
+    with _L:
+        x = stato()['annulli'].get(uid)
+        if not x or x['chat'] != str(chat): return _manda(chat, 'Questo esito è già stato annullato, oppure sono passati più di %d giorni.' % GIORNI_ANNULLA)
+        ipa, p, d_ = x['ipa'], x['prima'], x['dopo']; apri = [_tasto('🏛 Apri il Comune', 'c', ipa)]
+        if _pratica(ipa) != d_['pratica'] or not CM.ripristina(ipa, p['percorso'], d_['percorso']):
+            return _manda(chat, '✋ Non annullo: dopo questo esito %s è cambiato ancora. Annulla prima l’esito più recente, oppure registra quello giusto.' % _nome(ipa), [apri])
+        avvisi = []
+        def rimetti(w):
+            w['fase'] = p['pratica']['fase']
+            if p['pratica']['prossima'] is None: w.pop('prossima', None)
+            else: w['prossima'] = p['pratica']['prossima']
+        def prova(cosa, fn):
+            try: return fn()
+            except Exception as ex: print('[bot-lavoro] annulla:', cosa, repr(ex)[:200], flush=True); avvisi.append(cosa + ' non aggiornata: controllala a mano')
+        prova('la pratica', lambda: S._pratica_cambia(ipa, rimetti, storia=False))
+        gia = set(p['storia'])
+        for i in [i for i in d_['storia'] if i not in gia]: prova('una voce della Storia', lambda i=i: ST.annulla(ipa, i))
+        _scrivi_esito({'quando': datetime.datetime.now().isoformat(timespec='seconds'), 'chat': str(chat), 'ipa': ipa, 'annulla': uid, 'tolto': d_['percorso']})
+        bid = x.get('bid') or ''
+        def f(d):
+            d['annulli'].pop(uid, None)
+            if bid: d['bozze'][bid] = x['bozza']                         # il racconto torna in attesa: si sceglie un altro esito senza ridirlo
+        cambia(f); _USATI.discard((str(chat), msg))
+    if x.get('evento'):
+        e = prova('l’agenda', lambda: S.realized_togli_evento(x['evento']))
+        if e: avvisi.append('l’impegno è rimasto nel calendario: toglilo a mano')
+    _manda(chat, '↩️ Annullato: %s, «%s».\nIl Comune è tornato com’era prima.%s%s' % (_nome(ipa), re.sub(r'^\W+', '', x['esito']), '\nLa nota resta nel Diario.' if x['bozza'].get('gia') else '', ''.join('\n⚠️ ' + a[:1].upper() + a[1:] + '.' for a in avvisi)),
+           [[_tasto('✅ Scegli un altro esito', 'i', ipa, bid)], apri], msg)
+
+
+def _scrivi_esito(r):
     with _L, open(os.path.join(DATI, 'bot-esiti.jsonl'), 'a', encoding='utf-8') as f: f.write(json.dumps(r, ensure_ascii=False) + '\n')
 
 
+def segna_esito(chat, chi, ipa, testo):
+    uid = uuid.uuid4().hex[:8]
+    r = {'id': uid, 'quando': datetime.datetime.now().isoformat(timespec='seconds'), 'chat': str(chat), 'chi': chi, 'ipa': ipa, 'esito': testo}
+    _scrivi_esito(r); return uid
+
+
 def esiti_di(giorno):
-    out = []
+    out, via = [], set()
     try: righe = open(os.path.join(DATI, 'bot-esiti.jsonl'), encoding='utf-8', errors='replace').read().splitlines()
     except FileNotFoundError: return out
     for x in righe:
         try: r = json.loads(x)
         except ValueError: continue
-        if str(r.get('quando', ''))[:10] == giorno: out.append(r)
-    return out
+        if r.get('annulla'): via.add(r['annulla'])
+        elif str(r.get('quando', ''))[:10] == giorno: out.append(r)
+    return [r for r in out if r.get('id') not in via]
+
+
+# ---------------------------------------------------------------- 7 · prima e dopo l'appuntamento
+def impegni(giorno, miei=False):
+    """impegni del giorno: quelli detti nel Diario e gli appuntamenti presi con «Esito», senza doppioni e senza quelli rimandati.
+    miei = senza i Comuni affidati a un collega"""
+    import diario_realized as DR
+    V = percorso(); A = [(i, a) for i, r in V.items() for a in r.get('azioni') or [] if a['tipo'] == 'appuntamento' and a['scadenza'] == giorno]
+    aperti = [(i, a) for i, a in A if a['stato'] == 'da fare']; vivi = {(i, a.get('ora') or '') for i, a in aperti}; via = {(i, a.get('ora') or '') for i, a in A if a['stato'] == 'annullata'} - vivi
+    E = [e for e in DR.eventi_giorno(giorno) if (e.get('comune'), e.get('ora') or '') not in via]; visti = {(e.get('comune'), e.get('ora') or '') for e in E}
+    E += [{'id': 'cm-%s-%s%s' % (a['id'], giorno, a.get('ora') or ''), 'titolo': a['testo'], 'data': giorno, 'ora': a.get('ora') or '', 'comune': i, 'durata_min': 60, 'luogo': a.get('luogo') or '', 'stato': 'confermato'}
+          for i, a in aperti if (i, a.get('ora') or '') not in visti]
+    if miei:
+        P = _pratiche(); E = [e for e in E if not e.get('comune') or not (P.get('pr-ipa-' + e['comune']) or {}).get('assegnato') or _uguale(P['pr-ipa-' + e['comune']]['assegnato'], 'Vincenzo Vignola')]
+    return sorted(E, key=lambda e: e['ora'] or '99')
+
+
+def _gia_detto(e, esiti):
+    """l'esito di questo Comune è già stato registrato dopo l'inizio dell'impegno?"""
+    return any(x['ipa'] == e.get('comune') and str(x['quando'])[:16] >= '%sT%s' % (e['data'], e.get('ora') or '00:00') for x in esiti)
+
+
+def chiedi_esito(chat, e):
+    """dieci minuti dopo la fine: «com'è andata?». Si risponde con un vocale (il Comune si sa già) o con un tocco"""
+    ipa = e.get('comune')
+    if not ipa or not _esiste(ipa): return _manda(chat, '🤝 Com’è andata: %s?\nMandami un vocale: cosa è successo, cosa devi fare tu, cosa devono fare loro e entro quando.' % e['titolo'])
+    if _gia_detto(e, esiti_di(e['data'])): return
+    cambia(lambda d: d['dopo'].update({str(chat): {'ipa': ipa, 'quando': time.time()}}))
+    _manda(chat, '🤝 Com’è andata a %s?\n%s\n\n🎙 Raccontamelo con un vocale: chi hai visto, cosa ha detto, cosa resta da fare. Il nome del Comune non serve ripeterlo.\nOppure tocca:' % (_nome(ipa), e['titolo']),
+           [[_tasto(ESITI[k][2], 'E', ipa, k, '-', '-', '')] for r in RIGHE_ESITI['vis'] for k in r])
+
+
+def comune_atteso(chat):
+    """il Comune di cui il bot ha appena chiesto «com'è andata?» (vale 3 ore); si usa solo se il racconto non ne nomina un altro"""
+    x = stato()['dopo'].get(str(chat)) or {}
+    return x['ipa'] if x and time.time() - x['quando'] < 3 * 3600 else ''
+
+
+def senza_esito():
+    """incontri già passati per cui non si sa com'è andata: [(ipa, giorno)]"""
+    b = _oggi().isoformat(); ora = datetime.datetime.now().strftime('%H:%M'); out = {}
+    for i, r in percorso().items():
+        for a in _aperte(r):
+            if a['tipo'] == 'appuntamento' and (a['scadenza'] < b or (a['scadenza'] == b and (a.get('ora') or '00:00') <= ora)): out.setdefault(i, a['scadenza'])
+    es = esiti_di(b)
+    for e in impegni(b):
+        if e.get('comune') and _esiste(e['comune']) and e.get('ora') and e['ora'] <= ora and not _gia_detto(e, es): out.setdefault(e['comune'], b)
+    P = _pratiche(); return [(i, g) for i, g in sorted(out.items(), key=lambda x: x[1]) if not (P.get('pr-ipa-' + i) or {}).get('assegnato') or _uguale(P['pr-ipa-' + i]['assegnato'], 'Vincenzo Vignola')]
+
+
+def testo_visita(e):
+    """quello che serve sapere un'ora prima. Un pezzo che non si legge si dichiara e non blocca gli altri."""
+    import diario_comune as DCO, quadro_comuni as QC
+    ipa = e['comune']; L = ['🧭 Tra un’ora (%s): %s' % (e['ora'], _nome(ipa)), e['titolo']]
+    if e.get('luogo'): L.append('📍 ' + e['luogo'])
+    try:
+        c = _contatto(ipa); t = telefono((c or {}).get('tel'))
+        if c: L.append('👤 ' + ' '.join(x for x in (c.get('ruolo'), c.get('nome'), t, '(da verificare)' if c.get('daVerificare') else '') if x))
+    except Exception as ex: print('[bot-lavoro] visita, contatto:', repr(ex)[:200]); L.append('⚠️ Referente non letto.')
+    try:
+        for r in [r for r in QC.righe_priorita() if r.get('ipa') == ipa]:
+            if r.get('fine'): L.append('%s %s: %s, contratto fino al %s%s' % ('⚡' if r['commodity'] == 'luce' else '🔥', r['commodity'].capitalize(), r['fornitore'] if r.get('fornitore') not in (None, '', QC.MANCA) else 'fornitore non noto', _it(r['fine']), '' if r.get('solidita') == 'alta' else ' (data da verificare)'))
+    except Exception as ex: print('[bot-lavoro] visita, contratti:', repr(ex)[:200]); L.append('⚠️ Contratti non letti.')
+    try:
+        D = DCO.carica(ipa, S.leggi_json(os.path.join(DATI, 'clienti.json'), [])); N = [x for x in D['eventi'] if x['canale'] not in ('variazione', 'percorso', 'dato')][:3]
+        if N: L += ['', '🕰 Ultimi contatti e note'] + ['• %s %s' % (_it(x['data'])[:5], re.sub(r'\s+', ' ', x['testo'])[:220]) for x in N]
+        else: L += ['', '🕰 Nessun contatto registrato prima d’ora.']
+        F = (D['da_fare'] + D['in_attesa'])[:4]
+        if F: L += ['', '📌 In sospeso'] + ['• ' + a.get('testo', '')[:140] for a in F]
+    except Exception as ex: print('[bot-lavoro] visita, storia:', repr(ex)[:200]); L.append('⚠️ Note non lette.')
+    return '\n'.join(L)
+
+
+def prima_visita(chats, e):
+    """un'ora prima: un messaggio con l'essenziale; il PDF della scheda si prepara a parte, perché può volerci qualche minuto"""
+    ipa = e['comune']
+    if not _esiste(ipa): return
+    t = testo_visita(e)
+    for ch in chats: _manda(ch, t, [[_tasto('📞 Chiama', 't', ipa), _tasto('📖 Storia', 's', ipa)]])
+    threading.Thread(target=_pdf_visita, args=(list(chats), ipa), daemon=True).start()
+
+
+def _pdf_visita(chats, ipa):
+    try:
+        import scheda_modello as SM
+        f = SM.pdf_recente(ipa); r = {'ok': True, 'file': f} if f else SM.pdf(ipa, completa=False)
+        if not r.get('ok'): raise RuntimeError(r.get('errore') or 'scheda non creata')
+        for ch in chats:
+            x = S._tg_documento(ch, r['file'], '📇 Scheda di %s per l’incontro (uso interno)' % _nome(ipa))
+            if x and not x.get('ok', True): raise RuntimeError(x.get('description'))
+    except Exception as ex:
+        print('[bot-lavoro] visita, PDF:', repr(ex)[:200], flush=True)
+        for ch in chats: _manda(ch, '⚠️ Il PDF della scheda di %s non è pronto.' % _nome(ipa), [[_tasto('📇 Riprova', 'p', ipa)]])
 
 
 def _nota(chat, ipa, testo):
@@ -551,9 +707,7 @@ def testo_oggi(chat, oggi=None):
         if not L: return R[0] + '\n\nNessun Comune da sentire oggi.', []
         a, righe = _elenco_chiamate(L); return '\n'.join(R + ['', '📞 I tuoi Comuni di oggi (%d)' % len(L)] + a), righe
     try:
-        ag = CM.agenda(0); I = [(e.get('ora') or '', e['titolo'] + (' · ' + _nome(e['comune']) if e.get('comune') else ''), e.get('comune') or '') for e in DR.eventi_giorno(b)]
-        visti = {(x[0], x[2]) for x in I}
-        I += [(a.get('ora') or '', a['testo'] + ' · ' + a['comune'], a['ipa']) for a in ag if a['tipo'] == 'appuntamento' and a['scadenza'] == b and (a.get('ora') or '', a['ipa']) not in visti]
+        ag = CM.agenda(0); I = [(e.get('ora') or '', e['titolo'] + (' · ' + _nome(e['comune']) if e.get('comune') else '')) for e in impegni(b)]
         R += ['', '📅 Impegni'] + ['• %s %s' % (x[0] or 'ora da decidere:', x[1][:130]) for x in sorted(I, key=lambda x: x[0] or '99')[:8]] if I else ['', '📅 Nessun impegno in agenda.']
     except Exception as ex: ag = []; print('[bot-lavoro] impegni:', repr(ex)[:200]); R += ['', '⚠️ Impegni non letti.']
     if CM.feriale(o) == o:
@@ -604,9 +758,12 @@ def sera(chat):
     ap = DR.azioni_aperte(b); og = [a for a in ap if a.get('scadenza') and a['scadenza'] <= b]; dom = (_oggi() + datetime.timedelta(days=1)).isoformat(); dm = [a for a in ap if a.get('scadenza') == dom]
     if og: L += ['', '📌 Resta da fare (%d)' % len(og)] + [_riga_az(a, b) for a in og[:8]]
     if dm: L += ['', '📆 Domani (%d)' % len(dm)] + [_riga_az(a, b) for a in dm[:6]]
+    try: M = senza_esito()
+    except Exception as ex: M = []; print('[bot-lavoro] senza esito:', repr(ex)[:200])
+    if M: L += ['', '🤝 Incontri senza esito (%d): tocca e dimmi com’è andata' % len(M)] + ['• %s, %s' % (_nome(i), 'oggi' if g == b else _it(g)[:5]) for i, g in M[:6]]
     C = [x for x in esiti_di(b) if x['chat'] != str(chat)]
     if C: L += ['', '👥 Dai collaboratori (%d)' % len(C)] + ['• %s · %s: %s' % (x['chi'], _nome(x['ipa']), re.sub(r'^\W+', '', x['esito']).split(',')[0]) for x in C[:15]]
-    _manda(chat, '\n'.join(L), [[_tasto('✔️ Segna fatte', 'f'), _tasto('✅ Esito', 'm', 0, 'e')]] if og else [[_tasto('✅ Esito di un Comune', 'm', 0, 'e')]])
+    _manda(chat, '\n'.join(L), [[_tasto('🤝 ' + _nome(i), 'V', i)] for i, _ in M[:6]] + ([[_tasto('✔️ Segna fatte', 'f'), _tasto('✅ Esito', 'm', 0, 'e')]] if og else [[_tasto('✅ Esito di un Comune', 'm', 0, 'e')]]))
 
 
 # ---------------------------------------------------------------- messaggi e pulsanti in arrivo
@@ -673,7 +830,7 @@ def tocco(chat, dati, cb):
     """pulsanti bl:… (la risposta a Telegram l'ha già data il server)"""
     p = dati.split(':')[1:]; az, v = p[0], p[1:] + [''] * 5; msg = (cb.get('message') or {}).get('message_id'); admin = e_admin(chat)
     if az in SOLO_ADMIN and not admin: return S._tg_testo(chat, S._UT_NEGATO)
-    if az in ('c', 't', 'p', 'e', 'i', 'E', 'F', 'n', 's', 'u') and not _esiste(v[0]): return _manda(chat, 'Comune non trovato.')
+    if az in ('c', 't', 'p', 'e', 'i', 'E', 'F', 'n', 's', 'u', 'V') and not _esiste(v[0]): return _manda(chat, 'Comune non trovato.')
     if az == 'x0': return
     if az == 'x': return _manda(chat, 'Ok, non ho registrato niente.', msg=msg)
     if az in ('m', 'M') and v[0].isdigit() and v[1][:1] in ('c', 'e', 'd') and v[1]: return elenco(chat, v[1], int(v[0]), msg if az == 'M' else None)
@@ -687,6 +844,8 @@ def tocco(chat, dati, cb):
         if b and not b.get('gia'): return proposta(chat, v[1], msg)
         return esiti(chat, v[0], msg if az == 'i' else None, v[1], (b or {}).get('tipo', ''))
     if az == 'E': return esito(chat, v[0], v[1], v[2], v[3], v[4], msg)
+    if az == 'V': return esiti(chat, v[0], tipo='vis') if puo(chat, v[0], admin) else _manda(chat, 'Questo Comune non è affidato a te.')
+    if az == 'U': return annulla(chat, v[0], msg)
     if az == 'F': return esito(chat, v[0], v[1], bid=v[2], msg=msg, sicuro=True)
     if az == 'n':
         if not puo(chat, v[0], admin): return _manda(chat, 'Questo Comune non è affidato a te.')

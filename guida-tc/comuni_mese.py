@@ -187,7 +187,7 @@ def telefonata(ipa, nome, esito, nota='', soggetto=None, quando='', ora='', luog
         _salva(d); return {'comune': r, 'azione': a, 'fasePrima': prima}
 
 
-ESITI_VISITA = {'interessato': 'interessati', 'da_richiamare': 'da richiamare', 'non_interessato': 'non interessati'}
+ESITI_VISITA = {'interessato': 'interessati', 'da_richiamare': 'da richiamare', 'non_interessato': 'non interessati', 'rimandato': 'incontro rimandato'}
 
 
 def visita(ipa, nome, esito, passo='', soggetto=None, quando='', ora='', incontro=False):
@@ -198,11 +198,18 @@ def visita(ipa, nome, esito, passo='', soggetto=None, quando='', ora='', incontr
         try: g = datetime.date.fromisoformat(quando)
         except ValueError: raise ValueError('data non valida')
         if g < _oggi(): raise ValueError('la prossima data è già passata')
+    elif esito == 'rimandato': raise ValueError('scrivi il nuovo giorno dell’incontro')
     else: g = feriale(_oggi() + datetime.timedelta(days={'interessato': PROSSIMA[3][2], 'da_richiamare': 7}.get(esito, 182)))
     if ora and not re.fullmatch(r'([01]\d|2[0-3]):[0-5]\d', ora): raise ValueError('ora non valida')
     with _LUCCHETTO:
         d = _carica(); mese = mese_corrente(); oggi = _oggi().isoformat(); r = _apri(d, mese, ipa, nome, 'visita'); prima = r['fase']
         if soggetto: r['soggetto'].update({k: v for k, v in soggetto.items() if v})
+        if esito == 'rimandato':                     # v2.67.0: l'incontro non c'è stato; la fase non cambia e il vecchio appuntamento lascia il posto al nuovo
+            vecchi = sorted([a for a in r['azioni'] if a['stato'] == 'da fare' and a['tipo'] == 'appuntamento'], key=lambda a: a['scadenza']); v = vecchi[0] if vecchi else {}
+            if v: v['stato'] = 'annullata'; v['chiusa'] = oggi
+            if r['stato'] == 'stop': r['stato'] = 'attivo'; r['faseDal'] = oggi
+            a = _azione(r, 'appuntamento', v.get('testo') or passo[:120] or 'Incontro in Comune: illustrazione della consulenza', 0, ora); a.update(scadenza=g.isoformat(), luogo=v.get('luogo', ''))
+            r['storia'].append({'data': oggi, 'evento': 'incontro rimandato al ' + g.isoformat()}); _salva(d); return {'comune': r, 'azione': a, 'fasePrima': prima}
         for a in r['azioni']:                        # l'incontro di oggi e i richiami in sospeso sono superati dalla visita; un incontro futuro resta
             if a['stato'] == 'da fare' and (a['tipo'] in ('telefonata', 'recall') or a['fase'] < 3 or (a['tipo'] == 'appuntamento' and a['scadenza'] <= oggi)): a['stato'] = 'fatta'; a['chiusa'] = oggi
         if esito == 'non_interessato' and r['stato'] != 'contratto':
@@ -216,6 +223,23 @@ def visita(ipa, nome, esito, passo='', soggetto=None, quando='', ora='', incontr
         elif esito == 'interessato': a = _azione(r, 'call_to_action', passo[:120] or PROSSIMA[3][1], 0, ora)
         else: a = _azione(r, 'telefonata', 'Richiamare dopo la visita' + (': ' + passo[:80] if passo else ''), 0, ora)
         a['scadenza'] = g.isoformat(); _salva(d); return {'comune': r, 'azione': a, 'fasePrima': prima}
+
+
+def fotografia(ipa):
+    """v2.67.0: com'è il Comune in ogni mese, per poter annullare un esito → {mese: voce}"""
+    return json.loads(json.dumps({m: v['comuni'][ipa] for m, v in _carica()['mesi'].items() if ipa in (v.get('comuni') or {})}))
+
+
+def ripristina(ipa, prima, dopo):
+    """torna a «prima» solo se il Comune è ancora come lo aveva lasciato l'esito («dopo»); False se nel frattempo è cambiato"""
+    with _LUCCHETTO:
+        if fotografia(ipa) != dopo: return False
+        d = _carica()
+        for m in set(prima) | set(dopo):
+            C = d['mesi'].setdefault(m, {'comuni': {}, 'creato': _oggi().isoformat()})['comuni']
+            if m in prima: C[ipa] = json.loads(json.dumps(prima[m]))
+            else: C.pop(ipa, None)
+        _salva(d); return True
 
 
 def azione_stato(ipa, aid, stato, mese=None, rinvio_giorni=0, nota=''):
