@@ -6,6 +6,7 @@
 5 menu a pulsanti, diverso per ruolo
 6 ingresso nel bot solo dopo l'approvazione di un amministratore
 7 «Annulla» dopo ogni esito, domanda dopo ogni appuntamento, scheda un'ora prima (v2.67.0, 24/12/2026)
+8 pulsanti sotto l'aiuto: scheda di un Comune, Excel di tutti i Comuni, pagine di ricerca (v2.68.0, 24/12/2026)
 Il bot resta uno solo (server.py, porta 9903): qui non si apre nessun collegamento con Telegram, si usa S._tg del server.
 Memoria: dati/bot-lavoro.json (persone, richieste di ingresso, bozze delle visite, scelte) · dati/bot-esiti.jsonl (solo in aggiunta)."""
 import copy, datetime, hashlib, json, os, re, tempfile, threading, time, uuid
@@ -247,6 +248,23 @@ def comandi(chat=None):
         amb = {'type': 'chat', 'chat_id': int(c)}
         if e_admin(c) or e_utente(c): S._tg('setMyCommands', {'commands': f(CMD_ADMIN if e_admin(c) else CMD_UTENTE), 'scope': amb})
         else: S._tg('deleteMyCommands', {'scope': amb})
+
+
+# pagine del server aperte dall'aiuto (solo amministratore): testo, porta, indirizzo. La ricerca negli atti della libreria (9904) è una pagina del 9903
+PAGINE = [('📊 Excel di tutti i Comuni', 9906, '/'), ('🔎 Cerca nell’Excel · 9906', 9906, '/ultimo'), ('🔎 Cerca Comuni · 9903', 9903, '/#mappacomuni'),
+          ('🔎 Cerca atti · 9904', 9903, '/libreria-comuni'), ('🔎 Cerca gare · 9905', 9905, '/')]
+
+
+def aiuto(chat):
+    """la guida e, sotto, i pulsanti. Se Telegram rifiuta i link, la scheda resta e gli indirizzi arrivano scritti"""
+    import piattaforma as PT
+    admin = e_admin(chat); S._tg_testo(chat, S.DR_GUIDA if admin else S.DR_GUIDA_UTENTE)
+    scheda_ = [[_tasto('📇 Scheda di un Comune', 'S')]]
+    if not admin: return _manda(chat, '👇 Parti da qui', scheda_)
+    link = [[{'text': t, 'url': PT.base_telegram(p) + u}] for t, p, u in PAGINE]
+    r = _manda(chat, '👇 Parti da qui\nLe pagine si aprono solo con Tailscale acceso sul telefono.', scheda_ + link)
+    if r.get('ok'): return r
+    return _manda(chat, '👇 Parti da qui\nLe pagine si aprono solo con Tailscale acceso sul telefono.\n\n' + '\n'.join('%s\n%s' % (t, PT.base(p) + u) for t, p, u in PAGINE), scheda_)
 
 
 def _altro(chat, msg=None):
@@ -815,7 +833,7 @@ def testo(chat, t, m=None):
         elif az == 'cerca': _manda(chat, '🔎 Scrivi la domanda con il nome del Comune, per esempio «Capua è in Consip?». Per il PDF scrivi «scheda di Capua». Per norme e procedure: /brain e la domanda.')
         elif az == 'altro': _altro(chat)
         elif az == 'notifiche': _notifiche(chat)
-        elif az == 'aiuto': S._tg_testo(chat, S.DR_GUIDA if admin else S.DR_GUIDA_UTENTE)
+        elif az == 'aiuto': aiuto(chat)
         return True
     if in_attesa(chat, t): return True
     r = None if admin else re.match(r'^\s*(?:racconto|recap|visita|incontro|telefonata|nota)\b[\s:,.-]+(.{12,})$', t, re.I | re.S)      # collaboratori: il racconto scritto vale come il vocale
@@ -838,6 +856,9 @@ def tocco(chat, dati, cb):
     if az == 'K': return _scelto(chat, 'd' + v[0], v[1], msg)
     if az == 't': return chiama(chat, v[0])
     if az == 'p': return S._scheda_tg(chat, v[0])
+    if az == 'S':                                                         # scheda dall'aiuto: regione › provincia › Comune, o il nome scritto
+        for x in (S._MF, S._DR_ATTESA, _ATTESA): x.pop(str(chat), None)
+        return S._sk_avvia(chat)
     if az in ('e', 'i'):                                                  # e = messaggio nuovo · i = «Indietro», sullo stesso messaggio
         if not puo(chat, v[0], admin): return _manda(chat, 'Questo Comune non è affidato a te: l’esito lo registra chi lo segue.')
         b = stato()['bozze'].get(v[1]) if v[1] else None
@@ -875,5 +896,5 @@ def tocco(chat, dati, cb):
         r = REGIONI[int(v[0])]; on = regioni(); cambia(lambda d: d['notifiche'].update(regioni=[x for x in REGIONI if (x in on) != (x == r)])); return _regioni(chat, msg)
     if az == 'z':
         f = {'co': lambda: S._co_elenco(chat), 'no': lambda: _notifiche(chat), 're': lambda: _regioni(chat), 'fe': lambda: _fermi_tg(chat), 'rc': lambda: S._dr_comando(chat, '/recap'),
-             'mo': lambda: S._mf_avvia(chat, ''), 'me': lambda: S._dr_comando(chat, '/mese'), 'ai': lambda: S._tg_testo(chat, S.DR_GUIDA)}.get(v[0])
+             'mo': lambda: S._mf_avvia(chat, ''), 'me': lambda: S._dr_comando(chat, '/mese'), 'ai': lambda: aiuto(chat)}.get(v[0])
         return f() if f else None

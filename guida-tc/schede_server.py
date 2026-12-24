@@ -257,6 +257,9 @@ class H(BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query); p = u.path; f = (q.get('f') or [''])[0]
         try:
             if p == '/': return self._s(pagina_indice())
+            if p == '/ultimo':             # v2.68.0: l'ultimo file di tutta Italia, già aperto con la casella di ricerca (pulsante del bot)
+                N = elenco()['notte']
+                return self._s('', codice=302, extra={'Location': '/vedi?f=' + urllib.parse.quote(N[0][1]) if N else '/'})
             if p == '/vedi': return self._s(pagina_vedi(f))
             if p == '/api/vista':          # un foglio alla volta (il file di tutta Italia è grande): ?f=…&s=indice
                 v = vista(f); i = max(0, min(int((q.get('s') or ['0'])[0] or 0), len(v['fogli']) - 1))
