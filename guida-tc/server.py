@@ -14039,13 +14039,14 @@ def realized_crea_evento(ev):
     if r.get('errore'): return {'errore': r['errore']}
     return {'ok': True, 'eventId': _id_da(r.get('dati') or {}, 'event', 'response_data')}
 
-DR_GUIDA = ('👋 Benvenuto nel bot di lavoro Realized (v2.68.0).\n'
+DR_GUIDA = ('👋 Benvenuto nel bot di lavoro Realized (v2.69.0).\n'
             'Qui parli con il tuo assistente: domande sui Comuni, note e vocali, agenda, moduli PDF.\n\n'
             '👇 I PULSANTI (se spariscono: /menu)\n'
             '☀️ Oggi → impegni, 5 Comuni da chiamare, cose da fare. Arriva anche da solo alle 7:30.\n'
             '🏛 Comuni → apri un Comune: chiama, scheda, esito, nota, storia, affida a un collega.\n'
             '✅ Esito → scegli il Comune e com’è andata: fase, richiamo e Storia si aggiornano. Hai sbagliato? ↩️ Annulla, sotto la conferma.\n'
             '🤝 Incontri → un’ora prima ricevi referente, contratti, ultime note e PDF; alla fine ti chiedo com’è andata: rispondi con un vocale o un tocco.\n'
+            '📇 Scheda → scegli il Comune e ricevi il PDF. 📊 Excel e ricerche → Excel di tutti i Comuni, atti, gare, mappa (serve Tailscale).\n'
             '⚙️ Altro → collaboratori, notifiche, regioni da chiamare, recap, moduli.\n\n'
             '🚀 A VOCE\n'
             '🎙 Manda un vocale: «Ho chiamato il tecnico di Villaricca, appuntamento giovedì alle 11» → te lo trasformo in nota, azione e calendario. Tu confermi e tocchi com’è andata.\n\n'
@@ -15011,7 +15012,7 @@ def _vgdv_gestisci(chat, m):
 # ---- v1.43.0 (30/11/2026) — RUOLI: amministratore (Vincenzo) e UTENTI (consulenti). Gli utenti usano solo: schede, domande sui Comuni, moduli compilati in automatico.
 DR_GUIDA_UTENTE = ('👋 Benvenuto nel bot Realized (accesso collaboratore).\n\n'
                    '👇 I PULSANTI\n'
-                   '☀️ Oggi → i tuoi Comuni da sentire · 🏛 Comuni → quelli affidati a te · ✅ Esito → registri telefonata o visita in due tocchi · ⚡ Bollette · 🔎 Cerca. Se spariscono: /menu\n'
+                   '☀️ Oggi → i tuoi Comuni da sentire · 🏛 Comuni → quelli affidati a te · ✅ Esito → registri telefonata o visita in due tocchi · ⚡ Bollette · 🔎 Cerca · 📇 Scheda. Se spariscono: /menu\n'
                    '🎙 DOPO UNA VISITA manda un vocale: «Sono stato a Capua, ho visto il ragioniere, ci rivediamo martedì alle 10». Ti propongo Comune, appunti e prossimo impegno; si salva solo quando tocchi com’è andata. L’audio non si conserva.\n\n'
                    'Puoi anche scrivere:\n'
                    '📇 «scheda» → scegli regione, provincia e Comune (o scrivi il nome): ricevi il PDF della scheda e una sintesi con contatti, percorso e ganci. Anche «scheda di Capua».\n'
