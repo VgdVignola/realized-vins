@@ -119,6 +119,7 @@ def intento(testo):
     if t.startswith('?'): return 'domanda'                                                  # prefisso esplicito
     if re.match(r'^\s*(nota|appunto|promemoria|recap)\b', t, re.I): return 'nota'          # prefisso esplicito
     if DOMANDA.match(t) or t.endswith('?'): return 'domanda'
+    if re.match(r'^\s*a che punto\b', t, re.I): return 'domanda'                          # v2.68.0: «a che punto siamo con Volla»
     if re.search(r"\b(ricorda(ti|lo)?|d['’ ]?ora in (poi|avanti)|per la prossima volta|formatta|formattare|csv)\b", t, re.I): return 'domanda'   # 26/11/2026: preferenze e formati → agente
     if re.match(r'^\s*(elenc[oa]|lista|crea(mi|re)?|creiamo|prepara(mi)?|esporta|estrai|fammi|mandami|inviami|mostrami|trova(mi)?|cerca|quant[ie]|qual[ie]|scheda|excel|xlsx|pdf)\b', t, re.I) or re.search(r'\b(xlsx|excel|elenco|lista)\b', t, re.I): return 'domanda'   # 26/11/2026: richieste di elenchi/file
     dom = bool(VERBI_DOMANDA.match(t)) or (bool(SEGNALI_DATO.search(t)) and len(t.split()) <= 12)

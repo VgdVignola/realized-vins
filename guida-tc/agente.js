@@ -1,5 +1,5 @@
 /* VinS Realized · Agente orchestratore (dal ＋ giallo). Pannello a destra: chiedi ricerche ed estrazioni, ottieni file xlsx.
-   Motore Nemotron; solo lettura e creazione di file; nessun invio senza il tuo «sì» (in questo passo l'agente non invia nulla).
+   Motore Gemini; solo lettura e creazione di file; nessun invio senza il tuo «sì» (in questo passo l'agente non invia nulla).
    Registro di tutto ciò che ha fatto: «📜 Cosa ha fatto». */
 const Agente = {
   storia: [], occupato: false,
@@ -9,9 +9,10 @@ const Agente = {
     if(p){ p.remove(); return; }
     p = document.createElement('div'); p.id = 'agente-pannello';
     p.innerHTML = `<div class="ag-testa"><b>🤖 Agente VinS</b><span><button onclick="Agente.registro()" title="Registro delle operazioni">📜 Cosa ha fatto</button> <button onclick="Agente.nuova()" title="Nuova conversazione">↺</button> <button onclick="document.getElementById('agente-pannello').remove()">✕</button></span></div>
-      <div id="ag-chat" class="ag-chat"><div class="ag-m ag">Ciao! Posso cercare Comuni, estrarre elenchi in <b>xlsx</b>, creare schede (PDF, punteggio) e documenti Word di bozza; note e calendario solo con il tuo <b>✔ Conferma</b>. Esempi:<br>
+      <div id="ag-chat" class="ag-chat"><div class="ag-m ag">Ciao! Leggo agenda, Percorso, Storia dei Comuni, gare, scadenze e confronti delle bollette. Posso anche cercare Comuni, estrarre elenchi in <b>xlsx</b>, creare schede (PDF, punteggio) e documenti Word di bozza; note e calendario solo con il tuo <b>✔ Conferma</b>. Esempi:<br>
         <a href="#" onclick="Agente.esempio(this);return false">Quanti Comuni del Salernitano sono in salvaguardia? Fammi un xlsx con referente e PEC.</a><br>
         <a href="#" onclick="Agente.esempio(this);return false">I 10 Comuni con più spesa energia in Campania che non sono in Consip.</a><br>
+        <a href="#" onclick="Agente.esempio(this);return false">Cosa ho domani e chi devo richiamare?</a><br>
         <a href="#" onclick="Agente.esempio(this);return false">Scheda di Montesano sulla Marcellana.</a><br>
         <small>Non invio mai mail o messaggi: preparo solo bozze. I Comuni con * hanno dati parziali.</small></div></div>
       <form class="ag-form" onsubmit="Agente.invia(event)"><textarea id="ag-testo" rows="2" placeholder="Cosa devo fare?"></textarea><button class="b" id="ag-vai">Invia</button></form>`;
@@ -28,7 +29,7 @@ const Agente = {
     this.aggiungi('ut', this.esc(testo)); const att = this.aggiungi('ag', '<i>sto lavorando…</i>');
     try {
       const r = await (await fetch('/api/agente', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({testo, storia:this.storia})})).json();
-      const nomi = {cerca_comuni:'🔎 ho cercato i Comuni', scheda_comune:'📄 ho letto la scheda', esporta_xlsx:'📊 ho creato il file', simula_pun:'🔮 ho simulato il PUN', crea_recap:'🗓 ho creato il recap', crea_scheda_pdf:'📄 ho creato la scheda PDF', crea_scheda_punteggio:'🎯 ho creato la scheda punteggio', crea_documento:'📝 ho scritto il documento', nota_comune:'🗒 nota proposta', evento_calendario:'🗓 evento proposto'};
+      const nomi = {agenda:'📅 ho letto l’agenda', chi_chiamare:'📞 ho preparato chi chiamare', percorso:'🧭 ho letto il Percorso', storia_comune:'📒 ho letto la Storia del Comune', gare_radar:'📡 ho letto il Radar', contratti_in_scadenza:'⏳ ho cercato i contratti in scadenza', confronti_bollette:'⚡ ho letto i confronti delle bollette', cerca_comuni:'🔎 ho cercato i Comuni', scheda_comune:'📄 ho letto la scheda', esporta_xlsx:'📊 ho creato il file', simula_pun:'🔮 ho simulato il PUN', crea_recap:'🗓 ho creato il recap', crea_scheda_pdf:'📄 ho creato la scheda PDF', crea_scheda_punteggio:'🎯 ho creato la scheda punteggio', crea_documento:'📝 ho scritto il documento', nota_comune:'🗒 nota proposta', evento_calendario:'🗓 evento proposto'};
       att.innerHTML = (r.passi || []).map(p => `<div class="ag-passo">${nomi[p.strumento] || p.strumento} <small>${this.esc(JSON.stringify(p.args))}${p.esito !== 'ok' ? ' · ' + this.esc(p.esito) : ''}</small></div>`).join('')
         + this.esc(r.testo || r.errore || '').replace(/\n/g, '<br>')
         + (r.file || []).map(f => `<div class="ag-file">📎 <b>${this.esc(f)}</b> <a class="b piccolo" href="/api/agente/file?nome=${encodeURIComponent(f)}">⬇ Scarica</a> <button class="b piccolo" onclick="Agente.finder('${this.esc(f)}')">📂 Apri nel Finder</button></div>`).join('');

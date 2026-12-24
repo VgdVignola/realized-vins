@@ -14078,13 +14078,12 @@ def _dr_domanda(chat, testo, pos=None):
     if r.get('testo'): _tg_testo(chat, r['testo'])
     _vgdv_azioni(chat, r)
 
-_AG_STORIA = {}
 def _ag_telegram(chat, q):
     """agente orchestratore su Telegram: risposta, file come allegati, conferme con pulsanti; None se non risponde in tempo"""
     import threading, agente_orchestratore as AG
     out = {}
     def _lav():
-        try: out['r'] = AG.esegui(q, _AG_STORIA.get(chat, []))
+        try: out['r'] = AG.esegui(q, AG.storia_chat(chat))
         except Exception as e: out['e'] = str(e)
     t = threading.Thread(target=_lav, daemon=True); t.start()
     for _ in range(36):                                             # fino a 3 minuti, con "sta scrivendo"
@@ -14094,7 +14093,7 @@ def _ag_telegram(chat, q):
     r = out.get('r')
     if not r or not (r.get('testo') or '').strip() or r['testo'].startswith('Non riesco a ragionare'):
         print('[telegram-agente] nessuna risposta utile:', out.get('e') or (r or {}).get('testo', 'timeout')[:120], flush=True); return None
-    st = _AG_STORIA.setdefault(chat, []); st += [{'r': 'u', 't': q}, {'r': 'a', 't': r['testo'][:600]}]; del st[:-8]
+    AG.ricorda_scambio(chat, q, r['testo'])                          # v2.68.0: resta anche dopo un riavvio
     _tg_testo(chat, '🤖 ' + r['testo'])
     for f in r.get('file') or []:
         nome = f.get('nome') if isinstance(f, dict) else f

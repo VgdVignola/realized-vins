@@ -2,7 +2,7 @@
 Risponde SOLO con i dati di VinS: Comuni (referenti, telefoni, PEC, ufficio fatture, spesa SIOPE, contratti ANAC, come compra,
 qualificazione ANAC, punteggio, fase), Lista di lavoro, second brain (norme e procedure), 10 Comuni vicini in auto.
 Azioni: scheda PDF e percorso nel canale da cui arriva la domanda; invii WhatsApp ad altri SOLO dopo «sì» esplicito.
-Motore: Gemini (predefinito) con riserva Nemotron 3.5 Lightning; i vocali li trascrive Gemini."""
+Motore: solo Gemini (v2.68.0: le schede contengono nomi e telefoni, che i termini di prova NVIDIA vietano); anche i vocali li trascrive Gemini."""
 import json, os, re, sys, time, base64, unicodedata
 QUI = os.path.dirname(os.path.abspath(__file__)); DATI = os.path.join(QUI, 'dati')
 STATO = os.path.join(DATI, 'vgdv-stato.json')
@@ -132,13 +132,13 @@ def rispondi(testo, chat='web', posizione=None):
     print(f'[vgdv] contesto pronto in {time.time() - t0:.1f}s, {len(prompt)} caratteri', flush=True)
     import concurrent.futures as CF
     def llm(prov, mod, sec):
-        ex = CF.ThreadPoolExecutor(1); f = ex.submit(S.llm_genera, prov, mod, prompt, SISTEMA, 0.2, 2500)
+        ex = CF.ThreadPoolExecutor(1); f = ex.submit(S._llm_genera_uno, prov, mod, prompt, SISTEMA, 0.2, 2500)      # senza la catena di riserva, che passa da NVIDIA
         try: return f.result(timeout=sec)
         except CF.TimeoutError: return {'errore': f'{prov} lento (oltre {sec} s)'}
         finally: ex.shutdown(wait=False)
     r = llm('gemini', 'gemini-3.5-flash-lite', 60)
     if r.get('errore'):
-        r = llm('nvidia', 'nvidia/nemotron-3.5-lightning-30b-a3b', 45)
+        r = llm('gemini', 'gemini-3.5-flash', 45)
     print(f'[vgdv] risposta in {time.time() - t0:.1f}s', r.get('errore'), flush=True)
     if citati: mem['ultimo'] = citati[0]['ipa']
     st[str(chat)] = mem; _salva_stato(st)
