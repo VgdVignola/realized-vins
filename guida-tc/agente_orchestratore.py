@@ -1,14 +1,14 @@
 """VinS Realized · Agente orchestratore (passo 1: ricerca ed estrazione xlsx).
-Vincenzo scrive o detta una richiesta; Nemotron (predefinito) sceglie gli strumenti, VinS li esegue sui dati veri, l'agente risponde.
+Vincenzo scrive o detta una richiesta; il modello (MODELLO) sceglie gli strumenti, VinS li esegue sui dati veri, l'agente risponde.
 Regole (24/11/2026): solo lettura e creazione di file senza conferma; scritture (note, calendario) e invii SOLO con conferma esplicita
 (non ancora previste in questo passo); nessun invio ai Comuni; ogni dato con fonte; dove manca lo dice; registro di ogni operazione.
 Non legge mai config.json."""
-import json, os, re, sys, time, unicodedata
+import json, os, re, sys, tempfile, threading, time, unicodedata
 QUI = os.path.dirname(os.path.abspath(__file__)); DATI = os.path.join(QUI, 'dati')
 REGISTRO = os.path.join(DATI, 'agente-registro.json')
 USCITA = os.path.abspath(os.path.join(QUI, '..', 'companybrain', '08_Materiale', 'uscita', 'agente'))
-MODELLO = ('nvidia', 'nvidia/nemotron-3.5-lightning-30b-a3b')      # predefinito
-RISERVA = ('nvidia', 'nvidia/nemotron-3-ultra-550b-a55b')
+MODELLO = ('gemini', 'gemini-3.5-flash-lite')      # v2.68.0: agenda e Storia contengono dati personali, i termini di prova NVIDIA li vietano
+RISERVA = ('gemini', 'gemini-3.5-flash')
 COLONNE = {'nome': 'Comune', 'prov': 'Prov.', 'regione': 'Regione', 'abitanti': 'Abitanti', 'punteggio': 'Punteggio', 'spesa24': 'Spesa energia 2024 €',
            'fornitore': 'Fornitore', 'canaleNome': 'Come compra', 'stato': 'Stato acquisto', 'dati': 'Dati', 'sindaco': 'Sindaco', 'centralino': 'Centralino',
            'pec': 'PEC', 'pun_min': 'PUN: in più 2026 (quota 40%) €', 'pun_c': 'PUN: in più 2026 (quota 50%) €', 'pun_max': 'PUN: in più 2026 (quota 60%) €', 'pun_reale': 'Variazione reale SIOPE gen–ult. mese %', 'pun_verdetto': 'Controprova PUN', 'tecnico': 'Responsabile tecnico', 'tel_tecnico': 'Tel. tecnico', 'fatture': 'Ufficio fatture', 'fase': 'Fase', 'perche': 'Perché il punteggio', 'finanziario': 'Stato finanziario', 'fin_anno': 'Crisi dal', 'sp25': 'Spesa energia 2025 €', 'sp26': 'Spesa energia 2026 (a oggi) €', 'commissariato': 'Commissariato', 'fine_copertura': 'Ultimo contratto luce fino a'}
@@ -171,7 +171,31 @@ def t_esporta(a):
             'comuni': [c['nome'] for c in L[:30]]}
 
 # ---------------- documenti (senza conferma: creano solo file) e operazioni (CON conferma)
-PENDENTI = {}
+PENDENTI_FILE = os.path.join(DATI, 'agente-conferme.json'); CHAT_FILE = os.path.join(DATI, 'agente-chat.json')      # v2.68.0: prima stavano solo in memoria e un riavvio le perdeva
+GIORNI_CONFERMA = 7; _L = threading.RLock()
+
+def _leggi(f):
+    try:
+        with open(f, encoding='utf-8') as h: d = json.load(h)
+        return d if isinstance(d, dict) else {}
+    except FileNotFoundError: return {}
+    except ValueError: return __import__('archivio_sicuro').rovinato(f, {})
+
+def _salva(f, d):
+    os.makedirs(DATI, exist_ok=True); fd, tmp = tempfile.mkstemp(prefix=os.path.basename(f) + '.', suffix='.tmp', dir=DATI)
+    with os.fdopen(fd, 'w', encoding='utf-8') as h: json.dump(d, h, ensure_ascii=False, indent=1); h.flush(); os.fsync(h.fileno())
+    os.replace(tmp, f)
+
+def _valide(d):
+    lim = time.strftime('%Y-%m-%dT%H:%M:%S', time.localtime(time.time() - GIORNI_CONFERMA * 86400))
+    return {k: v for k, v in d.items() if v.get('creato', '') >= lim}
+
+def storia_chat(chat): return (_leggi(CHAT_FILE).get(str(chat)) or [])[-8:]
+
+def ricorda_scambio(chat, domanda, risposta):
+    """ultimi 4 scambi di ogni chat, per capire «e il suo numero?» anche dopo un riavvio"""
+    with _L:
+        d = _leggi(CHAT_FILE); d[str(chat)] = ((d.get(str(chat)) or []) + [{'r': 'u', 't': domanda[:600]}, {'r': 'a', 't': risposta[:600]}])[-8:]; _salva(CHAT_FILE, d)
 def _ipa(nome):
     L = _filtra({'nome': nome}); 
     if not L: return None
@@ -220,7 +244,8 @@ def t_documento(a):
 
 def _pendente(tipo, desc, dati):
     import uuid
-    i = uuid.uuid4().hex[:8]; PENDENTI[i] = {'tipo': tipo, 'descrizione': desc, 'dati': dati, 'creato': time.strftime('%Y-%m-%dT%H:%M:%S')}
+    i = uuid.uuid4().hex[:8]
+    with _L: d = _valide(_leggi(PENDENTI_FILE)); d[i] = {'tipo': tipo, 'descrizione': desc, 'dati': dati, 'creato': time.strftime('%Y-%m-%dT%H:%M:%S')}; _salva(PENDENTI_FILE, d)
     return {'in_attesa_di_conferma': True, 'id': i, 'nota': 'NON ancora eseguito: Vincenzo deve confermare con il pulsante'}
 
 def t_nota(a):
@@ -237,8 +262,12 @@ def t_evento(a):
                      {'titolo': titolo, 'data': a['data'], 'ora': a.get('ora') or '', 'durata_min': a.get('durata_min') or 60, 'luogo': a.get('luogo') or '', 'descrizione': a.get('descrizione') or ''})
 
 def conferma(idn, ok):
-    S = sys.modules['__main__']; p = PENDENTI.pop(idn, None)
-    if not p: return {'errore': 'Operazione non trovata o già gestita'}
+    S = _server()
+    with _L:                                                         # si toglie dal file prima di eseguire: due tocchi non creano due eventi
+        d = _valide(_leggi(PENDENTI_FILE)); p = d.pop(idn, None)
+        if p: _salva(PENDENTI_FILE, d)
+    if not p: return {'errore': 'Operazione non trovata, già gestita o più vecchia di %d giorni' % GIORNI_CONFERMA}
+    if ok and p['tipo'] == 'evento' and p['dati']['data'] < time.strftime('%Y-%m-%d'): return {'errore': 'La data dell’evento è già passata: non l’ho creato'}
     if not ok: esito = 'annullata'; r = {}
     elif p['tipo'] == 'nota':
         import diario_realized as DR; DR.registra_attivita('nota_comune', [p['dati']['ipa']], p['dati']['testo'], fonte='agente'); esito = 'eseguita'; r = {'ok': True}
@@ -422,6 +451,15 @@ def t_file(a):
     return {'errore': 'formato non gestito: usa docx, pdf, eml, md, csv, xlsx o vcf'}
 STRUMENTI['crea_file'] = t_file
 
+def _sigla(p):
+    """«Salerno» o «sa» → «SA»"""
+    p = p[0] if isinstance(p, list) and p else p
+    return PROV.get(_n(p), str(p or '').strip().upper()) if p and isinstance(p, str) else ''
+
+import agente_lettura as AL                     # v2.68.0: agenda, percorso, Storia, gare, scadenze, bollette (sola lettura)
+STRUMENTI.update(AL.STRUMENTI)
+SISTEMA = SISTEMA.replace('Strumenti:\n', 'Strumenti:\n' + AL.ISTRUZIONI, 1)
+
 def _json(t):
     t = re.sub(r'^```(?:json)?|```$', '', (t or '').strip(), flags=re.M).strip()
     i = t.find('{')
@@ -438,6 +476,9 @@ def _registra(v):
     except Exception: pass
 
 _RICH = ['']
+def _server():
+    import bot_lavoro as BL
+    return getattr(BL, 'S', None) or sys.modules['__main__']
 _PAROLE_FILTRO = {'stato': r'consip|salvaguard|liber|parzial|convenz', 'finanziario': r'dissest|riequilib|crisi|predissest|bilanc', 'commissariato': r'commissar',
                   'punteggio_min': r'punteggi', 'abitanti_min': r'abitant|popolaz|grand|piccol', 'abitanti_max': r'abitant|popolaz|grand|piccol', 'spesa_min': r'spes|spend|euro|€', 'nome': r'.'}
 def _guardia(args):
@@ -451,9 +492,9 @@ def _guardia(args):
 
 def esegui(richiesta, storia=None):
     _RICH[0] = richiesta
-    S = sys.modules['__main__']; passi = []; file = []; _nuovi = []; fonti_brain = []
+    S = _server(); passi = []; file = []; _nuovi = []; fonti_brain = []
     conv = ''.join('%s: %s\n' % ('Vincenzo' if m.get('r') == 'u' else 'Agente', str(m.get('t', ''))[:600]) for m in (storia or [])[-6:])
-    log = 'Oggi %s.\n%sRICHIESTA: %s\n' % (time.strftime('%d/%m/%Y'), conv, richiesta)
+    log = 'Oggi %s %s.\n%sRICHIESTA: %s\n' % (AL.GIORNI_L[time.localtime().tm_wday], time.strftime('%d/%m/%Y'), conv, richiesta)
     risposta = ''; salvata = ''
     if re.search(r"\b(ricorda(ti|lo)?|d['’ ]?ora in (poi|avanti)|da ora in (poi|avanti)|per la prossima volta|le prossime volte|in futuro|tienilo a mente)\b", richiesta, re.I):
         rr = t_ricorda({'testo': richiesta})                              # 26/11/2026: preferenza salvata SENZA passare dal modello
@@ -469,12 +510,12 @@ def esegui(richiesta, storia=None):
             v = {'quando': time.strftime('%Y-%m-%dT%H:%M:%S'), 'richiesta': richiesta, 'passi': passi, 'file': file, 'risposta': risposta}; _registra(v)
             return {'testo': risposta, 'passi': passi, 'file': file, 'quando': v['quando'], 'conferme': []}
     for n in range(5):
-        r = S.llm_genera(MODELLO[0], MODELLO[1], log, _sistema(), 0.1, 1800)
-        if r.get('errore') or not (r.get('testo') or '').strip(): r = S.llm_genera(RISERVA[0], RISERVA[1], log, _sistema(), 0.1, 1800)
+        r = S._llm_genera_uno(MODELLO[0], MODELLO[1], log, _sistema(), 0.1, 1800)
+        if r.get('errore') or not (r.get('testo') or '').strip(): r = S._llm_genera_uno(RISERVA[0], RISERVA[1], log, _sistema(), 0.1, 1800)
         if r.get('errore'): risposta = 'Non riesco a ragionare ora: %s' % r['errore']; break
         j = _json(r.get('testo'))
         if not j and (r.get('testo') or '').lstrip().startswith('{'):      # JSON rotto: riprovo con il modello grande
-            r2 = S.llm_genera(RISERVA[0], RISERVA[1], log + 'ATTENZIONE: rispondi con UN SOLO oggetto JSON valido e compatto.\n', _sistema(), 0.1, 2500); j = _json(r2.get('testo'))
+            r2 = S._llm_genera_uno(RISERVA[0], RISERVA[1], log + 'ATTENZIONE: rispondi con UN SOLO oggetto JSON valido e compatto.\n', _sistema(), 0.1, 2500); j = _json(r2.get('testo'))
         if not j: risposta = (r.get('testo') or '').strip() or 'Non ho capito la richiesta.'; break
         if 'risposta' in j and str(j['risposta'] or '').strip(): risposta = str(j['risposta']); break
         if 'risposta' in j: print('[agente] risposta vuota dal modello:', (r.get('testo') or '')[:400], flush=True); log += 'ERRORE: risposta vuota. Usa uno strumento o scrivi la risposta.\n'; continue
@@ -509,7 +550,8 @@ def esegui(richiesta, storia=None):
     for p_ in passi: p_.pop('_firma', None)
     v = {'quando': time.strftime('%Y-%m-%dT%H:%M:%S'), 'richiesta': richiesta, 'passi': passi, 'file': file, 'risposta': risposta[:1500]}
     _registra(v)
-    conferme = [{'id': i, 'descrizione': PENDENTI[i]['descrizione']} for i in _nuovi if i in PENDENTI]
+    att_ = _leggi(PENDENTI_FILE) if _nuovi else {}
+    conferme = [{'id': i, 'descrizione': att_[i]['descrizione']} for i in _nuovi if i in att_]
     return {'testo': risposta, 'passi': passi, 'file': file, 'quando': v['quando'], 'conferme': conferme}
 
 def registro(): 
