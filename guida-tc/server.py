@@ -14039,7 +14039,7 @@ def realized_crea_evento(ev):
     if r.get('errore'): return {'errore': r['errore']}
     return {'ok': True, 'eventId': _id_da(r.get('dati') or {}, 'event', 'response_data')}
 
-DR_GUIDA = ('👋 Benvenuto nel bot di lavoro Realized (v2.67.0).\n'
+DR_GUIDA = ('👋 Benvenuto nel bot di lavoro Realized (v2.68.0).\n'
             'Qui parli con il tuo assistente: domande sui Comuni, note e vocali, agenda, moduli PDF.\n\n'
             '👇 I PULSANTI (se spariscono: /menu)\n'
             '☀️ Oggi → impegni, 5 Comuni da chiamare, cose da fare. Arriva anche da solo alle 7:30.\n'
@@ -14669,7 +14669,7 @@ def _dr_comando(chat, testo):
         except Exception as ex_: _tg_testo(chat, '✗ Documento non creato: %s' % str(ex_)[:150])
         return
     if cmd in ('/compila', '/modulo'): return _mf_avvia(chat, arg)
-    if cmd in ('/aiuto', '/help', '/start', '/guida'): return _tg_testo(chat, DR_GUIDA)
+    if cmd in ('/aiuto', '/help', '/start', '/guida'): return BL.aiuto(chat)
     if cmd in ('/rettifica', '/nota-scheda'):
         # /rettifica Villaricca: valore vecchio -> valore nuovo (fonte)   ·   /rettifica Villaricca: testo libero (nota gialla)
         import importlib, scheda_modello as SM, rettifiche as RT; importlib.reload(RT)
@@ -15046,7 +15046,7 @@ def _utente_gestisci(chat, m):
         if str(chat) in _SK and (not txt.startswith('/') or low.split()[0] == '/annulla'): return _sk_testo(chat, txt)
         if str(chat) in _MF and (not txt.startswith('/') or low.split()[0] == '/annulla'): return _mf_testo(chat, txt)
         cmd, _, arg = txt.partition(' '); cmd = cmd.lower().split('@')[0]
-        if cmd in ('/start', '/aiuto', '/help', '/guida'): return _tg_testo(chat, DR_GUIDA_UTENTE)
+        if cmd in ('/start', '/aiuto', '/help', '/guida'): return BL.aiuto(chat)
         if cmd == '/annulla': BL._ATTESA.pop(str(chat), None); _SK.pop(str(chat), None); _MF.pop(str(chat), None); return _tg_testo(chat, '❌ Annullato.')
         if cmd in ('/scheda', '/schedamodello'): return _sk_avvia(chat) if not arg.strip() else _scheda_tg(chat, arg.strip())
         if cmd in ('/compila', '/modello', '/modulo'): return _mf_avvia(chat, arg)

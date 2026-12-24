@@ -39,6 +39,23 @@ class Bot(unittest.TestCase):
                 if b['callback_data'].startswith(inizio): return b['callback_data']
     def foto(self, ipa): return self.BL._foto(ipa), json.load(open('dati/realized-pipeline.json')).get('pr-ipa-' + ipa)
 
+    def test_aiuto(self):
+        """sotto la guida: scheda e pagine; un collaboratore vede solo la scheda; se Telegram rifiuta i link gli indirizzi arrivano scritti"""
+        T = lambda d: [b for r in d['reply_markup']['inline_keyboard'] for b in r]
+        d = self.tocca('bl:z:ai'); self.assertIn('Benvenuto', self.out[0][1]['text']); self.assertEqual(T(d)[0]['callback_data'], 'bl:S')
+        U = [b['url'] for b in T(d)[1:]]; self.assertEqual(len(U), 5)
+        for u in U: self.assertIn('.', u.split('/')[2])                      # Telegram rifiuta i nomi senza punti
+        for p in ('9903', '9905', '9906'): self.assertTrue(any(':%s/' % p in u for u in U), p)
+        self.out.clear(); self.S._dr_comando('1', '/aiuto'); self.assertEqual(T(self.out[-1][1]), T(d))
+        self.out.clear(); self.BL.testo('1', '❓ Aiuto'); self.assertEqual(T(self.out[-1][1]), T(d))
+        self.out.clear(); self.BL.aiuto('2'); self.assertEqual([b.get('callback_data') for b in T(self.out[-1][1])], ['bl:S'])
+        vero = self.S._tg
+        def rifiuta(m, x=None, **k): return {'ok': False, 'description': 'Wrong HTTP URL'} if "'url'" in str(x) else vero(m, x, **k)
+        with mock.patch.object(self.S, '_tg', rifiuta): d = self.tocca('bl:z:ai')
+        self.assertIn(':9906/', d['text']); self.assertEqual(len(T(d)), 1)
+        self.BL.aspetta('1', 'nota', 'c_a1'); d = self.tocca('bl:S'); self.assertTrue(d['reply_markup']['inline_keyboard']); self.assertIn('1', self.S._SK); self.assertNotIn('1', self.BL._ATTESA)
+        self.S._SK.clear()
+
     def test_annulla(self):
         """ogni esito torna indietro, nell'ordine; la nota, le persone e la fase di prima restano"""
         for ipa in ('c_a1', 'c_b2'):

@@ -17,7 +17,7 @@ def _da_env_file(nome):
 
 
 # v2.23.0: il server è il PC (Tailscale desktop-1hsp2e0 / 100.82.48.120); l'IP del Mac (100.123.10.71) nei link non apre nulla quando il Mac è spento
-SERVER_TAILNET = 'desktop-1hsp2e0'
+SERVER_TAILNET = 'desktop-1hsp2e0'; SERVER_IP = '100.82.48.120'
 HOST = os.environ.get('VINS_HOST') or _da_env_file('VINS_HOST') or SERVER_TAILNET
 TELEGRAM = not os.environ.get('VINS_NO_TELEGRAM')
 _TAILNET = ipaddress.ip_network('100.64.0.0/10')
@@ -90,6 +90,11 @@ _HREF = re.compile(r'(<a\b[^>]*?)\shref\s*=\s*(["\'])(.*?)\2', re.I | re.S)
 def base(porta=9903):
     """indirizzo del server VinS raggiungibile dalla tailnet (telefono, Mac, PC), es. http://desktop-1hsp2e0:9903"""
     return 'http://%s:%s' % (_HOST_LINK, porta)
+
+
+def base_telegram(porta=9903):
+    """v2.68.0: come base(), ma per i pulsanti con link di Telegram, che rifiutano i nomi senza punti (desktop-1hsp2e0): lì serve l'IP Tailscale"""
+    return 'http://%s:%s' % (SERVER_IP, porta) if _HOST_LINK == SERVER_TAILNET else base(porta)
 
 
 def link_assoluto(u, porta=9903):
