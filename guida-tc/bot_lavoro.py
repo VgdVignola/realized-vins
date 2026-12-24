@@ -6,7 +6,7 @@
 5 menu a pulsanti, diverso per ruolo
 6 ingresso nel bot solo dopo l'approvazione di un amministratore
 7 «Annulla» dopo ogni esito, domanda dopo ogni appuntamento, scheda un'ora prima (v2.67.0, 24/12/2026)
-8 pulsanti sotto l'aiuto: scheda di un Comune, Excel di tutti i Comuni, pagine di ricerca (v2.68.0, 24/12/2026)
+8 pulsanti sotto l'aiuto: scheda di un Comune, Excel di tutti i Comuni, pagine di ricerca (v2.68.0); gli stessi fra i pulsanti fissi in basso (v2.69.0, 24/12/2026)
 Il bot resta uno solo (server.py, porta 9903): qui non si apre nessun collegamento con Telegram, si usa S._tg del server.
 Memoria: dati/bot-lavoro.json (persone, richieste di ingresso, bozze delle visite, scelte) · dati/bot-esiti.jsonl (solo in aggiunta)."""
 import copy, datetime, hashlib, json, os, re, tempfile, threading, time, uuid
@@ -14,7 +14,7 @@ QUI = os.path.dirname(os.path.abspath(__file__)); DATI = os.path.join(QUI, 'dati
 S = None                                    # modulo del server 9903, assegnato da server.py
 _L = threading.RLock(); _ATTESA = {}; _USATI = set()
 MINUTI_ATTESA = 20; TENTATIVI_CHAT, TENTATIVI_GIORNO = 5, 50; MAX_VOCALE = 15 * 60
-MENU = 'v1'
+MENU = 'v2'
 GIORNI = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom']
 GIORNI_L = ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica']
 MESI = ['', 'gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre']
@@ -27,7 +27,7 @@ ESITI = {'nr': ('tel', 'non_risponde', '📵 Non risponde', False), 'sg': ('tel'
 RIGHE_ESITI = {'tel': [['nr', 'sg'], ['pa'], ['pg'], ['ap'], ['ne', 'no']], 'vis': [['vi'], ['vr'], ['vg'], ['ri'], ['vn']]}
 NOTIFICHE = {'ora': '⏰ Avviso all’ora di ogni azione', 'recap14': '📋 Recap delle 14:00', 'fermi': '🧊 Elenco dei Comuni fermi il lunedì', 'notte': '🌙 Diario delle 23:59'}
 REGIONI = ['Abruzzo', 'Basilicata', 'Calabria', 'Campania', 'Emilia-Romagna', 'Friuli-Venezia Giulia', 'Lazio', 'Liguria', 'Lombardia', 'Marche', 'Molise', 'Piemonte', 'Puglia', 'Sardegna', 'Sicilia', 'Toscana', 'Trentino-Alto Adige', 'Umbria', 'Valle d’Aosta', 'Veneto']
-TASTI = {'☀️ Oggi': 'oggi', '🏛 Comuni': 'comuni', '✅ Esito': 'esito', '⚡ Bollette': 'bollette', '🔎 Cerca': 'cerca', '⚙️ Altro': 'altro', '❓ Aiuto': 'aiuto'}
+TASTI = {'☀️ Oggi': 'oggi', '🏛 Comuni': 'comuni', '✅ Esito': 'esito', '⚡ Bollette': 'bollette', '🔎 Cerca': 'cerca', '⚙️ Altro': 'altro', '❓ Aiuto': 'aiuto', '📇 Scheda': 'scheda', '📊 Excel e ricerche': 'pagine'}
 COMANDI = {'/menu': 'menu', '/esito': 'esito', '/comuni': 'comuni', '/oggi': 'oggi', '/agenda': 'oggi', '/altro': 'altro', '/notifiche': 'notifiche'}
 CMD_UTENTE = [('menu', 'Mostra i pulsanti'), ('oggi', 'I miei Comuni da sentire'), ('comuni', 'Comuni affidati a me'), ('esito', 'Registra telefonata o visita'), ('scheda', 'Scheda PDF di un Comune'),
               ('modello', 'Compila un modulo PDF'), ('confronto', 'Confronto bollette già fatto'), ('carica', 'Link per caricare bollette'), ('brain', 'Cerca norme e procedure'), ('aiuto', 'Come si usa')]
@@ -226,7 +226,8 @@ def _nome_tg(chat):
 
 # ---------------------------------------------------------------- 5 · menu a pulsanti e comandi per ruolo
 def tastiera(admin):
-    r = [['☀️ Oggi', '🏛 Comuni'], ['✅ Esito', '⚡ Bollette'], ['🔎 Cerca', '⚙️ Altro' if admin else '❓ Aiuto']]
+    r = [['☀️ Oggi', '🏛 Comuni'], ['✅ Esito', '⚡ Bollette'], ['🔎 Cerca', '⚙️ Altro' if admin else '❓ Aiuto'],
+         ['📇 Scheda', '📊 Excel e ricerche'] if admin else ['📇 Scheda']]      # i pulsanti fissi mandano solo testo: le pagine si aprono dal messaggio di risposta
     return {'keyboard': [[{'text': t} for t in x] for x in r], 'resize_keyboard': True, 'is_persistent': True}
 
 
@@ -237,7 +238,7 @@ def menu(chat, testo='👇 I pulsanti sono qui sotto. Per tornare a vederli: /me
 
 def menu_se_nuovo(chat):
     """la prima volta che la persona scrive dopo l'aggiornamento (o dopo un cambio di ruolo) riceve i pulsanti; nessun messaggio parte da solo"""
-    if stato()['menu'].get(str(chat)) != MENU + ('a' if e_admin(chat) else 'u'): menu(chat, '🆕 Il bot ora ha i pulsanti: Oggi, Comuni, Esito, Bollette, Cerca. Per rivederli: /menu')
+    if stato()['menu'].get(str(chat)) != MENU + ('a' if e_admin(chat) else 'u'): menu(chat, '🆕 Pulsanti aggiornati: ora c’è anche 📇 Scheda%s. Per rivederli: /menu' % (' e 📊 Excel e ricerche' if e_admin(chat) else ''))
 
 
 def comandi(chat=None):
@@ -255,16 +256,18 @@ PAGINE = [('📊 Excel di tutti i Comuni', 9906, '/'), ('🔎 Cerca nell’Excel
           ('🔎 Cerca atti · 9904', 9903, '/libreria-comuni'), ('🔎 Cerca gare · 9905', 9905, '/')]
 
 
-def aiuto(chat):
-    """la guida e, sotto, i pulsanti. Se Telegram rifiuta i link, la scheda resta e gli indirizzi arrivano scritti"""
+def pagine(chat, testo='📊 Excel e ricerche', prima=()):
+    """i link alle pagine del server. Se Telegram li rifiuta, gli indirizzi arrivano scritti"""
     import piattaforma as PT
-    admin = e_admin(chat); S._tg_testo(chat, S.DR_GUIDA if admin else S.DR_GUIDA_UTENTE)
-    scheda_ = [[_tasto('📇 Scheda di un Comune', 'S')]]
-    if not admin: return _manda(chat, '👇 Parti da qui', scheda_)
-    link = [[{'text': t, 'url': PT.base_telegram(p) + u}] for t, p, u in PAGINE]
-    r = _manda(chat, '👇 Parti da qui\nLe pagine si aprono solo con Tailscale acceso sul telefono.', scheda_ + link)
-    if r.get('ok'): return r
-    return _manda(chat, '👇 Parti da qui\nLe pagine si aprono solo con Tailscale acceso sul telefono.\n\n' + '\n'.join('%s\n%s' % (t, PT.base(p) + u) for t, p, u in PAGINE), scheda_)
+    t = testo + '\nLe pagine si aprono solo con Tailscale acceso sul telefono.'; prima = list(prima)
+    r = _manda(chat, t, prima + [[{'text': n, 'url': PT.base_telegram(p) + u}] for n, p, u in PAGINE])
+    return r if r.get('ok') else _manda(chat, t + '\n\n' + '\n'.join('%s\n%s' % (n, PT.base(p) + u) for n, p, u in PAGINE), prima)
+
+
+def aiuto(chat):
+    """la guida e, sotto, i pulsanti"""
+    admin = e_admin(chat); S._tg_testo(chat, S.DR_GUIDA if admin else S.DR_GUIDA_UTENTE); scheda_ = [[_tasto('📇 Scheda di un Comune', 'S')]]
+    return pagine(chat, '👇 Parti da qui', scheda_) if admin else _manda(chat, '👇 Parti da qui', scheda_)
 
 
 def _altro(chat, msg=None):
@@ -823,7 +826,7 @@ def testo(chat, t, m=None):
     t = (t or '').strip(); admin = e_admin(chat); cmd, _, arg = t.partition(' '); az = TASTI.get(t) or COMANDI.get(cmd.lower().split('@')[0])
     if az:
         for x in (S._SK, S._MF, S._DR_ATTESA, _ATTESA): x.pop(str(chat), None)
-        if az in ('altro', 'notifiche') and not admin: return False
+        if az in ('altro', 'notifiche', 'pagine') and not admin: return False
         if az in ('esito', 'comuni') and arg.strip() and t not in TASTI:
             aspetta(chat, 'comune', 'e' if az == 'esito' else 'c'); return in_attesa(chat, arg.strip())
         if az == 'menu': menu(chat)
@@ -834,6 +837,8 @@ def testo(chat, t, m=None):
         elif az == 'altro': _altro(chat)
         elif az == 'notifiche': _notifiche(chat)
         elif az == 'aiuto': aiuto(chat)
+        elif az == 'scheda': S._sk_avvia(chat)
+        elif az == 'pagine': pagine(chat)
         return True
     if in_attesa(chat, t): return True
     r = None if admin else re.match(r'^\s*(?:racconto|recap|visita|incontro|telefonata|nota)\b[\s:,.-]+(.{12,})$', t, re.I | re.S)      # collaboratori: il racconto scritto vale come il vocale

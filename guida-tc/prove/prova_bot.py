@@ -56,6 +56,17 @@ class Bot(unittest.TestCase):
         self.BL.aspetta('1', 'nota', 'c_a1'); d = self.tocca('bl:S'); self.assertTrue(d['reply_markup']['inline_keyboard']); self.assertIn('1', self.S._SK); self.assertNotIn('1', self.BL._ATTESA)
         self.S._SK.clear()
 
+    def test_scorciatoie(self):
+        """pulsanti fissi in basso: Scheda per tutti, Excel e ricerche solo per l'amministratore; ogni pulsante ha la sua azione"""
+        K = lambda a: [b['text'] for r in self.BL.tastiera(a)['keyboard'] for b in r]
+        for t in K(True) + K(False): self.assertIn(t, self.BL.TASTI)
+        self.assertIn('📊 Excel e ricerche', K(True)); self.assertIn('📇 Scheda', K(False)); self.assertNotIn('📊 Excel e ricerche', K(False))
+        self.BL.aspetta('1', 'nota', 'c_a1'); self.out.clear(); self.assertTrue(self.BL.testo('1', '📇 Scheda')); self.assertIn('1', self.S._SK); self.assertNotIn('1', self.BL._ATTESA)
+        self.out.clear(); self.assertTrue(self.BL.testo('1', '📊 Excel e ricerche')); self.assertNotIn('1', self.S._SK)
+        self.assertEqual(len([b for r in self.out[-1][1]['reply_markup']['inline_keyboard'] for b in r if b.get('url')]), 5)
+        self.assertFalse(self.BL.testo('2', '📊 Excel e ricerche'))
+        self.out.clear(); self.BL.cambia(lambda d: d['menu'].update({'1': 'v1a'})); self.BL.menu_se_nuovo('1'); self.assertIn('keyboard', self.out[-1][1]['reply_markup']); self.out.clear(); self.BL.menu_se_nuovo('1'); self.assertEqual(self.out, [])
+
     def test_annulla(self):
         """ogni esito torna indietro, nell'ordine; la nota, le persone e la fase di prima restano"""
         for ipa in ('c_a1', 'c_b2'):
