@@ -14039,12 +14039,13 @@ def realized_crea_evento(ev):
     if r.get('errore'): return {'errore': r['errore']}
     return {'ok': True, 'eventId': _id_da(r.get('dati') or {}, 'event', 'response_data')}
 
-DR_GUIDA = ('👋 Benvenuto nel bot di lavoro Realized (v2.66.0).\n'
+DR_GUIDA = ('👋 Benvenuto nel bot di lavoro Realized (v2.67.0).\n'
             'Qui parli con il tuo assistente: domande sui Comuni, note e vocali, agenda, moduli PDF.\n\n'
             '👇 I PULSANTI (se spariscono: /menu)\n'
             '☀️ Oggi → impegni, 5 Comuni da chiamare, cose da fare. Arriva anche da solo alle 7:30.\n'
             '🏛 Comuni → apri un Comune: chiama, scheda, esito, nota, storia, affida a un collega.\n'
-            '✅ Esito → scegli il Comune e com’è andata: fase, richiamo e Storia si aggiornano.\n'
+            '✅ Esito → scegli il Comune e com’è andata: fase, richiamo e Storia si aggiornano. Hai sbagliato? ↩️ Annulla, sotto la conferma.\n'
+            '🤝 Incontri → un’ora prima ricevi referente, contratti, ultime note e PDF; alla fine ti chiedo com’è andata: rispondi con un vocale o un tocco.\n'
             '⚙️ Altro → collaboratori, notifiche, regioni da chiamare, recap, moduli.\n\n'
             '🚀 A VOCE\n'
             '🎙 Manda un vocale: «Ho chiamato il tecnico di Villaricca, appuntamento giovedì alle 11» → te lo trasformo in nota, azione e calendario. Tu confermi e tocchi com’è andata.\n\n'
@@ -14194,6 +14195,7 @@ _DR_ATTESA = {}      # chat → id nota da correggere (il prossimo messaggio sos
 def _dr_nota(chat, testo, fonte):
     import diario_realized as DR, vgdv_agente as VG
     ultimo = (VG._stato().get('tg-%s' % chat) or {}).get('comune') if hasattr(VG, '_stato') else None
+    if BL.comune_atteso(chat): ultimo = DR.nome_comune(BL.comune_atteso(chat)).split(' (')[0]      # v2.67.0: racconto dopo «com'è andata a …?», il nome non serve ripeterlo
     r = DR.elabora_nota(testo, chat, fonte, ultimo, audio=_AUDIO_CHAT.pop(str(chat), None))
     _tg('sendMessage', {'chat_id': chat, 'text': _dr_riepilogo(r), 'reply_markup': _dr_tastiera(r), 'disable_web_page_preview': True})
     _dr_extra(chat, r)
@@ -14345,7 +14347,7 @@ def cm_calendario(r, a):
                               'durata_min': 60 if a['tipo'] == 'appuntamento' else 15, 'luogo': a.get('luogo') or ('Comune di ' + r['nome'].split(' (')[0]),
                               'descrizione': 'Fase %d · %s' % (a['fase'], ('Soggetto: %s %s %s' % (s_.get('nome', ''), s_.get('ruolo', ''), s_.get('telefono', ''))).strip() if s_ else '')})
 
-def _pratica_cambia(ipa, fn):
+def _pratica_cambia(ipa, fn, storia=True):
     """una modifica alla pratica di un Comune (realized-pipeline.json): lucchetto, storia, e mai sopra un file rovinato"""
     import storia_comune as ST
     f_ = os.path.join(DATI, 'realized-pipeline.json')
@@ -14353,7 +14355,8 @@ def _pratica_cambia(ipa, fn):
         try: P_ = json.load(open(f_, encoding='utf-8')) if os.path.exists(f_) else {}
         except ValueError: raise RuntimeError('l’archivio delle pratiche è rovinato: recuperalo dal backup')
         v_ = dict({'persone': [], 'note': ''}, **(P_.get('pr-ipa-' + ipa) or {})); v_.setdefault('fase', 'da_contattare'); prima_ = v_.get('prossima'); fn(v_)
-        dopo_ = dict(P_, **{'pr-ipa-' + ipa: v_}); scrivi_json(f_, dopo_); ST.registra_pratica(P_, dopo_, salta=('prossima',) if v_.get('prossima') != prima_ else ())
+        dopo_ = dict(P_, **{'pr-ipa-' + ipa: v_}); scrivi_json(f_, dopo_)
+        if storia: ST.registra_pratica(P_, dopo_, salta=('prossima',) if v_.get('prossima') != prima_ else ())
 
 
 def _contatto_comune(ipa, d, visita, solo_percorso):
@@ -14367,7 +14370,8 @@ def _contatto_comune(ipa, d, visita, solo_percorso):
     else: r = CM.telefonata(ipa, nome, esito, passo or nota, chi if esito in ('parlato', 'appuntamento') else None, d.get('quando') or '', d.get('ora') or '', str(d.get('luogo') or '')[:200])
     a, c = r['azione'], r['comune']
     if not solo_percorso:
-        ST.aggiungi(ipa, 'incontro' if visita else 'telefonata', (CM.ESITI_VISITA if visita else CM.ESITI_TEL)[esito] + (' · ' + nota if nota else '') + (' (registrata da %s, dal bot)' % autore if autore else ''), d.get('data') or '', d.get('chi') or '', esito=esito)
+        if esito == 'rimandato': ST.aggiungi(ipa, 'variazione', 'Incontro rimandato al %s%s' % ('/'.join(reversed(a['scadenza'].split('-'))), ' · ' + nota if nota else ''))      # non è un incontro fatto: non va nei numeri del mese
+        else: ST.aggiungi(ipa, 'incontro' if visita else 'telefonata', (CM.ESITI_VISITA if visita else CM.ESITI_TEL)[esito] + (' · ' + nota if nota else '') + (' (registrata da %s, dal bot)' % autore if autore else ''), d.get('data') or '', d.get('chi') or '', esito=esito)
     gg = '/'.join(reversed(a['scadenza'].split('-')))
     def cambia(v_):
         fase_ = v_['fase']
@@ -14383,7 +14387,7 @@ def _contatto_comune(ipa, d, visita, solo_percorso):
         try: cal = cm_calendario(c, a)
         except Exception as ex: cal = {'errore': repr(ex)[:120]}
     fatto = 'fase %d · %s' % (c['fase'], CM.FASI[c['fase']].split(' · ')[0]) if c['stato'] == 'attivo' else c['stato']
-    return {'ok': True, 'comune': c['nome'], 'fase': fatto, 'prossima': a['testo'], 'quando': gg, 'calendario': (cal or {}).get('errore') or '',
+    return {'ok': True, 'comune': c['nome'], 'fase': fatto, 'prossima': a['testo'], 'quando': gg, 'calendario': (cal or {}).get('errore') or '', 'evento': (cal or {}).get('eventId') or '',
             'riassunto': '%s: %s. Prossimo passo il %s: %s' % (c['nome'], fatto, gg, a['testo'])}
 
 
@@ -14778,19 +14782,16 @@ def _diario_giorno_tick(b, st, f, now):
     import importlib, diario_giorno as DG, diario_realized as DR; importlib.reload(DG)
     oggi = now.date().isoformat()
     try:
-        for e_ in DG.da_chiedere(DR.eventi_giorno(oggi), now, st):
-            for ch in b['chatVgdV']:
-                _tg_testo(ch, '🤝 Com\u2019è andata: %s%s?\nMandami un vocale: cosa è successo, cosa devi fare tu, cosa deve fare il Comune e entro quando.'
-                          % (e_['titolo'], (' · ' + DR.nome_comune(e_['comune'])) if e_.get('comune') else ''))
+        for e_ in DG.da_chiedere(BL.impegni(oggi, miei=True), now, st):      # v2.67.0: anche gli appuntamenti presi con «✅ Esito», e con i pulsanti
             st['dopo-' + str(e_['id'])] = 1; scrivi_json(f, st)
+            for ch in b['chatVgdV']: BL.chiedi_esito(ch, e_)
     except Exception as e:
         print('[diario-giorno] domanda dopo l\'impegno:', e)
     try:                                            # v2.38.0: briefing un'ora prima di ogni impegno con un Comune
-        import diario_extra as DX, diario_comune as DCO; importlib.reload(DX)
-        for e_ in DX.briefing_da_fare(DR.eventi_giorno(oggi), now, st):
+        import diario_extra as DX; importlib.reload(DX)
+        for e_ in DX.briefing_da_fare(BL.impegni(oggi, miei=True), now, st):
             st['brief-' + str(e_['id'])] = 1; scrivi_json(f, st)
-            t_ = DCO.testo_tg(DCO.carica(e_['comune'], leggi_json(os.path.join(DATI, 'clienti.json'), [])), n=6)
-            for ch in b['chatVgdV']: _tg_testo(ch, '🧭 Tra un\u2019ora (%s): %s\n\n%s\n\nScheda: «scheda di %s».' % (e_['ora'], e_['titolo'], t_, DR.nome_comune(e_['comune']).split(' (')[0]))
+            BL.prima_visita(b['chatVgdV'], e_)      # v2.67.0: referente, contratti, ultime note e PDF già pronto
         ap_ = DR.azioni_aperte(oggi)                     # v2.39.0: avviso all'ora di ogni azione/call to action di oggi
         for a_ in [x for x in DX.avvisi_ora(ap_, now, st) if x.get('ora') or BL.acceso('ora')]:      # v2.66.0: le ore «di comodo» (9:30, 14:30) avvisano solo se lo scegli
             st['ora-%s-%s-%s' % (a_['nota'], a_['id'], oggi)] = 1; scrivi_json(f, st)
@@ -14831,6 +14832,14 @@ def _diario_giorno_tick(b, st, f, now):
             print('[diario-giorno] recupero:', e)
 
 
+def realized_togli_evento(eid):
+    """v2.67.0: toglie dal calendario «Realized» l'evento creato da un esito annullato; '' se è andata bene, altrimenti l'errore"""
+    cal = realized_calendario()
+    if cal.get('errore'): return cal['errore']
+    r = composio_esegui('GOOGLECALENDAR_DELETE_EVENT', {'event_id': eid, 'calendar_id': cal['id']}, account=ACCOUNT_VGDV)
+    return '' if not r.get('errore') or _evento_sparito(r['errore']) else str(r['errore'])
+
+
 def _dr_scheduler():
     """07:30 messaggio del mattino · 18:00 messaggio della sera: alle chat amministratore, una volta al giorno"""
     import diario_realized as DR
@@ -14839,7 +14848,7 @@ def _dr_scheduler():
         try:
             b = config().get('telegram_bot') or {}; now = datetime.datetime.now(); oggi = now.date().isoformat(); st = leggi_json(f, {})
             if b.get('chiave') and b.get('attivo') and b.get('chatVgdV'):
-                for e_ in DR.eventi_giorno(oggi):                          # promemoria 30 minuti prima degli impegni con orario
+                for e_ in BL.impegni(oggi, miei=True):                          # promemoria 30 minuti prima degli impegni con orario
                     if not e_['ora'] or e_['stato'] == 'scartato': continue
                     k_ = 'rem-' + e_['id']
                     if st.get(k_) or st.get('brief-' + str(e_['id'])): continue      # v2.66.0: se è già arrivato il briefing di un'ora prima, basta quello
@@ -14987,6 +14996,7 @@ def _vgdv_gestisci(chat, m):
         _mr = re.match(r'^\s*(?:nota\s+)?rettific\w*\s+(.+)$', testo, re.I | re.S)
         if _mr and not m.get('location'): return _dr_comando(chat, '/rettifica ' + _mr.group(1))     # v1.36.0: «rettifica Villaricca: …» anche a voce
         it = DR.intento(testo) if not m.get('location') else 'domanda'
+        if voce and it != 'nota' and not testo.rstrip().endswith('?') and BL.comune_atteso(chat): it = 'nota'      # v2.67.0: è la risposta a «com'è andata a …?»
         if it == 'saluto': return _tg_testo(chat, 'Ciao! Mandami un vocale o un testo con la nota (fatti, cose da fare, richiami) oppure /aiuto.')
         if it == 'comando': return _dr_comando(chat, testo)
         if it == 'nota': return _dr_nota(chat, re.sub(r'^\s*(nota|appunto)\s*[:,-]?\s*', '', testo, flags=re.I), 'telegram-voce' if voce else 'telegram-testo')
