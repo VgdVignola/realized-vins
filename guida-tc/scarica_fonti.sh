@@ -3,9 +3,12 @@
 # Uso: bash scarica_fonti.sh <base-iCloud-Realized> <cartella-fonti-ipa con enti.csv>
 set -u; QUI="$(cd "$(dirname "$0")" && pwd)"; C="$1"; F="$2"; ANNO=$(date +%Y)
 mkdir -p "$C/fonti/siope" "$C/fonti/anac"; U="https://www.siope.it/Siope/documenti/siope2/open/last"
-rm -f "$C/fonti/siope/SIOPE_USCITE.$ANNO.zip" "$C/fonti/siope/SIOPE_ANAGRAFICHE.zip"
+# v2.70.0: il file nuovo prende il posto del vecchio solo se è arrivato intero (prima si cancellava subito: con siope.it in manutenzione si perdeva l'anno in corso)
 for f in SIOPE_ANAGRAFICHE.zip $(for a in $(seq 2023 $ANNO); do echo SIOPE_USCITE.$a.zip; done); do
-  [ -s "$C/fonti/siope/$f" ] || curl -sfL -A Mozilla/5.0 --max-time 900 "$U/$f" -o "$C/fonti/siope/$f" || { rm -f "$C/fonti/siope/$f"; echo "SIOPE: $f non scaricato"; }
+  P="$C/fonti/siope/$f"
+  case "$f" in SIOPE_ANAGRAFICHE.zip|SIOPE_USCITE.$ANNO.zip) ;; *) [ -s "$P" ] && continue ;; esac
+  if curl -sfL -A Mozilla/5.0 --max-time 900 "$U/$f" -o "$P.nuovo" && python3 -c 'import sys,zipfile; sys.exit(not zipfile.is_zipfile(sys.argv[1]))' "$P.nuovo"; then mv -f "$P.nuovo" "$P"
+  else rm -f "$P.nuovo"; echo "SIOPE: $f non scaricato, resta la copia di prima se c'è"; fi
 done
 # ANAC: i file mensili si completano nel tempo → si rifanno gli ultimi 3 mesi
 # mese di M mesi fa: date -v su Mac, date -d su Linux/WSL (dal giorno 15, così non salta i mesi corti)

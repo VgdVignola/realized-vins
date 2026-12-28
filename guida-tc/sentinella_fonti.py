@@ -54,6 +54,8 @@ FONTI = {
     'verifica': {'nome': 'Verifica acquisti Consip per regione', 'sito': 'consip', 'usaC': True, 'tempo': '3h', 'maxOre': 7 * 24,
                  'comando': lambda: ['bash', '-c', 'for R in ' + REGIONI + '; do for t in 1 2 3; do REGIONE=$R timeout -k 1m 20m '
                                      'python3 verifica_acquisto.py "$0" | grep -q Comuni && break; sleep 30; done; done', C]},
+    'storico': {'nome': 'Archivio spesa elettrica dei Comuni dal 2020', 'sito': 'anac', 'usaC': True, 'tempo': '3h', 'maxOre': 24,
+                'comando': lambda: ['python3', 'storico_energia.py', 'aggiorna']},   # v2.70.0: stesso lucchetto di «fonti», che scrive gli zip SIOPE letti qui
     'pun': {'nome': 'PUN dai report GME', 'sito': 'gme', 'tempo': '30m', 'minOre': 6, 'maxOre': 12,
             'comando': lambda: ['python3', 'aggiorna_pun.py']},
     'tempestivita': {'nome': 'Indicatore di tempestività dei pagamenti (PCC-MEF)', 'sito': 'rgs', 'tempo': '30m', 'minOre': 24, 'maxOre': 24,
